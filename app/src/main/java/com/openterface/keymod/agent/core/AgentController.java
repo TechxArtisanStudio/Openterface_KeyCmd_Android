@@ -40,10 +40,18 @@ import java.util.concurrent.atomic.AtomicBoolean;
  *   <li>{@link SummaryUseCase} — LLM summarization with fallback</li>
  * </ul>
  *
+ * <p><b>Thread safety:</b> All state-mutating public methods ({@link #submit},
+ * {@link #approveAndRun}, {@link #reexecutePlan}, {@link #cancel}, {@link #reset},
+ * {@link #regeneratePlan}, {@link #updatePlan}) are dispatched to the main thread
+ * to ensure atomic read-check-then-act on {@code state}. This prevents race conditions
+ * from concurrent calls (e.g., rapid UI double-taps). The only exception is
+ * {@code cancelFlag.set(true)} in {@link #cancel()}, which executes immediately
+ * from any thread for fast LLM stream interruption.</p>
+ *
  * <p>All listener callbacks are dispatched on the main thread.</p>
  *
- * <p>Thread safety: {@code state} and {@code currentPlan} are volatile so
- * UI-thread reads always see background-thread writes.</p>
+ * <p>{@code state} and {@code currentPlan} are volatile so UI-thread reads
+ * always see background-thread writes.</p>
  */
 public final class AgentController {
 
@@ -88,7 +96,9 @@ public final class AgentController {
 
     // ── Listener ─────────────────────────────────────────────────────────
 
-    @Nullable private AgentListener listener;
+    // volatile for cross-thread visibility: setListener() may be called from
+    // a different thread than the notification dispatch thread.
+    @Nullable private volatile AgentListener listener;
 
     // ── UseCase handles (lazy, recreated per operation for fresh listener) ─
 
@@ -163,8 +173,15 @@ public final class AgentController {
     /**
      * Replace the current plan with an edited version (e.g. from EditPlanSheet).
      * Only allowed in {@link AgentState#WAITING_APPROVE} state.
+     *
+     * <p>Thread safety: Always dispatched to main thread to ensure atomic
+     * read-check-then-act on {@code state}.</p>
      */
     public void updatePlan(@NonNull AgentPlan editedPlan) {
+        if (!isMainThread()) {
+            mainHandler.post(() -> updatePlan(editedPlan));
+            return;
+        }
         if (state != AgentState.WAITING_APPROVE) {
             Log.w(TAG, "updatePlan() called in state " + state + ", ignoring");
             return;
@@ -207,8 +224,16 @@ public final class AgentController {
     /**
      * Submit a user prompt to generate an execution plan.
      * Transitions: IDLE → THINKING → WAITING_APPROVE (on success)
+     *
+     * <p>Thread safety: Always dispatched to main thread to ensure atomic
+     * read-check-then-act on {@code state}. Fixes C1 race condition.</p>
      */
     public void submit(@NonNull String userPrompt) {
+        if (!isMainThread()) {
+            mainHandler.post(() -> submit(userPrompt));
+            return;
+        }
+
         if (state != AgentState.IDLE && state != AgentState.ERROR) {
             Log.w(TAG, "submit() called in state " + state + ", ignoring");
             return;
@@ -245,8 +270,16 @@ public final class AgentController {
     /**
      * Approve the current plan and start execution.
      * Transitions: WAITING_APPROVE → EXECUTING → IDLE
+     *
+     * <p>Thread safety: Always dispatched to main thread to ensure atomic
+     * read-check-then-act on {@code state}. Fixes C1 race condition.</p>
      */
     public void approveAndRun() {
+        if (!isMainThread()) {
+            mainHandler.post(this::approveAndRun);
+            return;
+        }
+
         if (state != AgentState.WAITING_APPROVE || currentPlan == null) {
             Log.w(TAG, "approveAndRun() called in state " + state + ", ignoring");
             return;
@@ -263,8 +296,16 @@ public final class AgentController {
      * Re-execute the current plan from the beginning.
      * Only valid in {@link AgentState#WAITING_APPROVE} state (plan generated, not yet running).
      * Resets step index and retry counter, then starts execution.
+     *
+     * <p>Thread safety: Always dispatched to main thread to ensure atomic
+     * read-check-then-act on {@code state}. Fixes C1 race condition.</p>
      */
     public void reexecutePlan() {
+        if (!isMainThread()) {
+            mainHandler.post(this::reexecutePlan);
+            return;
+        }
+
         if (state != AgentState.WAITING_APPROVE || currentPlan == null) {
             Log.w(TAG, "reexecutePlan() called in state " + state + ", ignoring");
             return;
@@ -273,7 +314,7 @@ public final class AgentController {
         // Reset cancel flag for fresh execution
         cancelFlag.set(false);
 
-        postToMain(() -> session.addAssistantMessage("🔄 Re-executing plan: " + currentPlan.summary));
+        session.addAssistantMessage("🔄 Re-executing plan: " + currentPlan.summary);
 
         transitionTo(AgentState.EXECUTING);
         planExecUseCase = createPlanExecutionUseCase();
@@ -283,10 +324,23 @@ public final class AgentController {
     /**
      * Cancel the current operation from any state.
      * Transitions: any → IDLE
+     *
+     * <p>Thread safety: {@code cancelFlag} is set immediately (atomic) to stop
+     * LLM streaming ASAP. State cleanup is dispatched to main thread to ensure
+     * atomic read-check-then-act. Fixes C1 race condition.</p>
      */
     public void cancel() {
-        // Set cancel flag to stop any in-progress LLM streaming
+        // Set cancel flag IMMEDIATELY to stop any in-progress LLM streaming.
+        // This is atomic and safe from any thread.
         cancelFlag.set(true);
+
+        // Defer state cleanup to main thread for thread safety.
+        if (!isMainThread()) {
+            mainHandler.post(this::cancel);
+            return;
+        }
+
+        // === Below runs on main thread only ===
 
         if (runningTask != null && !runningTask.isDone()) {
             runningTask.cancel(true);
@@ -310,8 +364,18 @@ public final class AgentController {
         transitionTo(AgentState.IDLE);
     }
 
-    /** Reset the controller to initial state */
+    /**
+     * Reset the controller to initial state.
+     *
+     * <p>Thread safety: Always dispatched to main thread to ensure atomic
+     * state cleanup. Fixes C1 race condition.</p>
+     */
     public void reset() {
+        if (!isMainThread()) {
+            mainHandler.post(this::reset);
+            return;
+        }
+
         cancel();
         session.clear();
         // Clear multi-turn conversation history (P1-7)
@@ -323,8 +387,16 @@ public final class AgentController {
      * Re-submit the last user prompt to regenerate the plan.
      * Called when the user taps the Retry button on an error message.
      * Finds the most recent USER message in the session and calls {@link #submit(String)}.
+     *
+     * <p>Thread safety: Always dispatched to main thread to ensure atomic
+     * read-check-then-act on {@code state}. Fixes C1 race condition.</p>
      */
     public void regeneratePlan() {
+        if (!isMainThread()) {
+            mainHandler.post(this::regeneratePlan);
+            return;
+        }
+
         if (state != AgentState.ERROR && state != AgentState.IDLE) {
             Log.w(TAG, "regeneratePlan() called in state " + state + ", ignoring");
             return;
@@ -344,8 +416,9 @@ public final class AgentController {
         if (lastUserPrompt == null || lastUserPrompt.trim().isEmpty()) {
             Log.w(TAG, "regeneratePlan(): no user prompt found");
             // Notify listener so UI can show feedback to user
-            if (listener != null) {
-                mainHandler.post(() -> listener.onError("No previous prompt to retry"));
+            AgentListener l = listener;
+            if (l != null) {
+                l.onError("No previous prompt to retry");
             }
             return;
         }
@@ -619,20 +692,28 @@ public final class AgentController {
 
     // ── Listener notification helpers ────────────────────────────────────
 
+    /**
+     * Notify listener of state change. Uses local reference to prevent
+     * TOCTOU race (C3): listener could be set to null between check and call.
+     */
     private void notifyStateChanged(@NonNull AgentState newState) {
-        if (listener != null) listener.onStateChanged(newState);
+        AgentListener l = listener;
+        if (l != null) l.onStateChanged(newState);
     }
 
     private void notifyPlanReady(@NonNull AgentPlan plan) {
-        if (listener != null) listener.onPlanReady(plan);
+        AgentListener l = listener;
+        if (l != null) l.onPlanReady(plan);
     }
 
     private void notifyPlanTruncated(int maxSteps) {
-        if (listener != null) listener.onPlanTruncated(maxSteps);
+        AgentListener l = listener;
+        if (l != null) l.onPlanTruncated(maxSteps);
     }
 
     private void notifyError(@NonNull String message) {
-        if (listener != null) listener.onError(message);
+        AgentListener l = listener;
+        if (l != null) l.onError(message);
     }
 
     // ── Listener interface ───────────────────────────────────────────────

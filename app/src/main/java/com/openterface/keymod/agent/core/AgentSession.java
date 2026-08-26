@@ -15,19 +15,27 @@ import org.json.JSONObject;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * Manages Agent conversation messages with optional persistence.
  *
  * <p>Stores messages in memory and can serialize to/from SharedPreferences
  * for session restoration across app restarts.</p>
+ *
+ * <p><b>Thread safety:</b> Uses {@link CopyOnWriteArrayList} to allow safe
+ * concurrent reads from background threads (e.g., SummaryUseCase, PlanExecutionUseCase)
+ * while writes happen from the main thread. Iteration never throws
+ * {@link java.util.ConcurrentModificationException}.</p>
  */
 public final class AgentSession {
 
     private static final String PREFS_NAME = "agent_session";
     private static final String KEY_MESSAGES = "messages_json";
 
-    private final List<AgentMessage> messages = new ArrayList<>();
+    // CopyOnWriteArrayList: safe for concurrent reads + infrequent writes.
+    // Background threads iterate over messages while main thread adds new ones.
+    private final List<AgentMessage> messages = new CopyOnWriteArrayList<>();
     private final SharedPreferences prefs;
 
     public AgentSession(@NonNull Context context) {

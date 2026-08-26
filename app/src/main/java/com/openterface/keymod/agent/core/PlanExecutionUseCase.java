@@ -172,298 +172,323 @@ final class PlanExecutionUseCase {
 
     /**
      * Internal execution loop. Runs on the background executor thread.
-     * May recursively re-enter via retry or post-retry continuation.
+     * Uses iteration instead of recursion to avoid stack overflow.
+     * Handles retry and pending steps continuation via while loop.
      */
     private void executePlanInternal(@NonNull String targetOs) {
-        if (currentPlan == null || currentPlan.isEmpty()) {
-            callback.onError("No plan to execute");
-            return;
-        }
-
-        if (toolExecutor == null) {
-            postToMain(() -> {
-                if (listener != null) listener.onError("Tool executor not implemented");
-                traceManager.endSession(false, "no_tool_executor");
-                callback.onTransitionToIdle();
-            });
-            return;
-        }
-
-        // HID mode: no LLM retry (no output to inform alternatives)
-        boolean isHidMode = "hid".equals(promptBuilder.getExecutionMode());
-
-        // Collect failed steps for potential LLM retry at the end
-        List<String[]> failedSteps = new ArrayList<>();
-
-        for (int i = currentStepIndex; i < currentPlan.steps.size(); i++) {
-            currentStepIndex = i;
-            final int stepIndex = i;
-            AgentPlan.Step step = currentPlan.steps.get(i);
-
-            // Trace each step execution
-            traceManager.newTrace("execute_step_" + stepIndex);
-
-            // Report progress
-            postToMain(() -> {
-                if (listener != null) listener.onExecutionProgress(stepIndex, currentPlan.steps.size());
-            });
-
-            // Use CountDownLatch instead of busy-wait
-            final CountDownLatch latch = new CountDownLatch(1);
-            final String[] stepError = {null};
-
-            // Streaming output buffer — accumulates lines as they arrive from SSH.
-            // When non-empty at onSuccess time, we reuse it instead of re-parsing.
-            final StringBuilder outputBuffer = new StringBuilder();
-            // Forward reference to the progress scheduler so onOutputLine can
-            // cancel it as soon as real output starts arriving.
-            final AtomicReference<ScheduledExecutorService> schedulerRef =
-                    new AtomicReference<>();
-            final AtomicBoolean hasStreamingOutput = new AtomicBoolean(false);
-
-            // Notify fragment to show Running state before execution starts
-            String displayCommand = "terminal".equals(step.kind)
-                    ? "$ " + (step.command != null ? step.command : step.title)
-                    : " " + step.title;
-            postToMain(() -> {
-                if (listener != null) listener.onStepStart(stepIndex, displayCommand);
-            });
-
-            // Brief pause — gives the main thread time to process notifyStepStart
-            // and render the "Running…" card before the command completes.
-            try {
-                Thread.sleep(200);
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
+        // Use iteration instead of recursion to avoid stack overflow.
+        // The loop continues when:
+        // - There are pending steps to execute after retry
+        // - A retry plan has been successfully generated
+        while (true) {
+            if (currentPlan == null || currentPlan.isEmpty()) {
+                callback.onError("No plan to execute");
                 return;
             }
 
-            toolExecutor.execute(step, new AgentToolExecutor.ExecutionCallback() {
-                @Override
-                public void onSuccess(@NonNull String output) {
-                    // When streaming was used, the UI already has the output lines
-                    // appended incrementally. Just mark the card complete and save
-                    // the full output to session / conversation context.
-                    String effectiveOutput = hasStreamingOutput.get()
-                            ? outputBuffer.toString()
-                            : output;
-
-                    // Save to conversation context (P1-7 enrichment)
-                    String cmd = step.command != null ? step.command : step.title;
-                    String truncatedOutput = effectiveOutput != null
-                            && effectiveOutput.length() > 200
-                            ? effectiveOutput.substring(0, 200) + "... (truncated)"
-                            : (effectiveOutput != null ? effectiveOutput : "");
-                    executionResults.add(new String[]{cmd, truncatedOutput, "success"});
-
-                    // Always save to session history — SummaryUseCase reads from
-                    // session.getMessages() to collect results for summarization.
-                    // The UI card is managed separately by AgentFragment.chatMessages
-                    // (created via onStepStart, updated via onOutputLine), so adding
-                    // to session does NOT create duplicate UI cards.
-                    List<String> fullLines = new ArrayList<>();
-                    if ("terminal".equals(step.kind)) {
-                        fullLines.add("$ " + (step.command != null ? step.command : step.title));
-                    } else {
-                        fullLines.add("🔑 " + step.title);
-                    }
-                    if (effectiveOutput != null && !effectiveOutput.isEmpty()) {
-                        for (String line : effectiveOutput.split("\n")) {
-                            fullLines.add(line);
-                        }
-                    }
-                    postToMain(() -> session.addExecutionCliMessage(fullLines));
-
-                    // Mark the Running card as complete (UI keeps existing lines).
-                    postToMain(() -> {
-                        if (listener != null)
-                            listener.onStepOutput(stepIndex, Collections.emptyList(), true, true);
-                    });
-                    traceManager.endTrace(true);
-                    latch.countDown();
-                }
-
-                @Override
-                public void onFailure(@NonNull String error) {
-                    List<String> lines = new ArrayList<>();
-                    if ("terminal".equals(step.kind)) {
-                        lines.add("$ " + (step.command != null ? step.command : step.title));
-                    } else {
-                        lines.add("🔑 " + step.title);
-                    }
-                    lines.add("Error: " + error);
-                    // Collect result for conversation context (P1-7 enrichment)
-                    String cmd = step.command != null ? step.command : step.title;
-                    executionResults.add(new String[]{cmd, error, "failed"});
-
-                    // Always save to session for SummaryUseCase (see onSuccess comment).
-                    postToMain(() -> session.addExecutionCliMessage(lines));
-                    postToMain(() -> {
-                        if (listener != null) listener.onStepOutput(stepIndex, lines, true, false);
-                    });
-                    stepError[0] = error;
-                    traceManager.endTrace(false, "error", error);
-                    latch.countDown();
-                }
-
-                @Override
-                public void onProgress(int idx, int total) {
-                    postToMain(() -> {
-                        if (listener != null) listener.onExecutionProgress(idx, total);
-                    });
-                }
-
-                /** Streaming output — fires for each line as SSH delivers it. */
-                @Override
-                public void onOutputLine(int idx, @NonNull String line) {
-                    outputBuffer.append(line).append('\n');
-                    hasStreamingOutput.set(true);
-
-                    // Cancel the "(waiting...)" timer — real output has arrived.
-                    java.util.concurrent.ScheduledExecutorService sched = schedulerRef.get();
-                    if (sched != null) {
-                        sched.shutdownNow();
-                    }
-
-                    // Forward the single line to the UI so it appends to the Running card.
-                    postToMain(() -> {
-                        if (listener != null)
-                            listener.onStepOutput(stepIndex,
-                                    Collections.singletonList(line),
-                                    false, null);
-                    });
-                }
-            });
-
-            // Elapsed-time progress: show "(waiting… Xs)" every 3s
-            final java.util.concurrent.ScheduledExecutorService progressScheduler =
-                    Executors.newSingleThreadScheduledExecutor();
-            schedulerRef.set(progressScheduler);
-            final long[] elapsedSec = {0};
-            progressScheduler.scheduleAtFixedRate(() -> {
-                elapsedSec[0]++;
-                final List<String> progressLines = new ArrayList<>();
-                progressLines.add(displayCommand);
-                progressLines.add("(waiting... " + elapsedSec[0] + "s)");
+            if (toolExecutor == null) {
                 postToMain(() -> {
-                    if (listener != null)
-                        listener.onStepOutput(stepIndex, progressLines, false, null);
+                    if (listener != null) listener.onError("Tool executor not implemented");
+                    traceManager.endSession(false, "no_tool_executor");
+                    callback.onTransitionToIdle();
                 });
-            }, 3, 3, TimeUnit.SECONDS);
-
-            try {
-                boolean completed = latch.await(STEP_TIMEOUT_SECONDS, TimeUnit.SECONDS);
-                progressScheduler.shutdownNow();
-                if (!completed) {
-                    stepError[0] = "Step timed out after " + STEP_TIMEOUT_SECONDS + "s";
-                    final List<String> timeoutLines = new ArrayList<>();
-                    timeoutLines.add(displayCommand);
-                    timeoutLines.add(stepError[0]);
-                    // Cancel the still-running tool command — otherwise its late
-                    // callbacks will continue to append to session / executionResults
-                    // and potentially overwrite the timeout error message.
-                    if (toolExecutor != null) {
-                        try { toolExecutor.cancel(); } catch (Exception ignored) {}
-                    }
-                    postToMain(() -> {
-                        if (listener != null)
-                            listener.onStepOutput(stepIndex, timeoutLines, true, false);
-                    });
-                }
-            } catch (InterruptedException e) {
-                progressScheduler.shutdownNow();
-                // Also cancel the tool — same reasoning as the timeout branch.
-                if (toolExecutor != null) {
-                    try { toolExecutor.cancel(); } catch (Exception ignored) {}
-                }
-                Thread.currentThread().interrupt();
-                return; // cancelled
-            }
-
-            if (stepError[0] != null) {
-                // Record this failure for potential LLM retry
-                String failedCommand = step.command != null ? step.command
-                        : (step.title != null ? step.title : "step " + (stepIndex + 1));
-                failedSteps.add(new String[]{failedCommand, stepError[0]});
-
-                // Check if we should do LLM-level retry
-                // HID mode: no LLM retry (no output feedback available)
-                if (!isHidMode && planRetryCount < maxRetries) {
-                    // Save remaining unexecuted steps before retry replaces the plan
-                    List<AgentPlan.Step> remaining = new ArrayList<>();
-                    for (int j = i + 1; j < currentPlan.steps.size(); j++) {
-                        remaining.add(currentPlan.steps.get(j));
-                    }
-                    if (!remaining.isEmpty()) {
-                        pendingStepsAfterRetry = remaining;
-                        Log.i(TAG, "Saved " + remaining.size()
-                                + " remaining steps for post-retry execution");
-                    }
-                    // Break out of the step loop; invoke LLM retry
-                    requestRetryPlan(failedSteps, targetOs);
-                    return;
-                }
-
-                // No more retries allowed — report final failure
-                callback.onError("Step " + (stepIndex + 1) + " failed"
-                        + (planRetryCount >= maxRetries
-                                ? " after " + maxRetries + " LLM retries"
-                                : "")
-                        + ": " + stepError[0]);
                 return;
             }
 
-            // Step interval: 0.5s delay between steps
-            if (i < currentPlan.steps.size() - 1 && !cancelFlag.get()) {
+            // HID mode: no LLM retry (no output to inform alternatives)
+            boolean isHidMode = "hid".equals(promptBuilder.getExecutionMode());
+
+            // Collect failed steps for potential LLM retry at the end
+            List<String[]> failedSteps = new ArrayList<>();
+            // Flag to track if we should continue the loop (retry or pending steps)
+            boolean shouldContinue = false;
+
+            for (int i = currentStepIndex; i < currentPlan.steps.size(); i++) {
+                currentStepIndex = i;
+                final int stepIndex = i;
+                AgentPlan.Step step = currentPlan.steps.get(i);
+
+                // Trace each step execution
+                String stepTraceId = traceManager.newTrace("execute_step_" + stepIndex);
+
+                // Report progress
+                postToMain(() -> {
+                    if (listener != null) listener.onExecutionProgress(stepIndex, currentPlan.steps.size());
+                });
+
+                // Use CountDownLatch instead of busy-wait
+                final CountDownLatch latch = new CountDownLatch(1);
+                final String[] stepError = {null};
+
+                // Streaming output buffer — accumulates lines as they arrive from SSH.
+                // When non-empty at onSuccess time, we reuse it instead of re-parsing.
+                final StringBuilder outputBuffer = new StringBuilder();
+                // Forward reference to the progress scheduler so onOutputLine can
+                // cancel it as soon as real output starts arriving.
+                final AtomicReference<ScheduledExecutorService> schedulerRef =
+                        new AtomicReference<>();
+                final AtomicBoolean hasStreamingOutput = new AtomicBoolean(false);
+
+                // Notify fragment to show Running state before execution starts
+                String displayCommand = "terminal".equals(step.kind)
+                        ? "$ " + (step.command != null ? step.command : step.title)
+                        : " " + step.title;
+                postToMain(() -> {
+                    if (listener != null) listener.onStepStart(stepIndex, displayCommand);
+                });
+
+                // Brief pause — gives the main thread time to process notifyStepStart
+                // and render the "Running…" card before the command completes.
                 try {
-                    Thread.sleep(500);
+                    Thread.sleep(200);
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
                     return;
                 }
+
+                toolExecutor.execute(step, new AgentToolExecutor.ExecutionCallback() {
+                    @Override
+                    public void onSuccess(@NonNull String output) {
+                        // When streaming was used, the UI already has the output lines
+                        // appended incrementally. Just mark the card complete and save
+                        // the full output to session / conversation context.
+                        String effectiveOutput = hasStreamingOutput.get()
+                                ? outputBuffer.toString()
+                                : output;
+
+                        // Save to conversation context (P1-7 enrichment)
+                        String cmd = step.command != null ? step.command : step.title;
+                        String truncatedOutput = effectiveOutput != null
+                                && effectiveOutput.length() > 200
+                                ? effectiveOutput.substring(0, 200) + "... (truncated)"
+                                : (effectiveOutput != null ? effectiveOutput : "");
+                        executionResults.add(new String[]{cmd, truncatedOutput, "success"});
+
+                        // Always save to session history — SummaryUseCase reads from
+                        // session.getMessages() to collect results for summarization.
+                        // The UI card is managed separately by AgentFragment.chatMessages
+                        // (created via onStepStart, updated via onOutputLine), so adding
+                        // to session does NOT create duplicate UI cards.
+                        List<String> fullLines = new ArrayList<>();
+                        if ("terminal".equals(step.kind)) {
+                            fullLines.add("$ " + (step.command != null ? step.command : step.title));
+                        } else {
+                            fullLines.add("🔑 " + step.title);
+                        }
+                        if (effectiveOutput != null && !effectiveOutput.isEmpty()) {
+                            for (String line : effectiveOutput.split("\n")) {
+                                fullLines.add(line);
+                            }
+                        }
+                        postToMain(() -> session.addExecutionCliMessage(fullLines));
+
+                        // Mark the Running card as complete (UI keeps existing lines).
+                        postToMain(() -> {
+                            if (listener != null)
+                                listener.onStepOutput(stepIndex, Collections.emptyList(), true, true);
+                        });
+                        traceManager.endTrace(stepTraceId, true);
+                        latch.countDown();
+                    }
+
+                    @Override
+                    public void onFailure(@NonNull String error) {
+                        List<String> lines = new ArrayList<>();
+                        if ("terminal".equals(step.kind)) {
+                            lines.add("$ " + (step.command != null ? step.command : step.title));
+                        } else {
+                            lines.add("🔑 " + step.title);
+                        }
+                        lines.add("Error: " + error);
+                        // Collect result for conversation context (P1-7 enrichment)
+                        String cmd = step.command != null ? step.command : step.title;
+                        executionResults.add(new String[]{cmd, error, "failed"});
+
+                        // Always save to session for SummaryUseCase (see onSuccess comment).
+                        postToMain(() -> session.addExecutionCliMessage(lines));
+                        postToMain(() -> {
+                            if (listener != null) listener.onStepOutput(stepIndex, lines, true, false);
+                        });
+                        stepError[0] = error;
+                        traceManager.endTrace(stepTraceId, false, "error", error);
+                        latch.countDown();
+                    }
+
+                    @Override
+                    public void onProgress(int idx, int total) {
+                        postToMain(() -> {
+                            if (listener != null) listener.onExecutionProgress(idx, total);
+                        });
+                    }
+
+                    /** Streaming output — fires for each line as SSH delivers it. */
+                    @Override
+                    public void onOutputLine(int idx, @NonNull String line) {
+                        outputBuffer.append(line).append('\n');
+                        hasStreamingOutput.set(true);
+
+                        // Cancel the "(waiting...)" timer — real output has arrived.
+                        java.util.concurrent.ScheduledExecutorService sched = schedulerRef.get();
+                        if (sched != null) {
+                            sched.shutdownNow();
+                        }
+
+                        // Forward the single line to the UI so it appends to the Running card.
+                        postToMain(() -> {
+                            if (listener != null)
+                                listener.onStepOutput(stepIndex,
+                                        Collections.singletonList(line),
+                                        false, null);
+                        });
+                    }
+                });
+
+                // Elapsed-time progress: show "(waiting… Xs)" every 3s
+                final java.util.concurrent.ScheduledExecutorService progressScheduler =
+                        Executors.newSingleThreadScheduledExecutor();
+                schedulerRef.set(progressScheduler);
+                final long[] elapsedSec = {0};
+                progressScheduler.scheduleAtFixedRate(() -> {
+                    elapsedSec[0]++;
+                    final List<String> progressLines = new ArrayList<>();
+                    progressLines.add(displayCommand);
+                    progressLines.add("(waiting... " + elapsedSec[0] + "s)");
+                    postToMain(() -> {
+                        if (listener != null)
+                            listener.onStepOutput(stepIndex, progressLines, false, null);
+                    });
+                }, 3, 3, TimeUnit.SECONDS);
+
+                try {
+                    boolean completed = latch.await(STEP_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+                    progressScheduler.shutdownNow();
+                    if (!completed) {
+                        stepError[0] = "Step timed out after " + STEP_TIMEOUT_SECONDS + "s";
+                        final List<String> timeoutLines = new ArrayList<>();
+                        timeoutLines.add(displayCommand);
+                        timeoutLines.add(stepError[0]);
+                        // Cancel the still-running tool command — otherwise its late
+                        // callbacks will continue to append to session / executionResults
+                        // and potentially overwrite the timeout error message.
+                        if (toolExecutor != null) {
+                            try { toolExecutor.cancel(); } catch (Exception ignored) {}
+                        }
+                        postToMain(() -> {
+                            if (listener != null)
+                                listener.onStepOutput(stepIndex, timeoutLines, true, false);
+                        });
+                    }
+                } catch (InterruptedException e) {
+                    progressScheduler.shutdownNow();
+                    // Also cancel the tool — same reasoning as the timeout branch.
+                    if (toolExecutor != null) {
+                        try { toolExecutor.cancel(); } catch (Exception ignored) {}
+                    }
+                    Thread.currentThread().interrupt();
+                    return; // cancelled
+                }
+
+                if (stepError[0] != null) {
+                    // Record this failure for potential LLM retry
+                    String failedCommand = step.command != null ? step.command
+                            : (step.title != null ? step.title : "step " + (stepIndex + 1));
+                    failedSteps.add(new String[]{failedCommand, stepError[0]});
+
+                    // Check if we should do LLM-level retry
+                    // HID mode: no LLM retry (no output feedback available)
+                    if (!isHidMode && planRetryCount < maxRetries) {
+                        // Save remaining unexecuted steps before retry replaces the plan
+                        List<AgentPlan.Step> remaining = new ArrayList<>();
+                        for (int j = i + 1; j < currentPlan.steps.size(); j++) {
+                            remaining.add(currentPlan.steps.get(j));
+                        }
+                        if (!remaining.isEmpty()) {
+                            pendingStepsAfterRetry = remaining;
+                            Log.i(TAG, "Saved " + remaining.size()
+                                    + " remaining steps for post-retry execution");
+                        }
+                        // Break out of the step loop; invoke LLM retry
+                        // requestRetryPlan will update currentPlan, then we continue the while loop
+                        if (!requestRetryPlan(failedSteps, targetOs)) {
+                            // Retry failed — error already reported via callback.onError()
+                            // (or cancelled). Do NOT fall through to pending steps branch.
+                            return;
+                        }
+                        // Retry succeeded — break for loop, continue while loop with new plan
+                        shouldContinue = true;
+                        break; // Exit the for loop
+                    }
+
+                    // No more retries allowed — report final failure
+                    callback.onError("Step " + (stepIndex + 1) + " failed"
+                            + (planRetryCount >= maxRetries
+                                    ? " after " + maxRetries + " LLM retries"
+                                    : "")
+                            + ": " + stepError[0]);
+                    return;
+                }
+
+                // Step interval: 0.5s delay between steps
+                if (i < currentPlan.steps.size() - 1 && !cancelFlag.get()) {
+                    try {
+                        Thread.sleep(500);
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                        return;
+                    }
+                }
+            } // end for loop
+
+            // If retry was successful, continue the while loop to execute the new plan
+            if (shouldContinue) {
+                continue;
             }
-        }
 
-        // All steps in current plan completed. Check for pending steps
-        // saved from a pre-retry original plan.
-        if (pendingStepsAfterRetry != null && !pendingStepsAfterRetry.isEmpty()) {
-            List<AgentPlan.Step> pending = pendingStepsAfterRetry;
-            pendingStepsAfterRetry = null;
-            // Build a new plan with pending steps appended — currentPlan.steps is
-            // unmodifiable (see AgentPlan constructor), so we cannot addAll in place.
-            int resumeFrom = currentPlan.steps.size();
-            currentPlan = currentPlan.withStepsAppended(pending);
-            currentStepIndex = resumeFrom;
-            Log.i(TAG, "Continuing with " + pending.size()
-                    + " remaining steps from original plan (total now: "
-                    + currentPlan.steps.size() + ")");
-            executePlanInternal(targetOs);
-            return;
-        }
+            // All steps in current plan completed. Check for pending steps
+            // saved from a pre-retry original plan.
+            if (pendingStepsAfterRetry != null && !pendingStepsAfterRetry.isEmpty()) {
+                List<AgentPlan.Step> pending = pendingStepsAfterRetry;
+                pendingStepsAfterRetry = null;
+                // Build a new plan with pending steps appended — currentPlan.steps is
+                // unmodifiable (see AgentPlan constructor), so we cannot addAll in place.
+                int resumeFrom = currentPlan.steps.size();
+                currentPlan = currentPlan.withStepsAppended(pending);
+                currentStepIndex = resumeFrom;
+                Log.i(TAG, "Continuing with " + pending.size()
+                        + " remaining steps from original plan (total now: "
+                        + currentPlan.steps.size() + ")");
+                // Instead of recursive call, continue the while loop
+                continue;
+            }
 
-        // All steps completed — notify completion with results (P1-7 enrichment)
-        Log.i(TAG, traceManager.formatLogMessage("executePlan: all steps completed, results="
-                + executionResults.size()));
-        final List<String[]> resultsCopy = new ArrayList<>(executionResults);
-        callback.onExecutionCompleted(resultsCopy);
-        postToMain(() -> {
-            if (listener != null) listener.onExecutionComplete();
-        });
+            // All steps completed — notify completion with results (P1-7 enrichment)
+            Log.i(TAG, traceManager.formatLogMessage("executePlan: all steps completed, results="
+                    + executionResults.size()));
+            final List<String[]> resultsCopy = new ArrayList<>(executionResults);
+            callback.onExecutionCompleted(resultsCopy);
+            postToMain(() -> {
+                if (listener != null) listener.onExecutionComplete();
+            });
+            return; // Exit the while loop
+
+        } // end while (true)
     }
 
     /**
      * Request LLM to generate alternative commands after step failures.
      * Called from executePlanInternal() on the background thread.
-     * The new plan replaces currentPlan and execution restarts from step 0.
+     * The new plan replaces currentPlan; execution restarts from step 0
+     * via the caller's while loop (no recursive call).
      *
      * @param failedSteps pairs of (command/description, error message)
      * @param targetOs    target OS for retry prompt and plan sanitization
+     * @return true if retry plan was successfully parsed and currentPlan updated
      */
-    private void requestRetryPlan(@NonNull List<String[]> failedSteps,
+    private boolean requestRetryPlan(@NonNull List<String[]> failedSteps,
                                    @NonNull String targetOs) {
         planRetryCount++;
         callback.onTransitionToRetrying();
-        traceManager.newTrace("retry_plan");
+        String retryTraceId = traceManager.newTrace("retry_plan");
 
         // Collect original user prompt from session
         String originalPrompt = "";
@@ -485,7 +510,7 @@ final class PlanExecutionUseCase {
             // Check cancel before making LLM call
             if (cancelFlag.get()) {
                 Log.d(TAG, "Retry plan cancelled");
-                return;
+                return false;
             }
 
             AIConfigProvider config = AIConfigProvider.getInstance(appContext);
@@ -493,7 +518,7 @@ final class PlanExecutionUseCase {
             // Local models don't support chatSync reliably
             if (config.getEndpoint().startsWith("local://")) {
                 callback.onError("Local model does not support smart retry");
-                return;
+                return false;
             }
 
             LlmHttpClient httpClient = new LlmHttpClient(
@@ -510,7 +535,7 @@ final class PlanExecutionUseCase {
             request.temperature = 0.3;
             request.maxTokens = 2048;
 
-            Log.i(TAG, traceManager.formatLogMessage(
+            Log.i(TAG, traceManager.formatLogMessage(retryTraceId,
                     "requestRetryPlan: calling LLM (attempt "
                             + planRetryCount + "/" + maxRetries + ")"));
 
@@ -519,7 +544,7 @@ final class PlanExecutionUseCase {
 
             if (cancelFlag.get()) {
                 Log.d(TAG, "Retry plan cancelled during LLM call");
-                return;
+                return false;
             }
 
             // Parse the response into a new plan
@@ -533,7 +558,7 @@ final class PlanExecutionUseCase {
                 newPlan = newPlan.truncateTo(maxSteps);
             }
 
-            // Replace current plan and restart execution
+            // Replace current plan — the caller's while loop will continue execution
             currentPlan = newPlan;
             currentStepIndex = 0;
 
@@ -543,18 +568,24 @@ final class PlanExecutionUseCase {
                     + ": " + retrySummary));
 
             callback.onTransitionToExecuting();
-            executePlanInternal(targetOs);
+            traceManager.endTrace(retryTraceId, true, "steps", String.valueOf(newPlan.steps.size()));
+            return true;
 
         } catch (AgentPlanParser.PlanParseException e) {
             Log.e(TAG, "Retry plan parse failed", e);
+            traceManager.endTrace(retryTraceId, false, "error", "parse_failed");
             callback.onError("Retry failed: could not parse LLM response");
+            return false;
         } catch (Exception e) {
             Log.e(TAG, "Retry plan generation failed", e);
+            traceManager.endTrace(retryTraceId, false, "error",
+                    e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName());
             String detail = e.getMessage();
             if (detail == null || detail.isEmpty()) {
                 detail = e.getClass().getSimpleName();
             }
             callback.onError("Retry failed: " + detail);
+            return false;
         }
     }
 

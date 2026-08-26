@@ -157,8 +157,8 @@ final class SummaryUseCase {
         request.temperature = 0.3;
         request.maxTokens = 1024;
 
-        traceManager.newTrace("summarize");
-        Log.i(TAG, traceManager.formatLogMessage(
+        String summarizeTraceId = traceManager.newTrace("summarize");
+        Log.i(TAG, traceManager.formatLogMessage(summarizeTraceId,
                 "summarize: calling LLM, results=" + cappedResults.size()
                         + ", totalChars=" + totalChars));
 
@@ -172,6 +172,7 @@ final class SummaryUseCase {
                 session.addAssistantMessage("✅ Completed " + totalSteps + " step(s).");
             });
             callback.onSummarizeDone();
+            traceManager.endTrace(summarizeTraceId, true, "skipped", "hid_or_empty");
             traceManager.endSession(true, null);
             return;
         }
@@ -218,12 +219,14 @@ final class SummaryUseCase {
                                 if (listener != null) listener.onSummaryReset();
                                 if (listener != null) listener.onSummaryToken(syncResponse.content);
                                 if (listener != null) listener.onSummaryComplete();
+                                traceManager.endTrace(summarizeTraceId, true, "method", "chatSync_fallback");
                                 traceManager.endSession(true, null);
                             });
                         }
                     } catch (Exception syncErr) {
                         Log.e(TAG, "summarize: chatSync also failed", syncErr);
                         String fallback = buildClientSideFallback(finalResults, finalWasTruncated);
+                        traceManager.endTrace(summarizeTraceId, true, "method", "client_fallback");
                         traceManager.endSession(true, "error_fallback");
                         postToMain(() -> {
                             session.addAssistantMessage(fallback);
@@ -238,6 +241,7 @@ final class SummaryUseCase {
 
                 postToMain(() -> {
                     session.addAssistantMessage(fullResponse.content);
+                    traceManager.endTrace(summarizeTraceId, true, "method", "streaming");
                     traceManager.endSession(true, null);
                     if (listener != null) listener.onSummaryComplete();
                 });
@@ -250,6 +254,8 @@ final class SummaryUseCase {
                 Log.e(TAG, "summarize: LLM error", e);
                 // Use client-side fallback instead of raw error
                 String fallback = buildClientSideFallback(finalResults, finalWasTruncated);
+                traceManager.endTrace(summarizeTraceId, false, "error",
+                        e.getMessage() != null ? e.getMessage() : "llm_error");
                 traceManager.endSession(true, "error_fallback");
                 postToMain(() -> {
                     session.addAssistantMessage(fallback);

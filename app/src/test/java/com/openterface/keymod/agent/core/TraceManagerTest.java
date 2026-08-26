@@ -12,6 +12,8 @@ import android.content.Context;
 
 /**
  * Unit tests for {@link TraceManager}.
+ *
+ * <p>Tests the new explicit traceId passing API where each trace is independent.</p>
  */
 @RunWith(RobolectricTestRunner.class)
 public class TraceManagerTest {
@@ -79,11 +81,6 @@ public class TraceManagerTest {
     // ── Trace Management ───────────────────────────────────────────────
 
     @Test
-    public void testTraceIdNullBeforeNewTrace() {
-        assertNull(traceManager.getCurrentTraceId());
-    }
-
-    @Test
     public void testNewTraceReturnsUuid() {
         traceManager.startSession();
         String traceId = traceManager.newTrace("test_op");
@@ -93,45 +90,53 @@ public class TraceManagerTest {
     }
 
     @Test
-    public void testNewTraceSetsCurrentTraceId() {
+    public void testNewTraceGeneratesUniqueIds() {
+        traceManager.startSession();
+        String trace1 = traceManager.newTrace("op1");
+        String trace2 = traceManager.newTrace("op2");
+        assertNotEquals("Each trace should have unique ID", trace1, trace2);
+    }
+
+    @Test
+    public void testEndTraceWithValidId() {
         traceManager.startSession();
         String traceId = traceManager.newTrace("test_op");
-        assertEquals(traceId, traceManager.getCurrentTraceId());
-    }
-
-    @Test
-    public void testEndTraceClearsTraceId() {
-        traceManager.startSession();
-        traceManager.newTrace("test_op");
-        assertNotNull(traceManager.getCurrentTraceId());
-        traceManager.endTrace(true);
-        assertNull(traceManager.getCurrentTraceId());
-    }
-
-    @Test
-    public void testEndTraceWithoutActiveTraceIsNoOp() {
         // Should not throw
-        traceManager.endTrace(true);
-        traceManager.endTrace(false);
-        assertNull(traceManager.getCurrentTraceId());
+        traceManager.endTrace(traceId, true);
+    }
+
+    @Test
+    public void testEndTraceWithUnknownIdIsNoOp() {
+        traceManager.startSession();
+        // Should not throw with unknown traceId
+        traceManager.endTrace("unknown-trace-id", true);
+        traceManager.endTrace("another-unknown", false);
+    }
+
+    @Test
+    public void testEndTraceWithoutSessionIsNoOp() {
+        // No session started
+        String traceId = traceManager.newTrace("test_op");
+        // Should not throw - just logs warning
+        traceManager.endTrace(traceId, true);
     }
 
     @Test
     public void testTraceCounterIncrements() {
         traceManager.startSession();
         assertEquals(0, traceManager.getTraceCount());
-        traceManager.newTrace("op1");
+        String trace1 = traceManager.newTrace("op1");
         assertEquals(1, traceManager.getTraceCount());
-        traceManager.endTrace(true);
-        traceManager.newTrace("op2");
+        traceManager.endTrace(trace1, true);
+        String trace2 = traceManager.newTrace("op2");
         assertEquals(2, traceManager.getTraceCount());
     }
 
     @Test
     public void testTraceCounterResetsOnNewSession() {
         traceManager.startSession();
-        traceManager.newTrace("op1");
-        traceManager.newTrace("op2");
+        String trace1 = traceManager.newTrace("op1");
+        String trace2 = traceManager.newTrace("op2");
         assertEquals(2, traceManager.getTraceCount());
 
         traceManager.startSession(); // new session
@@ -142,18 +147,39 @@ public class TraceManagerTest {
     public void testMultipleTracesInSession() {
         traceManager.startSession();
         String trace1 = traceManager.newTrace("op1");
-        traceManager.endTrace(true);
+        traceManager.endTrace(trace1, true);
         String trace2 = traceManager.newTrace("op2");
-        traceManager.endTrace(false);
+        traceManager.endTrace(trace2, false);
 
         assertNotEquals(trace1, trace2);
         assertEquals(2, traceManager.getTraceCount());
     }
 
+    @Test
+    public void testConcurrentTraces() {
+        traceManager.startSession();
+        // Start multiple traces without ending them
+        String trace1 = traceManager.newTrace("op1");
+        String trace2 = traceManager.newTrace("op2");
+        String trace3 = traceManager.newTrace("op3");
+
+        // All should have unique IDs
+        assertNotEquals(trace1, trace2);
+        assertNotEquals(trace2, trace3);
+        assertNotEquals(trace1, trace3);
+
+        // End them in different order
+        traceManager.endTrace(trace2, true);
+        traceManager.endTrace(trace3, false);
+        traceManager.endTrace(trace1, true);
+
+        assertEquals(3, traceManager.getTraceCount());
+    }
+
     // ── Log Formatting ─────────────────────────────────────────────────
 
     @Test
-    public void testFormatLogMessageNoSessionNoTrace() {
+    public void testFormatLogMessageNoSession() {
         String result = traceManager.formatLogMessage("test message");
         assertEquals("test message", result);
     }
@@ -169,8 +195,8 @@ public class TraceManagerTest {
     @Test
     public void testFormatLogMessageWithSessionAndTrace() {
         traceManager.startSession();
-        traceManager.newTrace("test_op");
-        String result = traceManager.formatLogMessage("test message");
+        String traceId = traceManager.newTrace("test_op");
+        String result = traceManager.formatLogMessage(traceId, "test message");
         assertTrue("Should contain session prefix", result.contains("[session:"));
         assertTrue("Should contain trace prefix", result.contains("[trace:"));
         assertTrue("Should contain the message", result.endsWith("test message"));
@@ -179,8 +205,8 @@ public class TraceManagerTest {
     @Test
     public void testFormatLogMessageSessionTracePrefixOrder() {
         traceManager.startSession();
-        traceManager.newTrace("test_op");
-        String result = traceManager.formatLogMessage("msg");
+        String traceId = traceManager.newTrace("test_op");
+        String result = traceManager.formatLogMessage(traceId, "msg");
         // Format: [session:xxxxxxxx][trace:xxxxxxxx] msg
         int sessionIdx = result.indexOf("[session:");
         int traceIdx = result.indexOf("[trace:");
@@ -198,6 +224,15 @@ public class TraceManagerTest {
                 result.contains(expectedPrefix));
     }
 
+    @Test
+    public void testFormatLogMessageWithNullTraceId() {
+        traceManager.startSession();
+        String result = traceManager.formatLogMessage(null, "msg");
+        // Should only have session prefix, no trace prefix
+        assertTrue("Should contain session prefix", result.contains("[session:"));
+        assertFalse("Should not contain trace prefix", result.contains("[trace:"));
+    }
+
     // ── End-to-End Session Lifecycle ───────────────────────────────────
 
     @Test
@@ -212,39 +247,51 @@ public class TraceManagerTest {
         String planTrace = traceManager.newTrace("generate_plan");
         assertNotNull(planTrace);
         assertEquals(1, traceManager.getTraceCount());
-        traceManager.endTrace(true, "steps", "3");
+        traceManager.endTrace(planTrace, true, "steps", "3");
 
         // Execute step traces
         String step1Trace = traceManager.newTrace("execute_step_0");
         assertNotNull(step1Trace);
         assertEquals(2, traceManager.getTraceCount());
-        traceManager.endTrace(true);
+        traceManager.endTrace(step1Trace, true);
 
         String step2Trace = traceManager.newTrace("execute_step_1");
         assertEquals(3, traceManager.getTraceCount());
-        traceManager.endTrace(false, "error", "command failed");
+        traceManager.endTrace(step2Trace, false, "error", "command failed");
 
         // End session
         traceManager.endSession(false, "step_failure");
         assertNull(traceManager.getSessionId());
-        assertNull(traceManager.getCurrentTraceId());
     }
 
     @Test
     public void testEndTraceWithMetadata() {
         traceManager.startSession();
-        traceManager.newTrace("llm_call");
+        String traceId = traceManager.newTrace("llm_call");
         // Should not throw with metadata
-        traceManager.endTrace(true, "model", "gpt-4", "tokens", "1500");
-        assertNull(traceManager.getCurrentTraceId());
+        traceManager.endTrace(traceId, true, "model", "gpt-4", "tokens", "1500");
     }
 
     @Test
     public void testEndTraceWithNullMetadata() {
         traceManager.startSession();
-        traceManager.newTrace("llm_call");
+        String traceId = traceManager.newTrace("llm_call");
         // Should not throw with null metadata
-        traceManager.endTrace(true, (String[]) null);
-        assertNull(traceManager.getCurrentTraceId());
+        traceManager.endTrace(traceId, true, (String[]) null);
+    }
+
+    @Test
+    public void testEndSessionClearsOrphanedTraces() {
+        traceManager.startSession();
+        String trace1 = traceManager.newTrace("op1");
+        String trace2 = traceManager.newTrace("op2");
+        // Don't end the traces
+
+        // End session should clear orphaned traces
+        traceManager.endSession(true, null);
+
+        // Starting a new session should have fresh state
+        traceManager.startSession();
+        assertEquals(0, traceManager.getTraceCount());
     }
 }
