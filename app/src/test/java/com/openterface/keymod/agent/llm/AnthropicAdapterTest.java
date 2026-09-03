@@ -181,6 +181,61 @@ public class AnthropicAdapterTest {
         assertTrue(resp.content.contains("\n"));
     }
 
+    // ── Tool role handling ───────────────────────────────────────────────
+
+    @Test
+    public void testAnthropicToolRoleMessageHandling() throws JSONException {
+        // NOTE: Current behavior silently drops tool role messages — this may be a bug.
+        // Anthropic API requires tool results to be sent as "user" role messages with
+        // tool_result content blocks, but the current implementation just skips them.
+        LlmRequest request = new LlmRequest("claude-3-sonnet");
+        request.addUserMessage("What's the weather?");
+        request.addToolResult("call_123", "{\"temperature\": 72}");
+
+        JSONObject body = adapter.buildBody(request, false);
+        org.json.JSONArray msgs = body.getJSONArray("messages");
+
+        // Tool message is silently dropped — only the user message remains
+        assertEquals("Tool role messages are silently dropped by buildBody()",
+                1, msgs.length());
+        assertEquals("user", msgs.getJSONObject(0).getString("role"));
+        assertEquals("What's the weather?", msgs.getJSONObject(0).getString("content"));
+    }
+
+    @Test
+    public void testAnthropicMultiTurnToolConversation() throws JSONException {
+        // NOTE: Current behavior truncates multi-turn tool conversations.
+        // A proper implementation should convert tool results to user messages with
+        // tool_result content blocks for the Anthropic API. The current implementation
+        // silently drops the tool message, breaking the conversation context.
+        LlmRequest request = new LlmRequest("claude-3-sonnet");
+
+        // User asks a question
+        request.addUserMessage("What's the weather in SF?");
+
+        // Assistant responds with a tool call
+        request.addAssistantMessage("Let me check the weather.");
+
+        // Tool returns a result
+        request.addToolResult("call_456", "{\"temp\": 65, \"condition\": \"foggy\"}");
+
+        // Assistant provides final answer
+        request.addAssistantMessage("It's 65°F and foggy in San Francisco.");
+
+        JSONObject body = adapter.buildBody(request, false);
+        org.json.JSONArray msgs = body.getJSONArray("messages");
+
+        // Tool message is dropped — only user and assistant messages remain
+        assertEquals("Multi-turn conversation loses tool context", 3, msgs.length());
+        assertEquals("user", msgs.getJSONObject(0).getString("role"));
+        assertEquals("What's the weather in SF?", msgs.getJSONObject(0).getString("content"));
+        assertEquals("assistant", msgs.getJSONObject(1).getString("role"));
+        assertEquals("Let me check the weather.", msgs.getJSONObject(1).getString("content"));
+        // NOTE: The tool message at index 2 is missing
+        assertEquals("assistant", msgs.getJSONObject(2).getString("role"));
+        assertEquals("It's 65°F and foggy in San Francisco.", msgs.getJSONObject(2).getString("content"));
+    }
+
     // ── SSE parser factory ─────────────────────────────────────────────
 
     @Test
@@ -188,5 +243,101 @@ public class AnthropicAdapterTest {
         SseParser parser = adapter.createSseParser();
         assertNotNull(parser);
         assertTrue(parser instanceof AnthropicSseParser);
+    }
+
+    // ── Malformed response handling ────────────────────────────────────
+
+    @Test
+    public void testParseNonStreamingEmptyContent() throws JSONException {
+        // Empty "content" array — loop body never runs, StringBuilder stays empty.
+        String body = "{\"content\":[],\"stop_reason\":\"end_turn\","
+                + "\"usage\":{\"input_tokens\":5,\"output_tokens\":0}}";
+        LlmResponse resp = adapter.parseNonStreamingResponse(body);
+        assertEquals("Empty content array should yield empty string", "", resp.content);
+        assertEquals("end_turn", resp.finishReason);
+    }
+
+    @Test(expected = JSONException.class)
+    public void testParseNonStreamingMalformedJson() throws JSONException {
+        // Invalid JSON — new JSONObject(body) throws JSONException.
+        // The method declares throws JSONException so callers must handle it.
+        adapter.parseNonStreamingResponse("not valid json{{{");
+    }
+
+    @Test
+    public void testAnthropicSetAuthHeadersEmptyKey() throws Exception {
+        // Empty string API key — the guard (!= null && !isEmpty()) should skip the header.
+        HttpURLConnection conn = (HttpURLConnection)
+                new URL("https://api.anthropic.com/v1/messages").openConnection();
+        adapter.setAuthHeaders(conn, "");
+        assertNull("Empty API key should not add x-api-key header",
+                conn.getRequestProperty("x-api-key"));
+        // anthropic-version should still be set regardless
+        assertEquals("2023-06-01", conn.getRequestProperty("anthropic-version"));
+    }
+
+    // ── Temperature zero guard ───────────────────────────────────────────
+
+    @Test
+    public void testAnthropicTemperatureZeroOmitted() throws JSONException {
+        // temperature=0.0 should be omitted from request body
+        // because the guard in buildBody() is `request.temperature > 0`
+        LlmRequest request = new LlmRequest("claude-3-sonnet");
+        request.temperature = 0.0;
+        request.addUserMessage("Hello");
+
+        JSONObject body = adapter.buildBody(request, false);
+        assertFalse("temperature=0.0 should be omitted from body (guard: > 0)",
+                body.has("temperature"));
+    }
+
+    // ── Comprehensive auth header verification ─────────────────────────
+
+    @Test
+    public void testAnthropicAdapterAuthHeaders() throws Exception {
+        // Verify that setAuthHeaders sets x-api-key and anthropic-version headers.
+        // Uses a real HttpURLConnection to check header values via getRequestProperty().
+        HttpURLConnection conn = (HttpURLConnection)
+                new URL("https://api.anthropic.com/v1/messages").openConnection();
+
+        adapter.setAuthHeaders(conn, "sk-ant-test-key-123");
+
+        // x-api-key should be set to the API key
+        assertEquals("x-api-key should be set to the provided API key",
+                "sk-ant-test-key-123", conn.getRequestProperty("x-api-key"));
+
+        // anthropic-version should always be "2023-06-01"
+        assertEquals("anthropic-version should be set to 2023-06-01",
+                "2023-06-01", conn.getRequestProperty("anthropic-version"));
+
+        // Content-Type should be application/json
+        String contentType = conn.getRequestProperty("Content-Type");
+        assertNotNull("Content-Type should be set", contentType);
+        assertTrue("Content-Type should contain application/json",
+                contentType.contains("application/json"));
+
+        conn.disconnect();
+    }
+
+    @Test
+    public void testAnthropicAdapterAuthHeadersMultipleKeys() throws Exception {
+        // Verify different API keys produce different headers
+        HttpURLConnection conn1 = (HttpURLConnection)
+                new URL("https://api.anthropic.com/v1/messages").openConnection();
+        HttpURLConnection conn2 = (HttpURLConnection)
+                new URL("https://api.anthropic.com/v1/messages").openConnection();
+
+        adapter.setAuthHeaders(conn1, "key-alpha");
+        adapter.setAuthHeaders(conn2, "key-beta");
+
+        assertEquals("key-alpha", conn1.getRequestProperty("x-api-key"));
+        assertEquals("key-beta", conn2.getRequestProperty("x-api-key"));
+
+        // anthropic-version should be the same regardless of key
+        assertEquals(conn1.getRequestProperty("anthropic-version"),
+                conn2.getRequestProperty("anthropic-version"));
+
+        conn1.disconnect();
+        conn2.disconnect();
     }
 }

@@ -104,8 +104,10 @@ public class OsDetectorTest {
 
     @Test
     public void testUnknownDefaultsToMacos() {
-        assertEquals("macos", OsDetector.DetectedOS.UNKNOWN.getCode());
-        assertEquals("macOS", OsDetector.DetectedOS.UNKNOWN.getDisplayName());
+        // UNKNOWN has its own distinct code so callers can tell "detection failed"
+        // apart from a real OS (see comment in OsDetector.java).
+        assertEquals("unknown", OsDetector.DetectedOS.UNKNOWN.getCode());
+        assertEquals("Unknown", OsDetector.DetectedOS.UNKNOWN.getDisplayName());
     }
 
     // ── Enum completeness ──────────────────────────────────────────────

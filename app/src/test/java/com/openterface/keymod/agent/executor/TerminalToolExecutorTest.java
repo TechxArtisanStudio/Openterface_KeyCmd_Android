@@ -105,9 +105,9 @@ public class TerminalToolExecutorTest {
 
     @Test
     public void testTruncateLongOutputByChars() {
-        // Build a 3000-char output
+        // MAX_OUTPUT_CHARS = 4000 — build a 5000-char output to exceed it
         StringBuilder sb = new StringBuilder();
-        for (int i = 0; i < 3000; i++) {
+        for (int i = 0; i < 5000; i++) {
             sb.append('x');
         }
         String output = sb.toString();
@@ -115,15 +115,15 @@ public class TerminalToolExecutorTest {
 
         assertTrue(truncated.length() < output.length());
         assertTrue(truncated.contains("chars truncated"));
-        // Result should start with 2000 chars of output
+        // Result should start with 4000 chars of output
         assertTrue(truncated.startsWith("xxxxxxxxxx"));
     }
 
     @Test
     public void testTruncateManyLines() {
-        // Build 100 short lines (each ~5 chars, total ~500 chars < 2000)
+        // MAX_OUTPUT_LINES = 100 — build 150 short lines (total < 4000 chars)
         StringBuilder sb = new StringBuilder();
-        for (int i = 0; i < 100; i++) {
+        for (int i = 0; i < 150; i++) {
             if (i > 0) sb.append("\n");
             sb.append("line").append(i);
         }
@@ -131,17 +131,16 @@ public class TerminalToolExecutorTest {
         String truncated = executor.truncateOutput(output);
 
         assertTrue(truncated.contains("more lines truncated"));
-        // Count output lines — should be 50 + truncation notice = 51
+        // Count output lines — should be 100 content lines + 1 truncation notice = 101
         String[] lines = truncated.split("\n", -1);
-        // 50 content lines + 1 truncation notice
-        assertEquals(51, lines.length);
+        assertEquals(101, lines.length);
     }
 
     @Test
     public void testTruncateExactlyAtBoundary() {
-        // 2000 chars exactly → no truncation
+        // 4000 chars exactly → no truncation
         StringBuilder sb = new StringBuilder();
-        for (int i = 0; i < 2000; i++) {
+        for (int i = 0; i < 4000; i++) {
             sb.append('a');
         }
         String output = sb.toString();

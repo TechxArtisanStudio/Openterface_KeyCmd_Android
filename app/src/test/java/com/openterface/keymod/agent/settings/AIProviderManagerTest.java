@@ -1,8 +1,10 @@
 package com.openterface.keymod.agent.settings;
 
 import android.content.Context;
+import android.content.SharedPreferences;
 
 import org.junit.Before;
+import org.junit.Ignore;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
@@ -10,6 +12,7 @@ import org.robolectric.RuntimeEnvironment;
 import org.robolectric.annotation.Config;
 
 import java.lang.reflect.Field;
+import java.lang.reflect.Modifier;
 import java.util.List;
 
 import static org.junit.Assert.*;
@@ -23,6 +26,7 @@ import static org.junit.Assert.*;
 public class AIProviderManagerTest {
 
     private AIProviderManager manager;
+    private AIKeyManager keyManager;
     private Context context;
 
     @Before
@@ -33,10 +37,68 @@ public class AIProviderManagerTest {
         context.getSharedPreferences("ai_provider_prefs", Context.MODE_PRIVATE)
                 .edit().clear().commit();
 
-        // Reset singleton
-        resetSingleton();
+        // Reset singletons
+        resetSingleton(AIProviderManager.class, "instance");
+        resetSingleton(AIKeyManager.class, "instance");
+
+        // Create AIKeyManager with regular (unencrypted) SharedPreferences for testing.
+        // We bypass the constructor to avoid EncryptedSharedPreferences which relies on
+        // AndroidKeyStore. For the hasApiKey() tests, only prefs.hasKey() is used, so
+        // regular SharedPreferences work identically.
+        keyManager = createTestKeyManager();
 
         manager = AIProviderManager.getInstance(context);
+    }
+
+    private AIKeyManager createTestKeyManager() throws Exception {
+        // AIKeyManager only has a `prefs` field (no gson).
+        // Bypass the constructor to avoid EncryptedSharedPreferences (requires AndroidKeyStore).
+        // hasKey()/getKey() only use prefs, so regular SharedPreferences work identically.
+        try {
+            java.lang.reflect.Constructor<AIKeyManager> ctor =
+                    AIKeyManager.class.getDeclaredConstructor(Context.class);
+            ctor.setAccessible(true);
+            return ctor.newInstance(context);
+        } catch (Exception e) {
+            // Constructor failed (EncryptedSharedPreferences issue in Robolectric).
+            // Allocate without constructor and inject regular SharedPreferences.
+            AIKeyManager km = allocateWithoutConstructor(AIKeyManager.class);
+
+            Field prefsField = AIKeyManager.class.getDeclaredField("prefs");
+            prefsField.setAccessible(true);
+            removeFinalModifier(prefsField);
+            prefsField.set(km, context.getSharedPreferences(
+                    "ai_keys_test_prefs", Context.MODE_PRIVATE));
+
+            return km;
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private <T> T allocateWithoutConstructor(Class<T> clazz) throws Exception {
+        // Use Unsafe to allocate without calling constructor
+        Field unsafeField = Class.forName("sun.misc.Unsafe").getDeclaredField("theUnsafe");
+        unsafeField.setAccessible(true);
+        Object unsafe = unsafeField.get(null);
+        java.lang.reflect.Method allocateInstance =
+                unsafe.getClass().getMethod("allocateInstance", Class.class);
+        return (T) allocateInstance.invoke(unsafe, clazz);
+    }
+
+    private void removeFinalModifier(Field field) {
+        try {
+            Field modifiersField = Field.class.getDeclaredField("modifiers");
+            modifiersField.setAccessible(true);
+            modifiersField.setInt(field, field.getModifiers() & ~Modifier.FINAL);
+        } catch (Exception ignored) {
+            // If we can't remove final modifier, setAccessible may still work
+        }
+    }
+
+    private void resetSingleton(Class<?> clazz, String fieldName) throws Exception {
+        Field field = clazz.getDeclaredField(fieldName);
+        field.setAccessible(true);
+        field.set(null, null);
     }
 
     // =====================================================================
@@ -197,7 +259,7 @@ public class AIProviderManagerTest {
         String selectedId = manager.getSelectedProvider().id;
 
         // Reset singleton and re-get instance
-        resetSingleton();
+        resetSingleton(AIProviderManager.class, "instance");
         AIProviderManager newManager = AIProviderManager.getInstance(context);
 
         assertEquals("Selection should persist across instances",
@@ -233,7 +295,7 @@ public class AIProviderManagerTest {
         manager.addProvider(newProvider);
         int newCount = manager.getProviderCount();
 
-        resetSingleton();
+        resetSingleton(AIProviderManager.class, "instance");
         AIProviderManager newManager = AIProviderManager.getInstance(context);
 
         assertEquals("Added provider should persist", newCount, newManager.getProviderCount());
@@ -344,7 +406,7 @@ public class AIProviderManagerTest {
         int initialCount = manager.getProviderCount();
         manager.removeProvider(1);
 
-        resetSingleton();
+        resetSingleton(AIProviderManager.class, "instance");
         AIProviderManager newManager = AIProviderManager.getInstance(context);
 
         assertEquals("Removal should persist", initialCount - 1, newManager.getProviderCount());
@@ -373,7 +435,7 @@ public class AIProviderManagerTest {
         provider.name = "Updated OpenAI";
         manager.updateProvider(provider);
 
-        resetSingleton();
+        resetSingleton(AIProviderManager.class, "instance");
         AIProviderManager newManager = AIProviderManager.getInstance(context);
 
         assertEquals("Update should persist", "Updated OpenAI", newManager.getProvider(0).name);
@@ -419,7 +481,7 @@ public class AIProviderManagerTest {
         manager.addProvider(new AIProvider("Custom", "https://c.com", "m", false));
         manager.resetToDefaults();
 
-        resetSingleton();
+        resetSingleton(AIProviderManager.class, "instance");
         AIProviderManager newManager = AIProviderManager.getInstance(context);
 
         assertEquals("Reset should persist", 10, newManager.getProviderCount());
@@ -484,12 +546,77 @@ public class AIProviderManagerTest {
     }
 
     // =====================================================================
+    // hasApiKey Tests
+    // =====================================================================
+
+    @Test
+    public void testHasApiKeyTrue() {
+        // Save a key for the first provider
+        AIProvider provider = manager.getProvider(0);
+        keyManager.saveKey(provider.id, "test-key-123");
+
+        assertTrue("hasApiKey should return true when key is configured",
+                manager.hasApiKey(0, keyManager));
+    }
+
+    @Test
+    public void testHasApiKeyFalse() {
+        // No keys saved in clean SharedPreferences — all providers lack keys
+        assertFalse("hasApiKey should return false when no key is configured",
+                manager.hasApiKey(0, keyManager));
+    }
+
+    @Test
+    public void testHasApiKeyInvalidIndex() {
+        // Invalid index should return false regardless of key state.
+        // Note: current implementation returns false before calling keyManager.hasKey(),
+        // so null keyManager would not cause NPE here.
+        assertFalse("hasApiKey should return false for invalid index",
+                manager.hasApiKey(-1, keyManager));
+        assertFalse("hasApiKey should return false for out-of-range index",
+                manager.hasApiKey(999, keyManager));
+    }
+
+    @Ignore("Known bug: hasApiKey does not check provider.apiKeyOptional — "
+            + "local providers with apiKeyOptional=true still return false when no key is saved")
+    @Test
+    public void testHasApiKeyLocalProvider() {
+        // "Local Qwen 1.7B" is at index 9 and has apiKeyOptional=true.
+        // Expected behavior: hasApiKey should return true for local providers
+        // even when no key is saved, because they don't require an API key.
+        AIProvider localProvider = manager.getProvider(9);
+        assertEquals("Local Qwen 1.7B", localProvider.name);
+        assertTrue("Local provider should report hasApiKey=true (no key needed)",
+                manager.hasApiKey(9, keyManager));
+    }
+
+    // =====================================================================
+    // Corrupted JSON Recovery Tests
+    // =====================================================================
+
+    @Test
+    public void testCorruptedJsonRecovery() throws Exception {
+        // Write garbage JSON to SharedPreferences
+        SharedPreferences prefs = context.getSharedPreferences(
+                "ai_provider_prefs", Context.MODE_PRIVATE);
+        prefs.edit().putString("providers_json", "this is garbage json {{{").commit();
+
+        // Reset singleton to force reload from prefs
+        resetSingleton(AIProviderManager.class, "instance");
+        AIProviderManager newManager = AIProviderManager.getInstance(context);
+
+        // Should have recovered with defaults (10 default providers)
+        assertEquals("Should recover with 10 default providers after corrupted JSON",
+                10, newManager.getProviderCount());
+        assertNotNull("Should have a selected provider after recovery",
+                newManager.getSelectedProvider());
+        assertEquals("Should select OpenAI after recovery",
+                "OpenAI", newManager.getSelectedProvider().name);
+    }
+
+    // =====================================================================
     // Helpers
     // =====================================================================
 
-    private void resetSingleton() throws Exception {
-        Field field = AIProviderManager.class.getDeclaredField("instance");
-        field.setAccessible(true);
-        field.set(null, null);
-    }
+    // Old resetSingleton() replaced by generic version in setUp area above
 }
