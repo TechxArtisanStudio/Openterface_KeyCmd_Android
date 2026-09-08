@@ -86,10 +86,12 @@ public class AgentControllerTest {
     }
 
     @Test
-    public void testSetMaxRetries() {
+    public void testSetMaxRetries() throws Exception {
         AgentController controller = new AgentController(RuntimeEnvironment.getApplication(), STUB_ENV);
         controller.setMaxRetries(5);
-        // No direct getter, but should not throw
+        java.lang.reflect.Field field = AgentController.class.getDeclaredField("maxRetries");
+        field.setAccessible(true);
+        assertEquals("maxRetries should be updated to 5", 5, field.getInt(controller));
     }
 
     @Test
@@ -107,9 +109,9 @@ public class AgentControllerTest {
     }
 
     @Test
-    public void testSetListener() {
+    public void testSetListener() throws Exception {
         AgentController controller = new AgentController(RuntimeEnvironment.getApplication(), STUB_ENV);
-        controller.setListener(new AgentController.AgentListener() {
+        AgentController.AgentListener testListener = new AgentController.AgentListener() {
             @Override
             public void onStateChanged(AgentState state) {}
             @Override
@@ -122,22 +124,30 @@ public class AgentControllerTest {
             public void onExecutionComplete() {}
             @Override
             public void onError(String message) {}
-        });
-        // Should not throw
+        };
+        controller.setListener(testListener);
+        java.lang.reflect.Field field = AgentController.class.getDeclaredField("listener");
+        field.setAccessible(true);
+        assertSame("listener should be set to the provided instance",
+                testListener, field.get(controller));
     }
 
     @Test
-    public void testSetToolExecutor() {
+    public void testSetToolExecutor() throws Exception {
         AgentController controller = new AgentController(RuntimeEnvironment.getApplication(), STUB_ENV);
-        controller.setToolExecutor(new AgentToolExecutor() {
+        AgentToolExecutor testExecutor = new AgentToolExecutor() {
             @Override
             public String getType() { return "terminal"; }
             @Override
             public void execute(AgentPlan.Step step, ExecutionCallback callback) {}
             @Override
             public void cancel() {}
-        });
-        // Should not throw
+        };
+        controller.setToolExecutor(testExecutor);
+        java.lang.reflect.Field field = AgentController.class.getDeclaredField("toolExecutor");
+        field.setAccessible(true);
+        assertSame("toolExecutor should be set to the provided instance",
+                testExecutor, field.get(controller));
     }
 
     @Test
@@ -874,14 +884,21 @@ public class AgentControllerTest {
         controller.shutdown();
         assertEquals(AgentState.IDLE, controller.getState());
 
+        boolean threwRejected = false;
         try {
             controller.submit("new prompt after shutdown");
             // Give main handler time to process
             try { Thread.sleep(100); } catch (InterruptedException e) { /* ignore */ }
-            // If we get here without exception, the controller handles shutdown gracefully
         } catch (java.util.concurrent.RejectedExecutionException e) {
-            // Expected — executor is terminated after shutdown
+            threwRejected = true;
         }
+        AgentState state = controller.getState();
+        assertTrue("submit() after shutdown should throw RejectedExecutionException or stay non-active",
+                threwRejected
+                        || (state != AgentState.THINKING
+                        && state != AgentState.EXECUTING
+                        && state != AgentState.WAITING_APPROVE
+                        && state != AgentState.RETRYING));
     }
 
     // ── New tests for previously untested public methods ─────────────────

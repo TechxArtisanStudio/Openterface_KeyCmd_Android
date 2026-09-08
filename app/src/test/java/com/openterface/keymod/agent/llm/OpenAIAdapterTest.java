@@ -167,7 +167,6 @@ public class OpenAIAdapterTest {
         assertEquals("stop", resp.finishReason);
     }
 
-    @org.junit.Ignore("Known bug: buildUrl does not strip trailing slash — produces '//chat'")
     @Test
     public void testBuildUrlTrailingSlashNoDoubleSlash() {
         String url = adapter.buildUrl("https://api.openai.com/v1/", "gpt-4o");
@@ -176,16 +175,15 @@ public class OpenAIAdapterTest {
         assertEquals("https://api.openai.com/v1/chat/completions", url);
     }
 
-    @org.junit.Ignore("Known bug: getJSONObject(\"function\") throws when tool_call has no function key")
     @Test
     public void testOpenAIToolCallMissingFunctionKey() throws JSONException {
         // tool_calls array contains an object missing the "function" key.
-        // Production code uses tc.getJSONObject("function") which throws JSONException.
+        // Production code now uses optJSONObject("function") and skips malformed entries.
         String body = "{\"choices\":[{\"message\":{\"content\":\"\","
                 + "\"tool_calls\":[{\"id\":\"call_x\",\"type\":\"function\"}]},"
                 + "\"finish_reason\":\"tool_calls\"}]}";
         LlmResponse resp = adapter.parseNonStreamingResponse(body);
-        // Should either skip the malformed entry or return empty toolCalls — not crash
+        // Should skip the malformed entry — no tool calls produced, no crash.
         assertFalse("Malformed tool_call should not produce results",
                 resp.hasToolCalls());
     }

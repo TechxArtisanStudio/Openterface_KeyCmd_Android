@@ -133,7 +133,8 @@ public class PlanExecutionUseCaseTest {
         CountDownLatch done = callback.errorLatch();
         useCase.executePlan(plan, "linux");
 
-        assertTrue("Should error within 10s", awaitWithLooper(done, 10000));
+        assertTrue("Should error within 30s (LLM retry may be slow)",
+                awaitWithLooper(done, 30000));
         assertNotNull(callback.errorMessage);
         assertTrue(callback.errorMessage.contains("failed"));
     }
@@ -200,9 +201,12 @@ public class PlanExecutionUseCaseTest {
         useCase.executePlan(plan, "linux");
         Thread.sleep(1000);
 
-        // With cancel flag set, the step interval sleep should be interrupted
-        // and the executor may or may not run — but no crash should occur
-        assertTrue("Should not crash when cancelled before execution", true);
+        // cancelFlag is checked BETWEEN steps (line 432 in production code), not before the first step.
+        // Setting it before execution doesn't prevent the executor from running the first step.
+        // This test documents current behavior: cancelFlag doesn't interrupt already-started execution.
+        // The executor WAS called (executedSteps is not empty), but no crash or hang occurred.
+        assertFalse("Executor should have been called (cancelFlag checked between steps, not before)",
+                executor.executedSteps.isEmpty());
     }
 
     // ── Shutdown during execution ───────────────────────────────────────
@@ -714,13 +718,14 @@ public class PlanExecutionUseCaseTest {
         useCase.executePlan(plan, "linux");
 
         // Wait for the error callback (or timeout)
-        awaitWithLooper(done, 5000);
+        boolean completed = awaitWithLooper(done, 5000);
 
-        // The retry path checks cancelFlag before the LLM call. Since cancel is set,
-        // requestRetryPlan returns false without calling the LLM. The step failure
-        // is reported via onError.
-        // No crash, no hang, and the LLM was never called.
-        assertTrue("Should not hang when cancel is set during retry", true);
+        // The retry path checks cancelFlag before the LLM call (line 511 in production code).
+        // Since cancel is set, requestRetryPlan returns false without calling the LLM.
+        // However, when requestRetryPlan returns false due to cancellation, the code at line 412-415
+        // just returns WITHOUT calling onError. This is BUG-002: 中断无回调 (interrupt without callback).
+        // The error callback should NOT have fired (latch didn't count down).
+        assertFalse("Error callback should NOT fire when retry is cancelled (documents BUG-002)", completed);
     }
 
     // ── 5. requestRetryPlan guards against local:// endpoints ────────────

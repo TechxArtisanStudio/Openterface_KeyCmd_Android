@@ -3,6 +3,8 @@ package com.openterface.keymod.agent.settings;
 import android.content.Context;
 import android.content.SharedPreferences;
 
+import com.openterface.keymod.agent.testutil.TestUtils;
+
 import org.junit.Before;
 import org.junit.Ignore;
 import org.junit.Test;
@@ -11,8 +13,6 @@ import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
 import org.robolectric.annotation.Config;
 
-import java.lang.reflect.Field;
-import java.lang.reflect.Modifier;
 import java.util.List;
 
 import static org.junit.Assert.*;
@@ -38,8 +38,8 @@ public class AIProviderManagerTest {
                 .edit().clear().commit();
 
         // Reset singletons
-        resetSingleton(AIProviderManager.class, "instance");
-        resetSingleton(AIKeyManager.class, "instance");
+        TestUtils.resetSingleton(AIProviderManager.class, "instance");
+        TestUtils.resetSingleton(AIKeyManager.class, "instance");
 
         // Create AIKeyManager with regular (unencrypted) SharedPreferences for testing.
         // We bypass the constructor to avoid EncryptedSharedPreferences which relies on
@@ -62,43 +62,11 @@ public class AIProviderManagerTest {
         } catch (Exception e) {
             // Constructor failed (EncryptedSharedPreferences issue in Robolectric).
             // Allocate without constructor and inject regular SharedPreferences.
-            AIKeyManager km = allocateWithoutConstructor(AIKeyManager.class);
-
-            Field prefsField = AIKeyManager.class.getDeclaredField("prefs");
-            prefsField.setAccessible(true);
-            removeFinalModifier(prefsField);
-            prefsField.set(km, context.getSharedPreferences(
-                    "ai_keys_test_prefs", Context.MODE_PRIVATE));
-
+            AIKeyManager km = TestUtils.allocateInstance(AIKeyManager.class);
+            TestUtils.setField(km, "prefs",
+                    context.getSharedPreferences("ai_keys_test_prefs", Context.MODE_PRIVATE));
             return km;
         }
-    }
-
-    @SuppressWarnings("unchecked")
-    private <T> T allocateWithoutConstructor(Class<T> clazz) throws Exception {
-        // Use Unsafe to allocate without calling constructor
-        Field unsafeField = Class.forName("sun.misc.Unsafe").getDeclaredField("theUnsafe");
-        unsafeField.setAccessible(true);
-        Object unsafe = unsafeField.get(null);
-        java.lang.reflect.Method allocateInstance =
-                unsafe.getClass().getMethod("allocateInstance", Class.class);
-        return (T) allocateInstance.invoke(unsafe, clazz);
-    }
-
-    private void removeFinalModifier(Field field) {
-        try {
-            Field modifiersField = Field.class.getDeclaredField("modifiers");
-            modifiersField.setAccessible(true);
-            modifiersField.setInt(field, field.getModifiers() & ~Modifier.FINAL);
-        } catch (Exception ignored) {
-            // If we can't remove final modifier, setAccessible may still work
-        }
-    }
-
-    private void resetSingleton(Class<?> clazz, String fieldName) throws Exception {
-        Field field = clazz.getDeclaredField(fieldName);
-        field.setAccessible(true);
-        field.set(null, null);
     }
 
     // =====================================================================
@@ -259,7 +227,7 @@ public class AIProviderManagerTest {
         String selectedId = manager.getSelectedProvider().id;
 
         // Reset singleton and re-get instance
-        resetSingleton(AIProviderManager.class, "instance");
+        TestUtils.resetSingleton(AIProviderManager.class, "instance");
         AIProviderManager newManager = AIProviderManager.getInstance(context);
 
         assertEquals("Selection should persist across instances",
@@ -295,7 +263,7 @@ public class AIProviderManagerTest {
         manager.addProvider(newProvider);
         int newCount = manager.getProviderCount();
 
-        resetSingleton(AIProviderManager.class, "instance");
+        TestUtils.resetSingleton(AIProviderManager.class, "instance");
         AIProviderManager newManager = AIProviderManager.getInstance(context);
 
         assertEquals("Added provider should persist", newCount, newManager.getProviderCount());
@@ -406,7 +374,7 @@ public class AIProviderManagerTest {
         int initialCount = manager.getProviderCount();
         manager.removeProvider(1);
 
-        resetSingleton(AIProviderManager.class, "instance");
+        TestUtils.resetSingleton(AIProviderManager.class, "instance");
         AIProviderManager newManager = AIProviderManager.getInstance(context);
 
         assertEquals("Removal should persist", initialCount - 1, newManager.getProviderCount());
@@ -435,7 +403,7 @@ public class AIProviderManagerTest {
         provider.name = "Updated OpenAI";
         manager.updateProvider(provider);
 
-        resetSingleton(AIProviderManager.class, "instance");
+        TestUtils.resetSingleton(AIProviderManager.class, "instance");
         AIProviderManager newManager = AIProviderManager.getInstance(context);
 
         assertEquals("Update should persist", "Updated OpenAI", newManager.getProvider(0).name);
@@ -481,7 +449,7 @@ public class AIProviderManagerTest {
         manager.addProvider(new AIProvider("Custom", "https://c.com", "m", false));
         manager.resetToDefaults();
 
-        resetSingleton(AIProviderManager.class, "instance");
+        TestUtils.resetSingleton(AIProviderManager.class, "instance");
         AIProviderManager newManager = AIProviderManager.getInstance(context);
 
         assertEquals("Reset should persist", 10, newManager.getProviderCount());
@@ -577,8 +545,6 @@ public class AIProviderManagerTest {
                 manager.hasApiKey(999, keyManager));
     }
 
-    @Ignore("Known bug: hasApiKey does not check provider.apiKeyOptional — "
-            + "local providers with apiKeyOptional=true still return false when no key is saved")
     @Test
     public void testHasApiKeyLocalProvider() {
         // "Local Qwen 1.7B" is at index 9 and has apiKeyOptional=true.
@@ -602,7 +568,7 @@ public class AIProviderManagerTest {
         prefs.edit().putString("providers_json", "this is garbage json {{{").commit();
 
         // Reset singleton to force reload from prefs
-        resetSingleton(AIProviderManager.class, "instance");
+        TestUtils.resetSingleton(AIProviderManager.class, "instance");
         AIProviderManager newManager = AIProviderManager.getInstance(context);
 
         // Should have recovered with defaults (10 default providers)
@@ -618,5 +584,5 @@ public class AIProviderManagerTest {
     // Helpers
     // =====================================================================
 
-    // Old resetSingleton() replaced by generic version in setUp area above
+    // Old TestUtils.resetSingleton() replaced by generic version in setUp area above
 }
