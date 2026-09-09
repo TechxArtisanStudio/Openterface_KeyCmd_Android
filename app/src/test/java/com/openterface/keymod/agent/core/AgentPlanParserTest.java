@@ -385,10 +385,10 @@ public class AgentPlanParserTest {
         // HID step with command in "payload" field should be normalized to "keys"
         String json = "{"
                 + "\"summary\": \"Press Ctrl+S\","
-                + "\"steps\": [{"
-                + "  \"title\": \"Save\", \"payload\": \"<CMD>s</CMD>\", \"kind\": \"hid\""
-                + "}"
-                + "]}";
+                + "\"steps\": ["
+                + "  {\"title\": \"Save\", \"payload\": \"<CMD>s</CMD>\", \"kind\": \"hid\"}"
+                + "]"
+                + "}";
 
         AgentPlan plan = parser.parse(json);
         assertEquals("hid", plan.steps.get(0).kind);

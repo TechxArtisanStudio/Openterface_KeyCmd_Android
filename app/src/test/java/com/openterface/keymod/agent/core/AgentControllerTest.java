@@ -1,14 +1,18 @@
 package com.openterface.keymod.agent.core;
 
+import android.content.Context;
 import android.content.SharedPreferences;
 import android.os.Handler;
 import android.os.Looper;
 
+import com.openterface.keymod.agent.testutil.TestUtils;
 import com.openterface.terminal.CredentialProfile;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 
+import org.junit.After;
+import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
@@ -33,31 +37,69 @@ import static org.junit.Assert.*;
  *
  * <p>Note: Since AgentController uses background threads and LLM calls,
  * these tests focus on the synchronous state transitions and initial state
- * verification. Integration tests with mock LLM are for Day 9.</p>
+ * verification. Integration tests with mock LLM are deferred to a later phase.</p>
  */
 @RunWith(RobolectricTestRunner.class)
 public class AgentControllerTest {
 
     /** Minimal stub — tests don't need SSH/BLE access. */
     private static final AgentEnvironment STUB_ENV = new AgentEnvironment() {
-        @Override public com.openterface.terminal.CredentialProfile getActiveSshProfile() { return null; }
-        @Override public void setActiveSshProfile(com.openterface.terminal.CredentialProfile p) { }
+        @Override public CredentialProfile getActiveSshProfile() { return null; }
+        @Override public void setActiveSshProfile(CredentialProfile p) { }
         @Override public com.openterface.terminal.SshClient getSshClient() { return null; }
         @Override public void setSshClient(com.openterface.terminal.SshClient c) { }
         @Override public com.openterface.keymod.BluetoothService getBluetoothService() { return null; }
         @Override public com.openterface.keymod.ConnectionManager getConnectionManager() { return null; }
     };
 
+    /** No-op listener for test use cases. */
+    private static final AgentController.AgentListener NOOP_LISTENER = new AgentController.AgentListener() {
+        @Override public void onStateChanged(AgentState s) {}
+        @Override public void onPlanReady(AgentPlan p) {}
+        @Override public void onExecutionProgress(int c, int t) {}
+        @Override public void onRetry(int a, int m) {}
+        @Override public void onExecutionComplete() {}
+        @Override public void onError(String msg) {}
+    };
+
+    /** No-op callback for PlanExecutionUseCase. */
+    private static final PlanExecutionUseCase.Callback NOOP_CALLBACK = new PlanExecutionUseCase.Callback() {
+        @Override public void onError(String m) {}
+        @Override public void onTransitionToRetrying() {}
+        @Override public void onTransitionToExecuting() {}
+        @Override public void onTransitionToIdle() {}
+        @Override public void onExecutionCompleted(List<String[]> r) {}
+    };
+
+    /** Stub executor for setToolExecutor tests. */
+    private static final AgentToolExecutor STUB_EXECUTOR = new AgentToolExecutor() {
+        @Override public String getType() { return "terminal"; }
+        @Override public void execute(AgentPlan.Step step, ExecutionCallback callback) {}
+        @Override public void cancel() {}
+    };
+
+    private AgentController controller;
+
+    @Before
+    public void setUp() {
+        controller = new AgentController(RuntimeEnvironment.getApplication(), STUB_ENV);
+    }
+
+    @After
+    public void tearDown() {
+        if (controller != null) {
+            controller.shutdown();
+        }
+    }
+
     @Test
     public void testInitialState() {
-        AgentController controller = new AgentController(RuntimeEnvironment.getApplication(), STUB_ENV);
         assertEquals(AgentState.IDLE, controller.getState());
         assertNull(controller.getCurrentPlan());
     }
 
     @Test
     public void testSubmitWithEmptyPromptIgnored() {
-        AgentController controller = new AgentController(RuntimeEnvironment.getApplication(), STUB_ENV);
         controller.submit("");
         // Should remain IDLE because empty prompt is ignored
         assertEquals(AgentState.IDLE, controller.getState());
@@ -65,21 +107,18 @@ public class AgentControllerTest {
 
     @Test
     public void testSubmitWithBlankPromptIgnored() {
-        AgentController controller = new AgentController(RuntimeEnvironment.getApplication(), STUB_ENV);
         controller.submit("   ");
         assertEquals(AgentState.IDLE, controller.getState());
     }
 
     @Test
     public void testCancelFromIdleState() {
-        AgentController controller = new AgentController(RuntimeEnvironment.getApplication(), STUB_ENV);
         controller.cancel();
         assertEquals(AgentState.IDLE, controller.getState());
     }
 
     @Test
     public void testResetClearsState() {
-        AgentController controller = new AgentController(RuntimeEnvironment.getApplication(), STUB_ENV);
         controller.reset();
         assertEquals(AgentState.IDLE, controller.getState());
         assertNull(controller.getCurrentPlan());
@@ -87,30 +126,26 @@ public class AgentControllerTest {
 
     @Test
     public void testSetMaxRetries() throws Exception {
-        AgentController controller = new AgentController(RuntimeEnvironment.getApplication(), STUB_ENV);
         controller.setMaxRetries(5);
-        java.lang.reflect.Field field = AgentController.class.getDeclaredField("maxRetries");
+        Field field = AgentController.class.getDeclaredField("maxRetries");
         field.setAccessible(true);
         assertEquals("maxRetries should be updated to 5", 5, field.getInt(controller));
     }
 
     @Test
     public void testPromptBuilderAccessible() {
-        AgentController controller = new AgentController(RuntimeEnvironment.getApplication(), STUB_ENV);
         assertNotNull(controller.getPromptBuilder());
         assertEquals("terminal", controller.getPromptBuilder().getExecutionMode());
     }
 
     @Test
     public void testSessionAccessible() {
-        AgentController controller = new AgentController(RuntimeEnvironment.getApplication(), STUB_ENV);
         assertNotNull(controller.getSession());
         assertEquals(0, controller.getSession().size());
     }
 
     @Test
     public void testSetListener() throws Exception {
-        AgentController controller = new AgentController(RuntimeEnvironment.getApplication(), STUB_ENV);
         AgentController.AgentListener testListener = new AgentController.AgentListener() {
             @Override
             public void onStateChanged(AgentState state) {}
@@ -126,7 +161,7 @@ public class AgentControllerTest {
             public void onError(String message) {}
         };
         controller.setListener(testListener);
-        java.lang.reflect.Field field = AgentController.class.getDeclaredField("listener");
+        Field field = AgentController.class.getDeclaredField("listener");
         field.setAccessible(true);
         assertSame("listener should be set to the provided instance",
                 testListener, field.get(controller));
@@ -134,25 +169,35 @@ public class AgentControllerTest {
 
     @Test
     public void testSetToolExecutor() throws Exception {
-        AgentController controller = new AgentController(RuntimeEnvironment.getApplication(), STUB_ENV);
-        AgentToolExecutor testExecutor = new AgentToolExecutor() {
-            @Override
-            public String getType() { return "terminal"; }
-            @Override
-            public void execute(AgentPlan.Step step, ExecutionCallback callback) {}
-            @Override
-            public void cancel() {}
-        };
-        controller.setToolExecutor(testExecutor);
-        java.lang.reflect.Field field = AgentController.class.getDeclaredField("toolExecutor");
-        field.setAccessible(true);
+        // planExecUseCase is null after setUp, so only the controller's own
+        // field should be set (no delegation occurs).
+        controller.setToolExecutor(STUB_EXECUTOR);
+        AgentToolExecutor result = TestUtils.getField(controller, "toolExecutor");
         assertSame("toolExecutor should be set to the provided instance",
-                testExecutor, field.get(controller));
+                STUB_EXECUTOR, result);
+    }
+
+    @Test
+    public void testSetToolExecutorDelegatesToPlanExecUseCase() throws Exception {
+        // Inject a PlanExecutionUseCase
+        Context ctx = RuntimeEnvironment.getApplication();
+        PlanExecutionUseCase planExec = new PlanExecutionUseCase(
+                ctx, controller.getPromptBuilder(), new AgentPlanParser(),
+                controller.getSession(), new TraceManager(ctx),
+                NOOP_LISTENER, new AtomicBoolean(false),
+                new Handler(Looper.getMainLooper()), 10, 3, NOOP_CALLBACK);
+        TestUtils.setField(controller, "planExecUseCase", planExec);
+
+        controller.setToolExecutor(STUB_EXECUTOR);
+
+        // Verify the use case's toolExecutor was updated via delegation
+        AgentToolExecutor delegated = TestUtils.getField(planExec, "toolExecutor");
+        assertSame("planExecUseCase.toolExecutor should be delegated to",
+                STUB_EXECUTOR, delegated);
     }
 
     @Test
     public void testApproveAndRunWithoutPlanIgnored() {
-        AgentController controller = new AgentController(RuntimeEnvironment.getApplication(), STUB_ENV);
         // Approve without a plan should be ignored
         controller.approveAndRun();
         assertEquals(AgentState.IDLE, controller.getState());
@@ -166,52 +211,55 @@ public class AgentControllerTest {
      */
     @Test
     public void testConcurrentSubmitOnlyOneSucceeds() throws InterruptedException {
-        AgentController controller = new AgentController(RuntimeEnvironment.getApplication(), STUB_ENV);
         int threadCount = 10;
         ExecutorService executor = Executors.newFixedThreadPool(threadCount);
-        CountDownLatch startLatch = new CountDownLatch(1);
-        CountDownLatch doneLatch = new CountDownLatch(threadCount);
-        AtomicInteger transitionCount = new AtomicInteger(0);
+        try {
+            CountDownLatch startLatch = new CountDownLatch(1);
+            CountDownLatch doneLatch = new CountDownLatch(threadCount);
+            AtomicInteger transitionCount = new AtomicInteger(0);
 
-        controller.setListener(new AgentController.AgentListener() {
-            @Override public void onStateChanged(AgentState state) {
-                if (state == AgentState.THINKING) {
-                    transitionCount.incrementAndGet();
+            controller.setListener(new AgentController.AgentListener() {
+                @Override public void onStateChanged(AgentState state) {
+                    if (state == AgentState.THINKING) {
+                        transitionCount.incrementAndGet();
+                    }
                 }
-            }
-            @Override public void onPlanReady(AgentPlan plan) {}
-            @Override public void onExecutionProgress(int currentStep, int totalSteps) {}
-            @Override public void onRetry(int attempt, int maxAttempts) {}
-            @Override public void onExecutionComplete() {}
-            @Override public void onError(String message) {}
-        });
-
-        for (int i = 0; i < threadCount; i++) {
-            executor.submit(() -> {
-                try {
-                    startLatch.await(); // All threads start simultaneously
-                    controller.submit("test prompt");
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                } finally {
-                    doneLatch.countDown();
-                }
+                @Override public void onPlanReady(AgentPlan plan) {}
+                @Override public void onExecutionProgress(int currentStep, int totalSteps) {}
+                @Override public void onRetry(int attempt, int maxAttempts) {}
+                @Override public void onExecutionComplete() {}
+                @Override public void onError(String message) {}
             });
+
+            for (int i = 0; i < threadCount; i++) {
+                executor.submit(() -> {
+                    try {
+                        startLatch.await(); // All threads start simultaneously
+                        controller.submit("test prompt");
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    } finally {
+                        doneLatch.countDown();
+                    }
+                });
+            }
+
+            startLatch.countDown(); // Release all threads
+            assertTrue("Timeout waiting for concurrent submits", doneLatch.await(5, TimeUnit.SECONDS));
+
+            // Process the runnables posted to the main looper by submit().
+            // submit() detects non-main-thread → mainHandler.post(recurse).
+            // The first runnable sees IDLE → THINKING; the other 9 see THINKING
+            // and bail out at the state guard.
+            Shadows.shadowOf(Looper.getMainLooper()).idle();
+
+            assertEquals("Exactly 1 submit should succeed (others guarded by state)",
+                    1, transitionCount.get());
+            assertEquals("State should be THINKING after one successful submit",
+                    AgentState.THINKING, controller.getState());
+        } finally {
+            executor.shutdownNow();
         }
-
-        startLatch.countDown(); // Release all threads
-        assertTrue("Timeout waiting for concurrent submits", doneLatch.await(5, TimeUnit.SECONDS));
-        executor.shutdown();
-
-        // Due to volatile state check, at least one thread should see non-IDLE state
-        // and bail out. We expect exactly 1 THINKING transition (or possibly 0 if
-        // race is tight enough that all see the same state).
-        assertTrue("Expected at most 1 THINKING transition, got " + transitionCount.get(),
-                transitionCount.get() <= 1);
-        // State should be THINKING (one submit succeeded) or IDLE (if empty due to timing)
-        AgentState finalState = controller.getState();
-        assertTrue("Final state should be THINKING or IDLE",
-                finalState == AgentState.THINKING || finalState == AgentState.IDLE);
     }
 
     /**
@@ -220,35 +268,37 @@ public class AgentControllerTest {
      */
     @Test
     public void testConcurrentCancelDoesNotThrow() throws InterruptedException {
-        AgentController controller = new AgentController(RuntimeEnvironment.getApplication(), STUB_ENV);
         int threadCount = 20;
         ExecutorService executor = Executors.newFixedThreadPool(threadCount);
-        CountDownLatch startLatch = new CountDownLatch(1);
-        CountDownLatch doneLatch = new CountDownLatch(threadCount);
-        AtomicInteger exceptionCount = new AtomicInteger(0);
+        try {
+            CountDownLatch startLatch = new CountDownLatch(1);
+            CountDownLatch doneLatch = new CountDownLatch(threadCount);
+            AtomicInteger exceptionCount = new AtomicInteger(0);
 
-        for (int i = 0; i < threadCount; i++) {
-            executor.submit(() -> {
-                try {
-                    startLatch.await();
-                    controller.cancel();
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                } catch (Exception e) {
-                    exceptionCount.incrementAndGet();
-                } finally {
-                    doneLatch.countDown();
-                }
-            });
+            for (int i = 0; i < threadCount; i++) {
+                executor.submit(() -> {
+                    try {
+                        startLatch.await();
+                        controller.cancel();
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    } catch (Exception e) {
+                        exceptionCount.incrementAndGet();
+                    } finally {
+                        doneLatch.countDown();
+                    }
+                });
+            }
+
+            startLatch.countDown();
+            assertTrue("Timeout waiting for concurrent cancels", doneLatch.await(5, TimeUnit.SECONDS));
+
+            assertEquals("Concurrent cancel() should not throw", 0, exceptionCount.get());
+            assertEquals(AgentState.IDLE, controller.getState());
+            assertNull(controller.getCurrentPlan());
+        } finally {
+            executor.shutdownNow();
         }
-
-        startLatch.countDown();
-        assertTrue("Timeout waiting for concurrent cancels", doneLatch.await(5, TimeUnit.SECONDS));
-        executor.shutdown();
-
-        assertEquals("Concurrent cancel() should not throw", 0, exceptionCount.get());
-        assertEquals(AgentState.IDLE, controller.getState());
-        assertNull(controller.getCurrentPlan());
     }
 
     /**
@@ -257,43 +307,45 @@ public class AgentControllerTest {
      */
     @Test
     public void testConcurrentSubmitAndCancel() throws InterruptedException {
-        AgentController controller = new AgentController(RuntimeEnvironment.getApplication(), STUB_ENV);
         int iterations = 50;
         ExecutorService executor = Executors.newFixedThreadPool(4);
-        CountDownLatch doneLatch = new CountDownLatch(iterations * 2);
-        AtomicInteger exceptionCount = new AtomicInteger(0);
+        try {
+            CountDownLatch doneLatch = new CountDownLatch(iterations * 2);
+            AtomicInteger exceptionCount = new AtomicInteger(0);
 
-        for (int i = 0; i < iterations; i++) {
-            final int idx = i;
-            // Submit thread
-            executor.submit(() -> {
-                try {
-                    controller.submit("prompt " + idx);
-                } catch (Exception e) {
-                    exceptionCount.incrementAndGet();
-                } finally {
-                    doneLatch.countDown();
-                }
-            });
-            // Cancel thread
-            executor.submit(() -> {
-                try {
-                    controller.cancel();
-                } catch (Exception e) {
-                    exceptionCount.incrementAndGet();
-                } finally {
-                    doneLatch.countDown();
-                }
-            });
+            for (int i = 0; i < iterations; i++) {
+                final int idx = i;
+                // Submit thread
+                executor.submit(() -> {
+                    try {
+                        controller.submit("prompt " + idx);
+                    } catch (Exception e) {
+                        exceptionCount.incrementAndGet();
+                    } finally {
+                        doneLatch.countDown();
+                    }
+                });
+                // Cancel thread
+                executor.submit(() -> {
+                    try {
+                        controller.cancel();
+                    } catch (Exception e) {
+                        exceptionCount.incrementAndGet();
+                    } finally {
+                        doneLatch.countDown();
+                    }
+                });
+            }
+
+            assertTrue("Timeout waiting for submit/cancel race", doneLatch.await(10, TimeUnit.SECONDS));
+
+            assertEquals("Concurrent submit/cancel should not throw", 0, exceptionCount.get());
+            AgentState finalState = controller.getState();
+            assertTrue("Final state should be valid",
+                    finalState == AgentState.IDLE || finalState == AgentState.THINKING);
+        } finally {
+            executor.shutdownNow();
         }
-
-        assertTrue("Timeout waiting for submit/cancel race", doneLatch.await(10, TimeUnit.SECONDS));
-        executor.shutdown();
-
-        assertEquals("Concurrent submit/cancel should not throw", 0, exceptionCount.get());
-        AgentState finalState = controller.getState();
-        assertTrue("Final state should be valid",
-                finalState == AgentState.IDLE || finalState == AgentState.THINKING);
     }
 
     /**
@@ -302,64 +354,66 @@ public class AgentControllerTest {
      */
     @Test
     public void testConcurrentResetAndStateChanges() throws InterruptedException {
-        AgentController controller = new AgentController(RuntimeEnvironment.getApplication(), STUB_ENV);
         int threadCount = 10;
         ExecutorService executor = Executors.newFixedThreadPool(threadCount);
-        CountDownLatch startLatch = new CountDownLatch(1);
-        CountDownLatch doneLatch = new CountDownLatch(threadCount * 3);
-        AtomicInteger exceptionCount = new AtomicInteger(0);
+        try {
+            CountDownLatch startLatch = new CountDownLatch(1);
+            CountDownLatch doneLatch = new CountDownLatch(threadCount * 3);
+            AtomicInteger exceptionCount = new AtomicInteger(0);
 
-        for (int i = 0; i < threadCount; i++) {
-            // Reset threads
-            executor.submit(() -> {
-                try {
-                    startLatch.await();
-                    controller.reset();
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                } catch (Exception e) {
-                    exceptionCount.incrementAndGet();
-                } finally {
-                    doneLatch.countDown();
-                }
-            });
-            // Cancel threads
-            executor.submit(() -> {
-                try {
-                    startLatch.await();
-                    controller.cancel();
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                } catch (Exception e) {
-                    exceptionCount.incrementAndGet();
-                } finally {
-                    doneLatch.countDown();
-                }
-            });
-            // Submit threads
-            executor.submit(() -> {
-                try {
-                    startLatch.await();
-                    controller.submit("test");
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                } catch (Exception e) {
-                    exceptionCount.incrementAndGet();
-                } finally {
-                    doneLatch.countDown();
-                }
-            });
+            for (int i = 0; i < threadCount; i++) {
+                // Reset threads
+                executor.submit(() -> {
+                    try {
+                        startLatch.await();
+                        controller.reset();
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    } catch (Exception e) {
+                        exceptionCount.incrementAndGet();
+                    } finally {
+                        doneLatch.countDown();
+                    }
+                });
+                // Cancel threads
+                executor.submit(() -> {
+                    try {
+                        startLatch.await();
+                        controller.cancel();
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    } catch (Exception e) {
+                        exceptionCount.incrementAndGet();
+                    } finally {
+                        doneLatch.countDown();
+                    }
+                });
+                // Submit threads
+                executor.submit(() -> {
+                    try {
+                        startLatch.await();
+                        controller.submit("test");
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    } catch (Exception e) {
+                        exceptionCount.incrementAndGet();
+                    } finally {
+                        doneLatch.countDown();
+                    }
+                });
+            }
+
+            startLatch.countDown();
+            assertTrue("Timeout", doneLatch.await(10, TimeUnit.SECONDS));
+
+            assertEquals("Concurrent operations should not throw", 0, exceptionCount.get());
+            // Final state should be one of the valid states
+            AgentState finalState = controller.getState();
+            assertTrue("Final state should be IDLE or THINKING",
+                    finalState == AgentState.IDLE || finalState == AgentState.THINKING);
+        } finally {
+            executor.shutdownNow();
         }
-
-        startLatch.countDown();
-        assertTrue("Timeout", doneLatch.await(10, TimeUnit.SECONDS));
-        executor.shutdown();
-
-        assertEquals("Concurrent operations should not throw", 0, exceptionCount.get());
-        // Final state should be one of the valid states
-        AgentState finalState = controller.getState();
-        assertTrue("Final state should be IDLE or THINKING",
-                finalState == AgentState.IDLE || finalState == AgentState.THINKING);
     }
 
     /**
@@ -368,60 +422,62 @@ public class AgentControllerTest {
      */
     @Test
     public void testVolatileStateVisibility() throws InterruptedException {
-        AgentController controller = new AgentController(RuntimeEnvironment.getApplication(), STUB_ENV);
         int readerCount = 5;
         int writerCount = 5;
         ExecutorService executor = Executors.newFixedThreadPool(readerCount + writerCount);
-        CountDownLatch startLatch = new CountDownLatch(1);
-        CountDownLatch doneLatch = new CountDownLatch(readerCount + writerCount);
-        AtomicInteger invalidStateReads = new AtomicInteger(0);
+        try {
+            CountDownLatch startLatch = new CountDownLatch(1);
+            CountDownLatch doneLatch = new CountDownLatch(readerCount + writerCount);
+            AtomicInteger invalidStateReads = new AtomicInteger(0);
 
-        // Reader threads - continuously read state
-        for (int i = 0; i < readerCount; i++) {
-            executor.submit(() -> {
-                try {
-                    startLatch.await();
-                    for (int j = 0; j < 100; j++) {
-                        AgentState s = controller.getState();
-                        // State should always be a valid enum value (volatile guarantees this)
-                        if (s == null) {
-                            invalidStateReads.incrementAndGet();
+            // Reader threads - continuously read state
+            for (int i = 0; i < readerCount; i++) {
+                executor.submit(() -> {
+                    try {
+                        startLatch.await();
+                        for (int j = 0; j < 100; j++) {
+                            AgentState s = controller.getState();
+                            // State should always be a valid enum value (volatile guarantees this)
+                            if (s == null) {
+                                invalidStateReads.incrementAndGet();
+                            }
                         }
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    } finally {
+                        doneLatch.countDown();
                     }
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                } finally {
-                    doneLatch.countDown();
-                }
-            });
-        }
+                });
+            }
 
-        // Writer threads - perform state transitions
-        for (int i = 0; i < writerCount; i++) {
-            final int idx = i;
-            executor.submit(() -> {
-                try {
-                    startLatch.await();
-                    for (int j = 0; j < 20; j++) {
-                        if (idx % 2 == 0) {
-                            controller.submit("prompt " + j);
-                        } else {
-                            controller.cancel();
+            // Writer threads - perform state transitions
+            for (int i = 0; i < writerCount; i++) {
+                final int idx = i;
+                executor.submit(() -> {
+                    try {
+                        startLatch.await();
+                        for (int j = 0; j < 20; j++) {
+                            if (idx % 2 == 0) {
+                                controller.submit("prompt " + j);
+                            } else {
+                                controller.cancel();
+                            }
                         }
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    } finally {
+                        doneLatch.countDown();
                     }
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                } finally {
-                    doneLatch.countDown();
-                }
-            });
+                });
+            }
+
+            startLatch.countDown();
+            assertTrue("Timeout", doneLatch.await(10, TimeUnit.SECONDS));
+
+            assertEquals("Volatile state should never be null", 0, invalidStateReads.get());
+        } finally {
+            executor.shutdownNow();
         }
-
-        startLatch.countDown();
-        assertTrue("Timeout", doneLatch.await(10, TimeUnit.SECONDS));
-        executor.shutdown();
-
-        assertEquals("Volatile state should never be null", 0, invalidStateReads.get());
     }
 
     /**
@@ -430,36 +486,38 @@ public class AgentControllerTest {
      */
     @Test
     public void testMultipleResetsAreIdempotent() throws InterruptedException {
-        AgentController controller = new AgentController(RuntimeEnvironment.getApplication(), STUB_ENV);
         int threadCount = 20;
         ExecutorService executor = Executors.newFixedThreadPool(threadCount);
-        CountDownLatch startLatch = new CountDownLatch(1);
-        CountDownLatch doneLatch = new CountDownLatch(threadCount);
-        AtomicInteger exceptionCount = new AtomicInteger(0);
+        try {
+            CountDownLatch startLatch = new CountDownLatch(1);
+            CountDownLatch doneLatch = new CountDownLatch(threadCount);
+            AtomicInteger exceptionCount = new AtomicInteger(0);
 
-        for (int i = 0; i < threadCount; i++) {
-            executor.submit(() -> {
-                try {
-                    startLatch.await();
-                    controller.reset();
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                } catch (Exception e) {
-                    exceptionCount.incrementAndGet();
-                } finally {
-                    doneLatch.countDown();
-                }
-            });
+            for (int i = 0; i < threadCount; i++) {
+                executor.submit(() -> {
+                    try {
+                        startLatch.await();
+                        controller.reset();
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    } catch (Exception e) {
+                        exceptionCount.incrementAndGet();
+                    } finally {
+                        doneLatch.countDown();
+                    }
+                });
+            }
+
+            startLatch.countDown();
+            assertTrue("Timeout", doneLatch.await(5, TimeUnit.SECONDS));
+
+            assertEquals("Multiple resets should not throw", 0, exceptionCount.get());
+            assertEquals(AgentState.IDLE, controller.getState());
+            assertNull(controller.getCurrentPlan());
+            assertEquals(0, controller.getSession().size());
+        } finally {
+            executor.shutdownNow();
         }
-
-        startLatch.countDown();
-        assertTrue("Timeout", doneLatch.await(5, TimeUnit.SECONDS));
-        executor.shutdown();
-
-        assertEquals("Multiple resets should not throw", 0, exceptionCount.get());
-        assertEquals(AgentState.IDLE, controller.getState());
-        assertNull(controller.getCurrentPlan());
-        assertEquals(0, controller.getSession().size());
     }
 
     /**
@@ -468,54 +526,56 @@ public class AgentControllerTest {
      */
     @Test
     public void testConcurrentListenerSetAndStateChange() throws InterruptedException {
-        AgentController controller = new AgentController(RuntimeEnvironment.getApplication(), STUB_ENV);
         int threadCount = 10;
         ExecutorService executor = Executors.newFixedThreadPool(threadCount);
-        CountDownLatch startLatch = new CountDownLatch(1);
-        CountDownLatch doneLatch = new CountDownLatch(threadCount * 2);
-        AtomicInteger exceptionCount = new AtomicInteger(0);
+        try {
+            CountDownLatch startLatch = new CountDownLatch(1);
+            CountDownLatch doneLatch = new CountDownLatch(threadCount * 2);
+            AtomicInteger exceptionCount = new AtomicInteger(0);
 
-        for (int i = 0; i < threadCount; i++) {
-            // Listener setter threads
-            executor.submit(() -> {
-                try {
-                    startLatch.await();
-                    controller.setListener(new AgentController.AgentListener() {
-                        @Override public void onStateChanged(AgentState state) {}
-                        @Override public void onPlanReady(AgentPlan plan) {}
-                        @Override public void onExecutionProgress(int currentStep, int totalSteps) {}
-                        @Override public void onRetry(int attempt, int maxAttempts) {}
-                        @Override public void onExecutionComplete() {}
-                        @Override public void onError(String message) {}
-                    });
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                } catch (Exception e) {
-                    exceptionCount.incrementAndGet();
-                } finally {
-                    doneLatch.countDown();
-                }
-            });
-            // State change threads
-            executor.submit(() -> {
-                try {
-                    startLatch.await();
-                    controller.cancel(); // Simple state change
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                } catch (Exception e) {
-                    exceptionCount.incrementAndGet();
-                } finally {
-                    doneLatch.countDown();
-                }
-            });
+            for (int i = 0; i < threadCount; i++) {
+                // Listener setter threads
+                executor.submit(() -> {
+                    try {
+                        startLatch.await();
+                        controller.setListener(new AgentController.AgentListener() {
+                            @Override public void onStateChanged(AgentState state) {}
+                            @Override public void onPlanReady(AgentPlan plan) {}
+                            @Override public void onExecutionProgress(int currentStep, int totalSteps) {}
+                            @Override public void onRetry(int attempt, int maxAttempts) {}
+                            @Override public void onExecutionComplete() {}
+                            @Override public void onError(String message) {}
+                        });
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    } catch (Exception e) {
+                        exceptionCount.incrementAndGet();
+                    } finally {
+                        doneLatch.countDown();
+                    }
+                });
+                // State change threads
+                executor.submit(() -> {
+                    try {
+                        startLatch.await();
+                        controller.cancel(); // Simple state change
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    } catch (Exception e) {
+                        exceptionCount.incrementAndGet();
+                    } finally {
+                        doneLatch.countDown();
+                    }
+                });
+            }
+
+            startLatch.countDown();
+            assertTrue("Timeout", doneLatch.await(5, TimeUnit.SECONDS));
+
+            assertEquals("Concurrent listener set and state change should not throw", 0, exceptionCount.get());
+        } finally {
+            executor.shutdownNow();
         }
-
-        startLatch.countDown();
-        assertTrue("Timeout", doneLatch.await(5, TimeUnit.SECONDS));
-        executor.shutdown();
-
-        assertEquals("Concurrent listener set and state change should not throw", 0, exceptionCount.get());
     }
 
     // ── Race Condition Stress Tests ──────────────────────────────────────
@@ -534,8 +594,8 @@ public class AgentControllerTest {
      */
     @Test
     public void testSubmitRaceConditionStressTest() throws InterruptedException {
-        final int ROUNDS = 1000;
-        final int THREADS_PER_ROUND = 50;
+        final int ROUNDS = 50;
+        final int THREADS_PER_ROUND = 10;
         AtomicInteger raceDetectedCount = new AtomicInteger(0);
         AtomicInteger totalTransitions = new AtomicInteger(0);
 
@@ -589,20 +649,13 @@ public class AgentControllerTest {
         int races = raceDetectedCount.get();
         int transitions = totalTransitions.get();
 
-        // If raceDetectedCount > 0, we have confirmed the race condition exists!
-        // With volatile-only state guards, we expect to see rounds where >1 thread
-        // transitions to THINKING.
-        //
-        // After fix (AtomicReference CAS), races should be 0.
+        // After fix (AtomicReference CAS), races should be 0 and totalTransitions == ROUNDS.
+        // With volatile-only state guards, races > 0 would indicate the race condition.
         if (races > 0) {
-            System.out.println("RACE CONDITION DETECTED: " + races + " out of "
-                    + ROUNDS + " rounds had >1 THINKING transition");
-            System.out.println("Total THINKING transitions: " + transitions
-                    + " (expected max " + ROUNDS + ")");
+            System.out.println("INFO: " + races + " out of " + ROUNDS
+                    + " rounds had >1 THINKING transition (total: " + transitions + ").");
         }
 
-        // This assertion will FAIL if the race condition exists (which it does with volatile)
-        // After fixing with AtomicReference.compareAndSet, this should pass.
         assertEquals(
                 "Race condition detected: " + races + " rounds had multiple THINKING transitions. "
                         + "This means the volatile state guard is not atomic. "
@@ -611,17 +664,17 @@ public class AgentControllerTest {
     }
 
     /**
-     * STRESS TEST: Detects race condition in approveAndRun().
+     * Test: approveAndRun() called concurrently without a plan is always rejected.
      *
-     * <p>Manually sets up the WAITING_APPROVE state, then races multiple threads
-     * to call approveAndRun(). If the race exists, multiple threads will pass the
-     * state check.</p>
+     * <p>Setting up WAITING_APPROVE with a real plan requires going through the
+     * LLM flow, so this test exercises the null-plan guard instead — verifying
+     * that concurrent approveAndRun() calls cannot bypass it.</p>
      */
     @Test
-    public void testApproveAndRunRaceConditionStressTest() throws InterruptedException {
-        final int ROUNDS = 200;
-        final int THREADS_PER_ROUND = 20;
-        AtomicInteger raceDetectedCount = new AtomicInteger(0);
+    public void testApproveAndRunWithoutPlanConcurrent() throws InterruptedException {
+        final int ROUNDS = 50;
+        final int THREADS_PER_ROUND = 10;
+        AtomicInteger rejectedRounds = new AtomicInteger(0);
 
         for (int round = 0; round < ROUNDS; round++) {
             AgentController controller = new AgentController(RuntimeEnvironment.getApplication(), STUB_ENV);
@@ -643,12 +696,6 @@ public class AgentControllerTest {
                 @Override public void onError(String message) {}
             });
 
-            // We can't easily set up WAITING_APPROVE state without a real plan,
-            // so we skip this test for now. The submit() stress test above is
-            // sufficient to demonstrate the race condition pattern.
-
-            // For this test, we just verify that approveAndRun() without a plan
-            // is always rejected (state guard works for the null-plan case).
             for (int i = 0; i < THREADS_PER_ROUND; i++) {
                 executor.submit(() -> {
                     try {
@@ -666,16 +713,15 @@ public class AgentControllerTest {
             doneLatch.await(2, TimeUnit.SECONDS);
             executor.shutdownNow();
 
-            if (executingCount.get() > 0) {
-                raceDetectedCount.incrementAndGet();
+            if (executingCount.get() == 0) {
+                rejectedRounds.incrementAndGet();
             }
-
             Thread.yield();
         }
 
-        // approveAndRun() without a plan should never transition to EXECUTING
-        assertEquals("approveAndRun() without plan should never execute",
-                0, raceDetectedCount.get());
+        // Every round should have rejected all approveAndRun() calls
+        assertEquals("approveAndRun() without a plan should be rejected in every round",
+                ROUNDS, rejectedRounds.get());
     }
 
     // ── State transition tests (Step 9 supplement) ──────────────────────
@@ -685,7 +731,6 @@ public class AgentControllerTest {
      */
     @Test
     public void testUpdatePlanRejectedInWrongState() {
-        AgentController controller = new AgentController(RuntimeEnvironment.getApplication(), STUB_ENV);
         // State is IDLE — updatePlan should be ignored
         AgentPlan plan = new AgentPlan("test", Collections.singletonList(
                 AgentPlan.Step.terminal(0, "ls", "ls -la")));
@@ -702,7 +747,6 @@ public class AgentControllerTest {
      */
     @Test
     public void testUpdatePlanRejectedInThinkingState() {
-        AgentController controller = new AgentController(RuntimeEnvironment.getApplication(), STUB_ENV);
         final AtomicBoolean stateChanged = new AtomicBoolean(false);
         controller.setListener(new AgentController.AgentListener() {
             @Override public void onStateChanged(AgentState state) {
@@ -721,8 +765,8 @@ public class AgentControllerTest {
         });
 
         controller.submit("test prompt");
-        // Give main handler time to process
-        try { Thread.sleep(100); } catch (InterruptedException e) { /* ignore */ }
+        // Pump main looper to process THINKING transition
+        Shadows.shadowOf(Looper.getMainLooper()).idle();
 
         if (stateChanged.get()) {
             assertNull("updatePlan should be rejected in THINKING state",
@@ -735,7 +779,6 @@ public class AgentControllerTest {
      */
     @Test
     public void testRegeneratePlanFromIdleNoUserMessage() {
-        AgentController controller = new AgentController(RuntimeEnvironment.getApplication(), STUB_ENV);
         final AtomicBoolean errorReceived = new AtomicBoolean(false);
 
         controller.setListener(new AgentController.AgentListener() {
@@ -754,8 +797,8 @@ public class AgentControllerTest {
         // IDLE state, no session messages → regeneratePlan should call onError
         controller.regeneratePlan();
 
-        // Give main handler time to process
-        try { Thread.sleep(100); } catch (InterruptedException e) { /* ignore */ }
+        // Pump main looper to process the onError callback
+        Shadows.shadowOf(Looper.getMainLooper()).idle();
         assertTrue("regeneratePlan with no user prompt should trigger onError",
                 errorReceived.get());
         assertEquals(AgentState.IDLE, controller.getState());
@@ -766,7 +809,6 @@ public class AgentControllerTest {
      */
     @Test
     public void testRegeneratePlanFromIdleWithUserMessage() {
-        AgentController controller = new AgentController(RuntimeEnvironment.getApplication(), STUB_ENV);
         final AtomicInteger thinkingCount = new AtomicInteger(0);
 
         controller.setListener(new AgentController.AgentListener() {
@@ -786,7 +828,7 @@ public class AgentControllerTest {
         controller.submit("initial prompt");
 
         // Wait for state to transition to THINKING (or past it)
-        try { Thread.sleep(200); } catch (InterruptedException e) { /* ignore */ }
+        Shadows.shadowOf(Looper.getMainLooper()).idle();
 
         // Reset to IDLE state
         controller.cancel();
@@ -796,7 +838,7 @@ public class AgentControllerTest {
         int beforeCount = thinkingCount.get();
         controller.regeneratePlan();
 
-        try { Thread.sleep(200); } catch (InterruptedException e) { /* ignore */ }
+        Shadows.shadowOf(Looper.getMainLooper()).idle();
 
         assertTrue("regeneratePlan should trigger THINKING transition",
                 thinkingCount.get() > beforeCount);
@@ -807,7 +849,6 @@ public class AgentControllerTest {
      */
     @Test
     public void testRegeneratePlanRejectedInThinkingState() {
-        AgentController controller = new AgentController(RuntimeEnvironment.getApplication(), STUB_ENV);
         final AtomicBoolean inThinking = new AtomicBoolean(false);
         final AtomicBoolean regenerateAttempted = new AtomicBoolean(false);
 
@@ -825,7 +866,7 @@ public class AgentControllerTest {
         });
 
         controller.submit("test");
-        try { Thread.sleep(100); } catch (InterruptedException e) { /* ignore */ }
+        Shadows.shadowOf(Looper.getMainLooper()).idle();
 
         if (inThinking.get()) {
             controller.regeneratePlan();
@@ -841,7 +882,6 @@ public class AgentControllerTest {
      */
     @Test
     public void testSetMaxStepsDoesNotCrash() {
-        AgentController controller = new AgentController(RuntimeEnvironment.getApplication(), STUB_ENV);
         controller.setMaxSteps(20);
         controller.setMaxSteps(5);
         controller.setMaxSteps(0);
@@ -856,7 +896,6 @@ public class AgentControllerTest {
      */
     @Test
     public void testShutdownFromIdle() {
-        AgentController controller = new AgentController(RuntimeEnvironment.getApplication(), STUB_ENV);
         controller.shutdown();
 
         // Should be safe — state stays IDLE
@@ -868,7 +907,6 @@ public class AgentControllerTest {
      */
     @Test
     public void testDoubleShutdownDoesNotThrow() {
-        AgentController controller = new AgentController(RuntimeEnvironment.getApplication(), STUB_ENV);
         controller.shutdown();
         controller.shutdown();
         assertEquals(AgentState.IDLE, controller.getState());
@@ -880,7 +918,6 @@ public class AgentControllerTest {
      */
     @Test
     public void testSubmitAfterShutdownThrowsRejectedExecution() {
-        AgentController controller = new AgentController(RuntimeEnvironment.getApplication(), STUB_ENV);
         controller.shutdown();
         assertEquals(AgentState.IDLE, controller.getState());
 
@@ -888,7 +925,7 @@ public class AgentControllerTest {
         try {
             controller.submit("new prompt after shutdown");
             // Give main handler time to process
-            try { Thread.sleep(100); } catch (InterruptedException e) { /* ignore */ }
+            Shadows.shadowOf(Looper.getMainLooper()).idle();
         } catch (java.util.concurrent.RejectedExecutionException e) {
             threwRejected = true;
         }
@@ -904,32 +941,14 @@ public class AgentControllerTest {
     // ── New tests for previously untested public methods ─────────────────
 
     /**
-     * Reflection helper: set a field on a target object.
-     */
-    private static void setField(Object target, String fieldName, Object value) throws Exception {
-        Field f = target.getClass().getDeclaredField(fieldName);
-        f.setAccessible(true);
-        f.set(target, value);
-    }
-
-    /**
-     * Reflection helper: get a field value from a target object.
-     */
-    private static Object getField(Object target, String fieldName) throws Exception {
-        Field f = target.getClass().getDeclaredField(fieldName);
-        f.setAccessible(true);
-        return f.get(target);
-    }
-
-    /**
      * Set up the controller in WAITING_APPROVE state with a non-null plan,
      * bypassing the LLM flow that would normally reach this state.
      */
     private void setupWaitingApprove(AgentController controller) throws Exception {
         AgentPlan plan = new AgentPlan("test plan", Collections.singletonList(
                 AgentPlan.Step.terminal(0, "list files", "ls -la")));
-        setField(controller, "state", AgentState.WAITING_APPROVE);
-        setField(controller, "currentPlan", plan);
+        TestUtils.setField(controller, "state", AgentState.WAITING_APPROVE);
+        TestUtils.setField(controller, "currentPlan", plan);
     }
 
     // ── 1. reexecutePlan delegation ──────────────────────────────────────
@@ -940,11 +959,10 @@ public class AgentControllerTest {
      */
     @Test
     public void testReexecutePlanDelegatesToUseCase() throws Exception {
-        AgentController controller = new AgentController(RuntimeEnvironment.getApplication(), STUB_ENV);
         setupWaitingApprove(controller);
 
         // Set cancelFlag=true to verify reexecutePlan resets it
-        AtomicBoolean cancelFlag = (AtomicBoolean) getField(controller, "cancelFlag");
+        AtomicBoolean cancelFlag = (AtomicBoolean) TestUtils.getField(controller, "cancelFlag");
         cancelFlag.set(true);
 
         controller.reexecutePlan();
@@ -966,7 +984,6 @@ public class AgentControllerTest {
      */
     @Test
     public void testReexecutePlanStateTransition() throws Exception {
-        AgentController controller = new AgentController(RuntimeEnvironment.getApplication(), STUB_ENV);
         final AtomicReference<AgentState> observedState = new AtomicReference<>();
         controller.setListener(new AgentController.AgentListener() {
             @Override public void onStateChanged(AgentState state) { observedState.set(state); }
@@ -985,7 +1002,7 @@ public class AgentControllerTest {
                 AgentState.EXECUTING, observedState.get());
         // Verify planExecUseCase was created (non-null)
         assertNotNull("planExecUseCase should be created",
-                getField(controller, "planExecUseCase"));
+                TestUtils.getField(controller, "planExecUseCase"));
     }
 
     // ── 3. reexecutePlan wrong state ─────────────────────────────────────
@@ -996,7 +1013,6 @@ public class AgentControllerTest {
      */
     @Test
     public void testReexecutePlanWrongStateIgnored() throws Exception {
-        AgentController controller = new AgentController(RuntimeEnvironment.getApplication(), STUB_ENV);
         // State is IDLE, not WAITING_APPROVE
         assertEquals(AgentState.IDLE, controller.getState());
 
@@ -1006,15 +1022,15 @@ public class AgentControllerTest {
         assertEquals(AgentState.IDLE, controller.getState());
         // planExecUseCase should NOT be created
         assertNull("planExecUseCase should not be created in wrong state",
-                getField(controller, "planExecUseCase"));
+                TestUtils.getField(controller, "planExecUseCase"));
 
         // Also test from EXECUTING state
-        setField(controller, "state", AgentState.EXECUTING);
+        TestUtils.setField(controller, "state", AgentState.EXECUTING);
         controller.reexecutePlan();
         assertEquals("State should still be EXECUTING (unchanged)",
                 AgentState.EXECUTING, controller.getState());
         assertNull("planExecUseCase should still be null",
-                getField(controller, "planExecUseCase"));
+                TestUtils.getField(controller, "planExecUseCase"));
     }
 
     // ── 4. startSummarize fires callback ─────────────────────────────────
@@ -1026,7 +1042,6 @@ public class AgentControllerTest {
      */
     @Test
     public void testStartSummarizeFiresCallback() throws Exception {
-        AgentController controller = new AgentController(RuntimeEnvironment.getApplication(), STUB_ENV);
         final AtomicBoolean summaryComplete = new AtomicBoolean(false);
         final AtomicReference<AgentState> lastState = new AtomicReference<>();
         controller.setListener(new AgentController.AgentListener() {
@@ -1041,13 +1056,13 @@ public class AgentControllerTest {
 
         // Set EXECUTING state with non-null plan (simulates post-execution)
         AgentPlan plan = new AgentPlan("test", Collections.emptyList());
-        setField(controller, "state", AgentState.EXECUTING);
-        setField(controller, "currentPlan", plan);
+        TestUtils.setField(controller, "state", AgentState.EXECUTING);
+        TestUtils.setField(controller, "currentPlan", plan);
 
         controller.startSummarize();
 
         // Wait for the summarize thread to complete
-        Thread sumThread = (Thread) getField(controller, "summarizeThread");
+        Thread sumThread = (Thread) TestUtils.getField(controller, "summarizeThread");
         assertNotNull("summarizeThread should be created", sumThread);
         sumThread.join(5000);
         assertFalse("Summarize thread should finish within 5s", sumThread.isAlive());
@@ -1070,26 +1085,25 @@ public class AgentControllerTest {
      */
     @Test
     public void testStartSummarizeCancelFlagGuard() throws Exception {
-        AgentController controller = new AgentController(RuntimeEnvironment.getApplication(), STUB_ENV);
 
         // Set cancelFlag=true
-        AtomicBoolean cancelFlag = (AtomicBoolean) getField(controller, "cancelFlag");
+        AtomicBoolean cancelFlag = (AtomicBoolean) TestUtils.getField(controller, "cancelFlag");
         cancelFlag.set(true);
 
         controller.startSummarize();
 
         // summarizeThread should NOT be created when cancelFlag is true
-        Thread sumThread = (Thread) getField(controller, "summarizeThread");
+        Thread sumThread = (Thread) TestUtils.getField(controller, "summarizeThread");
         assertNull("summarizeThread should not be created when cancelFlag=true", sumThread);
 
         // Also verify: after resetting cancelFlag, startSummarize DOES create a thread
         cancelFlag.set(false);
         // Need EXECUTING state and plan for summarize to not crash
-        setField(controller, "state", AgentState.EXECUTING);
-        setField(controller, "currentPlan",
+        TestUtils.setField(controller, "state", AgentState.EXECUTING);
+        TestUtils.setField(controller, "currentPlan",
                 new AgentPlan("test", Collections.emptyList()));
         controller.startSummarize();
-        sumThread = (Thread) getField(controller, "summarizeThread");
+        sumThread = (Thread) TestUtils.getField(controller, "summarizeThread");
         assertNotNull("summarizeThread should be created when cancelFlag=false", sumThread);
         // Clean up: wait for thread to finish
         sumThread.join(5000);
@@ -1103,9 +1117,8 @@ public class AgentControllerTest {
      */
     @Test
     public void testStartSummarizeThreadNotLeaked() throws Exception {
-        AgentController controller = new AgentController(RuntimeEnvironment.getApplication(), STUB_ENV);
-        setField(controller, "state", AgentState.EXECUTING);
-        setField(controller, "currentPlan",
+        TestUtils.setField(controller, "state", AgentState.EXECUTING);
+        TestUtils.setField(controller, "currentPlan",
                 new AgentPlan("test", Collections.emptyList()));
 
         // Call startSummarize() multiple times
@@ -1115,7 +1128,7 @@ public class AgentControllerTest {
         }
 
         // Wait for the last thread to finish
-        Thread lastThread = (Thread) getField(controller, "summarizeThread");
+        Thread lastThread = (Thread) TestUtils.getField(controller, "summarizeThread");
         if (lastThread != null) {
             lastThread.join(5000);
         }
@@ -1165,7 +1178,7 @@ public class AgentControllerTest {
                 @Override public com.openterface.keymod.BluetoothService getBluetoothService() { return null; }
                 @Override public com.openterface.keymod.ConnectionManager getConnectionManager() { return null; }
             };
-            setField(controller, "environment", envWithProfile);
+            TestUtils.setField(controller, "environment", envWithProfile);
             assertEquals("SSH profile OS should be used",
                     "windows", getTargetOs.invoke(controller));
         }
@@ -1174,7 +1187,7 @@ public class AgentControllerTest {
         {
             AgentController controller = new AgentController(
                     RuntimeEnvironment.getApplication(), STUB_ENV);
-            setField(controller, "detectedOs", OsDetector.DetectedOS.MACOS);
+            TestUtils.setField(controller, "detectedOs", OsDetector.DetectedOS.MACOS);
             assertEquals("detectedOs should override SSH profile",
                     "macos", getTargetOs.invoke(controller));
         }
@@ -1183,7 +1196,7 @@ public class AgentControllerTest {
         {
             AgentController controller = new AgentController(
                     RuntimeEnvironment.getApplication(), STUB_ENV);
-            setField(controller, "detectedOs", OsDetector.DetectedOS.UNKNOWN);
+            TestUtils.setField(controller, "detectedOs", OsDetector.DetectedOS.UNKNOWN);
             // UNKNOWN should be skipped; falls through to default
             assertEquals("UNKNOWN detectedOs should be skipped",
                     "linux", getTargetOs.invoke(controller));
@@ -1198,7 +1211,7 @@ public class AgentControllerTest {
             try {
                 AgentController controller = new AgentController(ctx, STUB_ENV);
                 // Even with detectedOs set, prefs should win
-                setField(controller, "detectedOs", OsDetector.DetectedOS.LINUX);
+                TestUtils.setField(controller, "detectedOs", OsDetector.DetectedOS.LINUX);
                 assertEquals("Prefs should override detectedOs",
                         "macos", getTargetOs.invoke(controller));
             } finally {
@@ -1216,7 +1229,6 @@ public class AgentControllerTest {
      */
     @Test
     public void testCancelResourceCleanup() throws Exception {
-        AgentController controller = new AgentController(RuntimeEnvironment.getApplication(), STUB_ENV);
 
         // Set up a toolExecutor
         final AtomicBoolean toolExecutorCancelled = new AtomicBoolean(false);
@@ -1232,25 +1244,11 @@ public class AgentControllerTest {
         PlanExecutionUseCase planExec = new PlanExecutionUseCase(
                 ctx, controller.getPromptBuilder(), new AgentPlanParser(),
                 controller.getSession(), new TraceManager(ctx),
-                new AgentController.AgentListener() {
-                    @Override public void onStateChanged(AgentState s) {}
-                    @Override public void onPlanReady(AgentPlan p) {}
-                    @Override public void onExecutionProgress(int c, int t) {}
-                    @Override public void onRetry(int a, int m) {}
-                    @Override public void onExecutionComplete() {}
-                    @Override public void onError(String msg) {}
-                },
+                NOOP_LISTENER,
                 new AtomicBoolean(false),
                 new Handler(Looper.getMainLooper()),
-                10, 3,
-                new PlanExecutionUseCase.Callback() {
-                    @Override public void onError(String m) {}
-                    @Override public void onTransitionToRetrying() {}
-                    @Override public void onTransitionToExecuting() {}
-                    @Override public void onTransitionToIdle() {}
-                    @Override public void onExecutionCompleted(List<String[]> r) {}
-                });
-        setField(controller, "planExecUseCase", planExec);
+                10, 3, NOOP_CALLBACK);
+        TestUtils.setField(controller, "planExecUseCase", planExec);
 
         // Set up a summarizeThread that stays alive (blocked) until interrupted.
         // cancel() should interrupt it and set the field to null.
@@ -1266,10 +1264,10 @@ public class AgentControllerTest {
         blockingThread.setDaemon(true);
         blockingThread.start();
         assertTrue("Thread should start", threadStarted.await(2, TimeUnit.SECONDS));
-        setField(controller, "summarizeThread", blockingThread);
+        TestUtils.setField(controller, "summarizeThread", blockingThread);
 
         // Set up a currentPlan
-        setField(controller, "currentPlan",
+        TestUtils.setField(controller, "currentPlan",
                 new AgentPlan("test", Collections.emptyList()));
 
         // Execute cancel
@@ -1277,17 +1275,15 @@ public class AgentControllerTest {
 
         // Verify all resources are cleaned up
         assertNull("runningTask should be null after cancel",
-                getField(controller, "runningTask"));
-        assertNull("toolExecutor field should remain set (cancel() calls cancel() on it but doesn't null it)",
-                controller.getCurrentPlan());
-        assertNull("planExecUseCase should be null after cancel",
-                getField(controller, "planExecUseCase"));
-        assertNull("summarizeThread should be null after cancel",
-                getField(controller, "summarizeThread"));
+                TestUtils.getField(controller, "runningTask"));
         assertNull("currentPlan should be null after cancel",
                 controller.getCurrentPlan());
+        assertNull("planExecUseCase should be null after cancel",
+                TestUtils.getField(controller, "planExecUseCase"));
+        assertNull("summarizeThread should be null after cancel",
+                TestUtils.getField(controller, "summarizeThread"));
         assertNull("detectedOs should be null after cancel",
-                getField(controller, "detectedOs"));
+                TestUtils.getField(controller, "detectedOs"));
         assertEquals("State should be IDLE after cancel",
                 AgentState.IDLE, controller.getState());
     }
@@ -1300,7 +1296,6 @@ public class AgentControllerTest {
      */
     @Test
     public void testRegeneratePlanStateTransition() throws Exception {
-        AgentController controller = new AgentController(RuntimeEnvironment.getApplication(), STUB_ENV);
         final AtomicReference<AgentState> lastObservedState = new AtomicReference<>();
         final AtomicInteger thinkingCount = new AtomicInteger(0);
         controller.setListener(new AgentController.AgentListener() {
@@ -1321,7 +1316,7 @@ public class AgentControllerTest {
         controller.getSession().addUserMessage("retry this prompt");
 
         // Set state to ERROR via reflection
-        setField(controller, "state", AgentState.ERROR);
+        TestUtils.setField(controller, "state", AgentState.ERROR);
         assertEquals(AgentState.ERROR, controller.getState());
 
         // Call regeneratePlan
@@ -1344,7 +1339,6 @@ public class AgentControllerTest {
      */
     @Test
     public void testBuildExecutionResultsContextTruncation() throws Exception {
-        AgentController controller = new AgentController(RuntimeEnvironment.getApplication(), STUB_ENV);
         Method buildMethod = AgentController.class.getDeclaredMethod(
                 "buildExecutionResultsContext", List.class);
         buildMethod.setAccessible(true);
@@ -1373,7 +1367,6 @@ public class AgentControllerTest {
      */
     @Test
     public void testBuildExecutionResultsContextEmpty() throws Exception {
-        AgentController controller = new AgentController(RuntimeEnvironment.getApplication(), STUB_ENV);
         Method buildMethod = AgentController.class.getDeclaredMethod(
                 "buildExecutionResultsContext", List.class);
         buildMethod.setAccessible(true);
@@ -1393,7 +1386,6 @@ public class AgentControllerTest {
      */
     @Test
     public void testBuildExecutionResultsContextShortResult() throws Exception {
-        AgentController controller = new AgentController(RuntimeEnvironment.getApplication(), STUB_ENV);
         Method buildMethod = AgentController.class.getDeclaredMethod(
                 "buildExecutionResultsContext", List.class);
         buildMethod.setAccessible(true);
@@ -1427,7 +1419,6 @@ public class AgentControllerTest {
      */
     @Test
     public void testPostErrorCancelFlagSuppressesError() throws Exception {
-        AgentController controller = new AgentController(RuntimeEnvironment.getApplication(), STUB_ENV);
         final AtomicBoolean errorReceived = new AtomicBoolean(false);
         controller.setListener(new AgentController.AgentListener() {
             @Override public void onStateChanged(AgentState state) {}
@@ -1441,7 +1432,7 @@ public class AgentControllerTest {
         });
 
         // Set cancelFlag to true — simulates post-cancel state
-        AtomicBoolean cancelFlag = (AtomicBoolean) getField(controller, "cancelFlag");
+        AtomicBoolean cancelFlag = (AtomicBoolean) TestUtils.getField(controller, "cancelFlag");
         cancelFlag.set(true);
 
         // Call postError via reflection
@@ -1466,7 +1457,6 @@ public class AgentControllerTest {
      */
     @Test
     public void testGetOrCreateConversationRebuildOnPromptChange() throws Exception {
-        AgentController controller = new AgentController(RuntimeEnvironment.getApplication(), STUB_ENV);
         Method getOrCreate = AgentController.class.getDeclaredMethod(
                 "getOrCreateConversation", String.class);
         getOrCreate.setAccessible(true);

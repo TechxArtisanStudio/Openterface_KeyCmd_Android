@@ -185,9 +185,8 @@ public class AnthropicAdapterTest {
 
     @Test
     public void testAnthropicToolRoleMessageHandling() throws JSONException {
-        // NOTE: Current behavior silently drops tool role messages — this may be a bug.
-        // Anthropic API requires tool results to be sent as "user" role messages with
-        // tool_result content blocks, but the current implementation just skips them.
+        // Tool result messages are converted to "user" role with tool_result content blocks.
+        // This is the format required by the Anthropic Messages API.
         LlmRequest request = new LlmRequest("claude-3-sonnet");
         request.addUserMessage("What's the weather?");
         request.addToolResult("call_123", "{\"temperature\": 72}");
@@ -195,19 +194,24 @@ public class AnthropicAdapterTest {
         JSONObject body = adapter.buildBody(request, false);
         org.json.JSONArray msgs = body.getJSONArray("messages");
 
-        // Tool message is silently dropped — only the user message remains
-        assertEquals("Tool role messages are silently dropped by buildBody()",
-                1, msgs.length());
+        // Tool message should be converted to user role with tool_result content block
+        assertEquals("Both messages should be present", 2, msgs.length());
         assertEquals("user", msgs.getJSONObject(0).getString("role"));
         assertEquals("What's the weather?", msgs.getJSONObject(0).getString("content"));
+
+        // Tool result is converted to user role with tool_result content block
+        assertEquals("user", msgs.getJSONObject(1).getString("role"));
+        org.json.JSONArray contentBlocks = msgs.getJSONObject(1).getJSONArray("content");
+        assertEquals(1, contentBlocks.length());
+        assertEquals("tool_result", contentBlocks.getJSONObject(0).getString("type"));
+        assertEquals("call_123", contentBlocks.getJSONObject(0).getString("tool_use_id"));
+        assertEquals("{\"temperature\": 72}", contentBlocks.getJSONObject(0).getString("content"));
     }
 
     @Test
     public void testAnthropicMultiTurnToolConversation() throws JSONException {
-        // NOTE: Current behavior truncates multi-turn tool conversations.
-        // A proper implementation should convert tool results to user messages with
-        // tool_result content blocks for the Anthropic API. The current implementation
-        // silently drops the tool message, breaking the conversation context.
+        // Tool results are converted to "user" role with tool_result content blocks.
+        // This ensures the full conversation context is preserved for the Anthropic API.
         LlmRequest request = new LlmRequest("claude-3-sonnet");
 
         // User asks a question
@@ -225,15 +229,24 @@ public class AnthropicAdapterTest {
         JSONObject body = adapter.buildBody(request, false);
         org.json.JSONArray msgs = body.getJSONArray("messages");
 
-        // Tool message is dropped — only user and assistant messages remain
-        assertEquals("Multi-turn conversation loses tool context", 3, msgs.length());
+        // All 4 messages should be present
+        assertEquals("All messages should be included", 4, msgs.length());
+
+        // Verify role mapping
         assertEquals("user", msgs.getJSONObject(0).getString("role"));
         assertEquals("What's the weather in SF?", msgs.getJSONObject(0).getString("content"));
+
         assertEquals("assistant", msgs.getJSONObject(1).getString("role"));
         assertEquals("Let me check the weather.", msgs.getJSONObject(1).getString("content"));
-        // NOTE: The tool message at index 2 is missing
-        assertEquals("assistant", msgs.getJSONObject(2).getString("role"));
-        assertEquals("It's 65°F and foggy in San Francisco.", msgs.getJSONObject(2).getString("content"));
+
+        // Tool result is converted to user role with tool_result content block
+        assertEquals("user", msgs.getJSONObject(2).getString("role"));
+        org.json.JSONArray toolContent = msgs.getJSONObject(2).getJSONArray("content");
+        assertEquals("tool_result", toolContent.getJSONObject(0).getString("type"));
+        assertEquals("call_456", toolContent.getJSONObject(0).getString("tool_use_id"));
+
+        assertEquals("assistant", msgs.getJSONObject(3).getString("role"));
+        assertEquals("It's 65°F and foggy in San Francisco.", msgs.getJSONObject(3).getString("content"));
     }
 
     // ── SSE parser factory ─────────────────────────────────────────────

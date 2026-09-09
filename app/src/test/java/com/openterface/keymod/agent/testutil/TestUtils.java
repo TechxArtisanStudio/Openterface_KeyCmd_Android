@@ -58,6 +58,26 @@ public class TestUtils {
     }
 
     /**
+     * Get a field value from a target object by name, bypassing access checks.
+     * <p>
+     * If {@code target} is a {@link Class}, treats it as a static field on that class.
+     * Otherwise, treats {@code target} as an instance.
+     * </p>
+     *
+     * @param target    the object (or Class for static fields)
+     * @param fieldName the field name
+     * @return the field value
+     * @throws Exception if the field cannot be found or read
+     */
+    @SuppressWarnings("unchecked")
+    public static <T> T getField(Object target, String fieldName) throws Exception {
+        Class<?> holder = (target instanceof Class<?>) ? (Class<?>) target : target.getClass();
+        Field field = holder.getDeclaredField(fieldName);
+        field.setAccessible(true);
+        return (T) field.get(target);
+    }
+
+    /**
      * Set a field on a target object by name, bypassing access checks.
      * Handles {@code final} fields by stripping the {@code FINAL} modifier first.
      * <p>

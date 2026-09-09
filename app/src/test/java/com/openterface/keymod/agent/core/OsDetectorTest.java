@@ -50,6 +50,17 @@ public class OsDetectorTest {
         assertEquals(OsDetector.DetectedOS.UNKNOWN, OsDetector.DetectedOS.fromUname(""));
     }
 
+    @Test
+    public void testFromUnameAllUppercase() {
+        assertEquals(OsDetector.DetectedOS.LINUX, OsDetector.DetectedOS.fromUname("LINUX"));
+        assertEquals(OsDetector.DetectedOS.MACOS, OsDetector.DetectedOS.fromUname("DARWIN"));
+    }
+
+    @Test
+    public void testFromUnameWhitespaceOnly() {
+        assertEquals(OsDetector.DetectedOS.UNKNOWN, OsDetector.DetectedOS.fromUname("   "));
+    }
+
     // ── DetectedOS.fromWindowsOutput ───────────────────────────────────
 
     @Test
@@ -80,6 +91,19 @@ public class OsDetectorTest {
     public void testFromWindowsOutputEmpty() {
         assertEquals(OsDetector.DetectedOS.UNKNOWN,
                 OsDetector.DetectedOS.fromWindowsOutput(""));
+    }
+
+    @Test
+    public void testFromWindowsOutputMicrosoftSubstring() {
+        // WSL / Cygwin output containing "microsoft" as substring
+        assertEquals(OsDetector.DetectedOS.WINDOWS,
+                OsDetector.DetectedOS.fromWindowsOutput("microsoft-standard"));
+    }
+
+    @Test
+    public void testFromWindowsOutputWhitespaceOnly() {
+        assertEquals(OsDetector.DetectedOS.UNKNOWN,
+                OsDetector.DetectedOS.fromWindowsOutput("   "));
     }
 
     // ── DetectedOS properties ──────────────────────────────────────────

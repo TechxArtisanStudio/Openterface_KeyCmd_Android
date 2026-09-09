@@ -160,37 +160,43 @@ public class PlanExecutionUseCaseTest {
 
     @Test
     public void testCancelDuringExecution() throws Exception {
-        // 5 steps, each takes a while
+        // 5 steps with long delay — ensures cancel is caught mid-execution
         List<AgentPlan.Step> steps = new ArrayList<>();
         for (int i = 0; i < 5; i++) {
             steps.add(AgentPlan.Step.terminal(i, "Step " + i, "cmd " + i));
         }
         AgentPlan plan = new AgentPlan("cancel", steps);
 
-        StubToolExecutor executor = StubToolExecutor.delayed(500);
+        // Each step takes 2s on the executor thread (latch.await blocks until callback)
+        // cancelFlag is set after 100ms — step 0's execute fires at ~200ms (pre-sleep),
+        // cancel detected at ~2500ms (after latch + inter-step check). Step 1 starts at ~2500ms.
+        StubToolExecutor executor = StubToolExecutor.delayed(2000);
         useCase.setToolExecutor(executor);
 
-        // Cancel after 200ms — should stop before all 5 steps complete
+        // Cancel after 100ms — reliably before step 1 starts
         new Thread(() -> {
             try {
-                Thread.sleep(200);
+                Thread.sleep(100);
                 cancelFlag.set(true);
             } catch (InterruptedException ignored) {}
         }).start();
 
         useCase.executePlan(plan, "linux");
-        // Wait a bit for the execution to notice the cancel
-        Thread.sleep(2000);
 
-        // Should have executed fewer than all 5 steps
-        assertTrue("Should have executed fewer steps due to cancel",
-                executor.executedSteps.size() < 5);
+        // Wait for the cancel to be processed (step 0: 200ms pre + 2000ms latch + check)
+        Thread.sleep(3000);
+
+        // Step 0 was added at ~200ms (before cancel at 100ms, but cancelFlag check
+        // is BETWEEN steps, not before execute). Step 1 never starts.
+        assertTrue("Should have executed ≤ 2 steps due to cancel, got "
+                + executor.executedSteps.size(),
+                executor.executedSteps.size() <= 2);
     }
 
     // ── Cancel before execution ─────────────────────────────────────────
 
     @Test
-    public void testCancelBeforeExecution() throws Exception {
+    public void testCancelFlagDoesNotPreventFirstStep() throws Exception {
         AgentPlan plan = new AgentPlan("pre-cancel", Collections.singletonList(
                 AgentPlan.Step.terminal(0, "Step", "cmd")));
 
@@ -360,8 +366,7 @@ public class PlanExecutionUseCaseTest {
         useCase.executePlan(plan, "linux");
 
         assertTrue(awaitWithLooper(done, 10000));
-        // Give mainHandler time to process session additions
-        Thread.sleep(500);
+        // awaitWithLooper drains mainHandler — session messages are processed
         // Session should have EXECUTION_CLI messages
         boolean hasExecMsg = false;
         for (AgentMessage msg : session.getMessages()) {
@@ -387,8 +392,7 @@ public class PlanExecutionUseCaseTest {
         useCase.executePlan(plan, "linux");
 
         assertTrue(awaitWithLooper(done, 10000));
-        // Flush main handler messages
-        Thread.sleep(500);
+        // awaitWithLooper drains mainHandler — listener callbacks are processed
         // onStepStart should have been called
         assertNotNull("onStepStart should have been called", listener.stepStartTitle);
         // onExecutionComplete should have been called
@@ -410,11 +414,14 @@ public class PlanExecutionUseCaseTest {
         long deadline = System.currentTimeMillis() + timeoutMs;
         while (System.currentTimeMillis() < deadline) {
             ShadowLooper.idleMainLooper(50, TimeUnit.MILLISECONDS);
-            if (latch.getCount() == 0) return true;
+            if (latch.getCount() == 0) break;
             Thread.sleep(50);
         }
-        // Final drain
-        ShadowLooper.idleMainLooper();
+        // Drain main looper thoroughly — postToMain messages dispatched from
+        // the executor thread may still be pending after the latch fires.
+        for (int i = 0; i < 3; i++) {
+            ShadowLooper.idleMainLooper(50, TimeUnit.MILLISECONDS);
+        }
         return latch.getCount() == 0;
     }
 
@@ -444,7 +451,7 @@ public class PlanExecutionUseCaseTest {
         }
 
         @Override
-        public String getType() { return "stub"; }
+        public String getType() { return "terminal"; }
 
         @Override
         public void execute(AgentPlan.Step step, ExecutionCallback callback) {
@@ -1067,8 +1074,7 @@ public class PlanExecutionUseCaseTest {
 
         assertTrue("Should complete within 10s", awaitWithLooper(done, 10000));
 
-        // Drain main looper for session messages
-        Thread.sleep(500);
+        // awaitWithLooper drains mainHandler — session messages are processed
 
         // Verify execution results contain the streamed output
         assertNotNull(callback.completedResults);
@@ -1101,7 +1107,7 @@ public class PlanExecutionUseCaseTest {
         volatile boolean cancelled;
 
         @Override
-        public String getType() { return "never-respond"; }
+        public String getType() { return "terminal"; }
 
         @Override
         public void execute(AgentPlan.Step step, ExecutionCallback callback) {
@@ -1123,7 +1129,7 @@ public class PlanExecutionUseCaseTest {
         LateSuccessExecutor(long delayMs) { this.delayMs = delayMs; }
 
         @Override
-        public String getType() { return "late-success"; }
+        public String getType() { return "terminal"; }
 
         @Override
         public void execute(AgentPlan.Step step, ExecutionCallback callback) {
@@ -1154,7 +1160,7 @@ public class PlanExecutionUseCaseTest {
         StreamingExecutor(String[] lines) { this.lines = lines; }
 
         @Override
-        public String getType() { return "streaming"; }
+        public String getType() { return "terminal"; }
 
         @Override
         public void execute(AgentPlan.Step step, ExecutionCallback callback) {
@@ -1179,7 +1185,7 @@ public class PlanExecutionUseCaseTest {
         DelayLatchExecutor(long delayMs) { this.delayMs = delayMs; }
 
         @Override
-        public String getType() { return "delay-latch"; }
+        public String getType() { return "terminal"; }
 
         @Override
         public void execute(AgentPlan.Step step, ExecutionCallback callback) {

@@ -203,10 +203,8 @@ public class GoogleAdapterTest {
 
     @Test
     public void testGoogleToolRoleMessageFormat() throws JSONException {
-        // NOTE: Current behavior maps tool role to "tool" which Gemini API may reject.
-        // Gemini API expects roles to be "user" or "model". Tool results should be sent
-        // as "user" role with functionResponse parts, but the current implementation
-        // passes the "tool" role through unchanged.
+        // Tool results are mapped to "user" role since Gemini API only supports
+        // "user" and "model" roles. This ensures tool results are included in the request.
         LlmRequest request = new LlmRequest("gemini-pro");
         request.addUserMessage("What's the weather?");
         request.addToolResult("call_123", "{\"temperature\": 72}");
@@ -214,24 +212,26 @@ public class GoogleAdapterTest {
         JSONObject body = adapter.buildBody(request, false);
         JSONArray contents = body.getJSONArray("contents");
 
-        // Tool message is included but with role "tool" (not converted to "user")
-        assertEquals("Tool message is included in contents", 2, contents.length());
+        // Both messages should be present
+        assertEquals("Both messages should be included in contents", 2, contents.length());
 
-        JSONObject toolMsg = contents.getJSONObject(1);
-        assertEquals("Tool role passes through unchanged — Gemini API may reject this",
-                "tool", toolMsg.getString("role"));
+        // First message: user
+        assertEquals("user", contents.getJSONObject(0).getString("role"));
+
+        // Tool result is mapped to "user" role (Gemini doesn't support "tool" role)
+        assertEquals("Tool result should be mapped to user role",
+                "user", contents.getJSONObject(1).getString("role"));
 
         // The content is in a "parts" array with "text" field
-        JSONArray parts = toolMsg.getJSONArray("parts");
+        JSONArray parts = contents.getJSONObject(1).getJSONArray("parts");
         assertEquals(1, parts.length());
         assertEquals("{\"temperature\": 72}", parts.getJSONObject(0).getString("text"));
     }
 
     @Test
     public void testGoogleMultiTurnToolConversation() throws JSONException {
-        // NOTE: Current behavior includes tool messages with "tool" role, which is not
-        // a valid Gemini role. A proper implementation should convert tool results to
-        // "user" role messages with functionResponse parts.
+        // Tool results are mapped to "user" role since Gemini API only supports
+        // "user" and "model" roles. This ensures all messages are included.
         LlmRequest request = new LlmRequest("gemini-pro");
 
         // User asks a question
@@ -240,7 +240,7 @@ public class GoogleAdapterTest {
         // Model responds (will be mapped to "model" role)
         request.addAssistantMessage("Let me check the weather.");
 
-        // Tool returns a result (stays as "tool" role)
+        // Tool returns a result (mapped to "user" role)
         request.addToolResult("call_789", "{\"temp\": 65, \"condition\": \"foggy\"}");
 
         // Model provides final answer
@@ -255,7 +255,7 @@ public class GoogleAdapterTest {
         // Verify role mapping
         assertEquals("user", contents.getJSONObject(0).getString("role"));
         assertEquals("model", contents.getJSONObject(1).getString("role")); // assistant → model
-        assertEquals("tool", contents.getJSONObject(2).getString("role")); // tool stays as tool
+        assertEquals("user", contents.getJSONObject(2).getString("role")); // tool → user
         assertEquals("model", contents.getJSONObject(3).getString("role")); // assistant → model
 
         // Verify content

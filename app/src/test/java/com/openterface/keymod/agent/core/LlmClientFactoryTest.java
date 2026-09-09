@@ -21,7 +21,6 @@ import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
 import org.robolectric.annotation.Config;
 
-import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 
 /**
@@ -66,24 +65,13 @@ public class LlmClientFactoryTest {
      * AndroidKeyStore), then set its prefs field to a plain SharedPreferences.
      */
     private void injectStubKeyManager() throws Exception {
-        Class<?> unsafeClass = Class.forName("sun.misc.Unsafe");
-        Field theUnsafeField = unsafeClass.getDeclaredField("theUnsafe");
-        theUnsafeField.setAccessible(true);
-        Object unsafe = theUnsafeField.get(null);
-        java.lang.reflect.Method allocateInstance =
-                unsafeClass.getMethod("allocateInstance", Class.class);
-        AIKeyManager stubManager =
-                (AIKeyManager) allocateInstance.invoke(unsafe, AIKeyManager.class);
+        AIKeyManager stubManager = TestUtils.allocateInstance(AIKeyManager.class);
 
         SharedPreferences plainPrefs = context.getSharedPreferences(
                 "test_ai_keys_prefs", Context.MODE_PRIVATE);
-        Field prefsField = AIKeyManager.class.getDeclaredField("prefs");
-        prefsField.setAccessible(true);
-        prefsField.set(stubManager, plainPrefs);
+        TestUtils.setField(stubManager, "prefs", plainPrefs);
 
-        Field instanceField = AIKeyManager.class.getDeclaredField("instance");
-        instanceField.setAccessible(true);
-        instanceField.set(null, stubManager);
+        TestUtils.setField(AIKeyManager.class, "instance", stubManager);
     }
 
     // ── Constant ─────────────────────────────────────────────────────────
