@@ -11,7 +11,6 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
-import org.robolectric.annotation.Config;
 
 import java.util.List;
 
@@ -22,7 +21,6 @@ import static org.junit.Assert.*;
  * Tests provider list management: CRUD operations, selection, persistence, edge cases.
  */
 @RunWith(RobolectricTestRunner.class)
-@Config(sdk = 28)
 public class AIProviderManagerTest {
 
     private AIProviderManager manager;

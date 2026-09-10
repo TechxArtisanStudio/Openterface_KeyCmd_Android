@@ -9,7 +9,6 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
-import org.robolectric.annotation.Config;
 
 /**
  * Unit tests for {@link KmProTouchpadPrefs}.
@@ -24,7 +23,6 @@ import org.robolectric.annotation.Config;
  * </ul>
  */
 @RunWith(RobolectricTestRunner.class)
-@Config(sdk = 28)
 public class KmProTouchpadPrefsTest {
 
     private Context context;

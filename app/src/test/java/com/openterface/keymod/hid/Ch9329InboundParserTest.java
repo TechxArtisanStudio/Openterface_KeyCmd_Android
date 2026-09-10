@@ -8,7 +8,6 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.shadows.ShadowLooper;
-import org.robolectric.annotation.Config;
 
 import java.util.Arrays;
 
@@ -21,7 +20,6 @@ import java.util.Arrays;
  * </pre>
  */
 @RunWith(RobolectricTestRunner.class)
-@Config(sdk = 28)
 public class Ch9329InboundParserTest {
 
     private static final byte[] GOLDEN_GET_INFO_ACK_ALL_LOCKS_ON =

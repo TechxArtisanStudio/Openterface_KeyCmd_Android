@@ -13,7 +13,6 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
-import org.robolectric.annotation.Config;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -39,7 +38,6 @@ import java.util.concurrent.TimeUnit;
  * </ul>
  */
 @RunWith(RobolectricTestRunner.class)
-@Config(sdk = 28)
 public class RemoteResourceStoreTest {
 
     /** Very small limits for testing, to trigger eviction easily. */

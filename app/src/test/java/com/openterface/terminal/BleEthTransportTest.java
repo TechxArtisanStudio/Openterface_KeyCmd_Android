@@ -4,7 +4,6 @@ import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
-import org.robolectric.annotation.Config;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -17,7 +16,6 @@ import static org.junit.Assert.*;
  * and incoming frame handling.
  */
 @RunWith(RobolectricTestRunner.class)
-@Config(sdk = 28)
 public class BleEthTransportTest {
 
     private List<byte[]> writtenData;

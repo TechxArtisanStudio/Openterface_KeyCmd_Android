@@ -19,7 +19,6 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
-import org.robolectric.annotation.Config;
 
 import java.lang.reflect.Field;
 
@@ -32,7 +31,6 @@ import java.lang.reflect.Field;
  * to bypass the AndroidKeyStore requirement of EncryptedSharedPreferences.</p>
  */
 @RunWith(RobolectricTestRunner.class)
-@Config(sdk = 28)
 public class LlmClientFactoryTest {
 
     private Context context;

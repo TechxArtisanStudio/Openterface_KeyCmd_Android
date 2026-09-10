@@ -13,7 +13,6 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
-import org.robolectric.annotation.Config;
 
 /**
  * Unit tests for {@link AIConfigProvider}.
@@ -24,7 +23,6 @@ import org.robolectric.annotation.Config;
  * is constructed.</p>
  */
 @RunWith(RobolectricTestRunner.class)
-@Config(sdk = 28)
 public class AIConfigProviderTest {
 
     private Context context;

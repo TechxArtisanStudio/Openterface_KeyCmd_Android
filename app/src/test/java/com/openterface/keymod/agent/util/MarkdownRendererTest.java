@@ -5,7 +5,6 @@ import static org.junit.Assert.*;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
-import org.robolectric.annotation.Config;
 
 import android.text.Spanned;
 
@@ -13,7 +12,6 @@ import android.text.Spanned;
  * Unit tests for {@link MarkdownRenderer}.
  */
 @RunWith(RobolectricTestRunner.class)
-@Config(sdk = 28)
 public class MarkdownRendererTest {
 
     // ── Empty input ────────────────────────────────────────────────────

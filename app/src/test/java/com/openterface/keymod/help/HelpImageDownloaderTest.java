@@ -15,7 +15,6 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
-import org.robolectric.annotation.Config;
 import org.robolectric.shadows.ShadowLooper;
 
 import java.io.File;
@@ -37,7 +36,6 @@ import java.util.concurrent.atomic.AtomicReference;
  * so we must call {@link ShadowLooper#idle()} to process them.</p>
  */
 @RunWith(RobolectricTestRunner.class)
-@Config(sdk = 28)
 public class HelpImageDownloaderTest {
 
     private static final String VERSION = "v1.0.0";

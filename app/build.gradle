@@ -183,7 +183,9 @@ dependencies {
     testImplementation libs.junit
     testImplementation libs.robolectric
     testImplementation libs.mockito.core
-    // API 28 (@Config in GamepadLayoutPresetRepositoryTest) + compileSdk 35 app package loading.
+    // Pre-instrumented android-all jars for Robolectric.
+    // SDK 28 jar: required by GamepadLayoutPresetRepositoryBundledSyncTest (assetDir).
+    // SDK 33 jar: Robolectric default for tests without @Config(sdk).
     robolectricMavenLocalJars 'org.robolectric:android-all-instrumented:9-robolectric-4913185-2-i6'
     robolectricMavenLocalJars 'org.robolectric:android-all-instrumented:14-robolectric-10818077-i6'
     androidTestImplementation libs.ext.junit
