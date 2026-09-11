@@ -185,7 +185,8 @@ public class AgentControllerTest {
                 ctx, controller.getPromptBuilder(), new AgentPlanParser(),
                 controller.getSession(), new TraceManager(ctx),
                 NOOP_LISTENER, new AtomicBoolean(false),
-                new Handler(Looper.getMainLooper()), 10, 3, NOOP_CALLBACK);
+                new Handler(Looper.getMainLooper()), 10, 3, NOOP_CALLBACK,
+                PlanExecutionUseCase.DEFAULT_STEP_TIMEOUT_SECONDS);
         TestUtils.setField(controller, "planExecUseCase", planExec);
 
         controller.setToolExecutor(STUB_EXECUTOR);
@@ -1247,7 +1248,8 @@ public class AgentControllerTest {
                 NOOP_LISTENER,
                 new AtomicBoolean(false),
                 new Handler(Looper.getMainLooper()),
-                10, 3, NOOP_CALLBACK);
+                10, 3, NOOP_CALLBACK,
+                PlanExecutionUseCase.DEFAULT_STEP_TIMEOUT_SECONDS);
         TestUtils.setField(controller, "planExecUseCase", planExec);
 
         // Set up a summarizeThread that stays alive (blocked) until interrupted.

@@ -11,7 +11,6 @@ import com.openterface.keymod.agent.ui.AgentMessage;
 
 import org.junit.After;
 import org.junit.Before;
-import org.junit.Ignore;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
@@ -67,7 +66,8 @@ public class PlanExecutionUseCaseTest {
         useCase = new PlanExecutionUseCase(
                 context, promptBuilder, planParser, session,
                 traceManager, listener, cancelFlag, mainHandler,
-                /* maxSteps */ 20, /* maxRetries */ 2, callback);
+                /* maxSteps */ 20, /* maxRetries */ 2, callback,
+                PlanExecutionUseCase.DEFAULT_STEP_TIMEOUT_SECONDS);
     }
 
     @After
@@ -600,7 +600,8 @@ public class PlanExecutionUseCaseTest {
         RecordingCallback cb2 = new RecordingCallback();
         PlanExecutionUseCase useCase2 = new PlanExecutionUseCase(
                 context, promptBuilder, planParser, session,
-                traceManager, listener, cancelFlag, mainHandler, 20, 2, cb2);
+                traceManager, listener, cancelFlag, mainHandler, 20, 2, cb2,
+                PlanExecutionUseCase.DEFAULT_STEP_TIMEOUT_SECONDS);
         useCase2.setToolExecutor(executor);
         // reexecutePlan requires currentPlan to be set (it reads the field).
         // Since useCase2 is fresh, set currentPlan via reflection.
@@ -642,7 +643,8 @@ public class PlanExecutionUseCaseTest {
         RecordingCallback cb2 = new RecordingCallback();
         PlanExecutionUseCase useCase2 = new PlanExecutionUseCase(
                 context, promptBuilder, planParser, session,
-                traceManager, listener, cancelFlag, mainHandler, 20, 2, cb2);
+                traceManager, listener, cancelFlag, mainHandler, 20, 2, cb2,
+                PlanExecutionUseCase.DEFAULT_STEP_TIMEOUT_SECONDS);
         useCase2.setToolExecutor(executor);
         setPrivateField(useCase2, "currentPlan", plan);
 
@@ -687,7 +689,8 @@ public class PlanExecutionUseCaseTest {
         RecordingCallback cb2 = new RecordingCallback();
         PlanExecutionUseCase useCase2 = new PlanExecutionUseCase(
                 context, promptBuilder, planParser, session,
-                traceManager, listener, cancelFlag, mainHandler, 20, 2, cb2);
+                traceManager, listener, cancelFlag, mainHandler, 20, 2, cb2,
+                PlanExecutionUseCase.DEFAULT_STEP_TIMEOUT_SECONDS);
         useCase2.setToolExecutor(executor);
         // reexecutePlan requires currentPlan to be set
         setPrivateField(useCase2, "currentPlan", plan);
@@ -814,70 +817,36 @@ public class PlanExecutionUseCaseTest {
                 callback.transitionedToRetrying);
     }
 
-    // ── 7. PlanSanitizer would be invoked after successful retry in HID mode
-    //
-    // When a step fails in HID mode and requestRetryPlan succeeds, the parsed
-    // plan should be passed through PlanSanitizer.sanitizeForHid(). In the test
-    // environment the LLM call fails, so we verify the retry is attempted
-    // (transitionToRetrying fires) and fails gracefully.
-    //
-    // Note: Full verification of sanitizer invocation requires a mockable LLM
-    // client (the production code uses `new LlmHttpClient(...)` directly).
-
-    @Ignore("HID mode skips retry entirely (!isHidMode guard). Cannot test PlanSanitizer without mockable LLM client.")
-    @Test
-    public void testRequestRetryPlanSanitizerInvoked() throws Exception {
-        // Use terminal mode — HID mode skips retry entirely via !isHidMode guard
-        AgentPlan plan = new AgentPlan("retry-sanitize", Collections.singletonList(
-                AgentPlan.Step.terminal(0, "Failing step", "bad_cmd")));
-
-        StubToolExecutor executor = StubToolExecutor.alwaysFail("command failed");
-        useCase.setToolExecutor(executor);
-
-        CountDownLatch done = callback.errorLatch();
-        useCase.executePlan(plan, "linux");
-
-        // Wait for error (LLM call will fail, but the retry attempt is made)
-        assertTrue("Should error within 30s", awaitWithLooper(done, 30000));
-        assertNotNull(callback.errorMessage);
-        assertTrue("Should have attempted retry (transitionedToRetrying)",
-                callback.transitionedToRetrying);
-        // In HID mode, the retry path checks cancelFlag, gets config, etc.,
-        // then would call PlanSanitizer after parsing. Since the LLM call fails,
-        // we can't verify sanitizer directly, but the flow reaches the retry path.
-    }
-
     // ── 8. Step timeout reports error ────────────────────────────────────
     //
     // When an executor never calls back (simulating a hung SSH connection),
     // the latch.await() should time out and report an error.
 
-    @Ignore("Cannot modify static final long STEP_TIMEOUT_SECONDS via reflection on this JVM. "
-            + "The timeout path requires a 90-second wait which is impractical for unit tests.")
     @Test
     public void testStepTimeoutReportsError() throws Exception {
-        // Reduce STEP_TIMEOUT_SECONDS from 90 to 2 for fast test
-        long original = setStepTimeout(2);
-        try {
-            AgentPlan plan = new AgentPlan("timeout", Collections.singletonList(
-                    AgentPlan.Step.terminal(0, "Hang step", "sleep 999")));
+        AgentPlan plan = new AgentPlan("timeout", Collections.singletonList(
+                AgentPlan.Step.terminal(0, "Hang step", "sleep 999")));
 
-            // Executor that never fires any callback — simulates hung connection
-            NeverRespondExecutor executor = new NeverRespondExecutor();
-            useCase.setToolExecutor(executor);
+        // Executor that never fires any callback — simulates hung connection
+        NeverRespondExecutor executor = new NeverRespondExecutor();
 
-            CountDownLatch done = callback.errorLatch();
-            useCase.executePlan(plan, "linux");
+        // 2s step timeout so the test completes quickly; maxRetries=0 so timeout
+        // goes straight to error without attempting LLM retry
+        useCase = new PlanExecutionUseCase(
+                context, promptBuilder, planParser, session,
+                traceManager, listener, cancelFlag, mainHandler,
+                20, 0, callback, 2);
+        useCase.setToolExecutor(executor);
 
-            // Should timeout within ~3s (2s timeout + overhead)
-            assertTrue("Should timeout and error within 8s",
-                    awaitWithLooper(done, 8000));
-            assertNotNull("Should have timeout error message", callback.errorMessage);
-            assertTrue("Error should mention timeout: " + callback.errorMessage,
-                    callback.errorMessage.contains("timed out"));
-        } finally {
-            setStepTimeout(original);
-        }
+        CountDownLatch done = callback.errorLatch();
+        useCase.executePlan(plan, "linux");
+
+        // Should timeout within ~3s (2s timeout + overhead)
+        assertTrue("Should timeout and error within 8s",
+                awaitWithLooper(done, 8000));
+        assertNotNull("Should have timeout error message", callback.errorMessage);
+        assertTrue("Error should mention timeout: " + callback.errorMessage,
+                callback.errorMessage.contains("timed out"));
     }
 
     // ── 9. KEY BUG: Timeout should NOT allow late success to corrupt state ─
@@ -893,29 +862,23 @@ public class PlanExecutionUseCaseTest {
     // succeeded, polluting executionResults with a "success" entry for a
     // step that actually timed out.
 
-    @Ignore("Known bug: late onSuccess after timeout clears stepError[0] and "
-            + "pollutes executionResults with a spurious 'success' entry. "
-            + "Fix: onSuccess should check whether the latch has already timed out "
-            + "(e.g., via an AtomicBoolean) and skip state mutation if so.")
     @Test
     public void testStepTimeoutDoesNotReportSuccess() throws Exception {
-        long original = setStepTimeout(2);
-        try {
-            // 2 steps: step 0 will timeout then fire late success
-            AgentPlan plan = new AgentPlan("timeout-late", Arrays.asList(
-                    AgentPlan.Step.terminal(0, "Slow step", "cmd0"),
-                    AgentPlan.Step.terminal(1, "Step 2", "cmd1")));
+        // 2 steps: step 0 will timeout then fire late success
+        AgentPlan plan = new AgentPlan("timeout-late", Arrays.asList(
+                AgentPlan.Step.terminal(0, "Slow step", "cmd0"),
+                AgentPlan.Step.terminal(1, "Step 2", "cmd1")));
 
-            // Step 0: fires onSuccess 1.5s AFTER the 2s timeout
-            LateSuccessExecutor executor = new LateSuccessExecutor(3500);
-            useCase.setToolExecutor(executor);
+        // Step 0: fires onSuccess 1.5s AFTER the 2s timeout
+        LateSuccessExecutor executor = new LateSuccessExecutor(3500);
+        useCase.setToolExecutor(executor);
 
-            // Use maxRetries=0 so timeout goes straight to error
-            useCase = new PlanExecutionUseCase(
-                    context, promptBuilder, planParser, session,
-                    traceManager, listener, cancelFlag, mainHandler,
-                    20, 0, callback);
-            useCase.setToolExecutor(executor);
+        // Use maxRetries=0 so timeout goes straight to error; 2s step timeout
+        useCase = new PlanExecutionUseCase(
+                context, promptBuilder, planParser, session,
+                traceManager, listener, cancelFlag, mainHandler,
+                20, 0, callback, 2);
+        useCase.setToolExecutor(executor);
 
             CountDownLatch done = callback.errorLatch();
             useCase.executePlan(plan, "linux");
@@ -925,18 +888,14 @@ public class PlanExecutionUseCaseTest {
             // After error is reported, wait for late onSuccess to fire
             Thread.sleep(2000);
 
-            // BUG CHECK: if the late onSuccess cleared stepError[0], the for-loop
-            // continued to step 1, and executionResults may contain a "success"
-            // entry for step 0 — even though step 0 actually timed out.
-            if (callback.completedResults != null) {
-                for (String[] r : callback.completedResults) {
-                    assertNotEquals(
-                            "Timed-out step should NOT have 'success' status in results",
-                            "success", r[2]);
-                }
+        // BUG CHECK: late onSuccess should NOT add "success" to executionResults
+        // for a step that already timed out (stepResolved guard).
+        if (callback.completedResults != null) {
+            for (String[] r : callback.completedResults) {
+                assertNotEquals(
+                        "Timed-out step should NOT have 'success' status in results",
+                        "success", r[2]);
             }
-        } finally {
-            setStepTimeout(original);
         }
     }
 
@@ -949,9 +908,6 @@ public class PlanExecutionUseCaseTest {
     // KNOWN BUG: The catch block sets the interrupt flag and returns without
     // calling callback.onError(). The caller is never notified of the interrupt.
 
-    @Ignore("Known bug: InterruptedException in executePlanInternal's Thread.sleep "
-            + "catch block does not fire callback.onError(). The method just returns, "
-            + "leaving the caller in a permanent EXECUTING state with no notification.")
     @Test
     public void testInterruptDuringExecutionFiresCallback() throws Exception {
         AgentPlan plan = new AgentPlan("interrupt", Collections.singletonList(
@@ -988,9 +944,6 @@ public class PlanExecutionUseCaseTest {
     //
     // KNOWN BUG: Same as test #10 — the catch block just returns silently.
 
-    @Ignore("Known bug: InterruptedException in latch.await() catch block does not "
-            + "fire callback.onError(). The method cancels the tool and returns, "
-            + "but the caller is never notified.")
     @Test
     public void testInterruptDuringLatchAwaitFiresCallback() throws Exception {
         AgentPlan plan = new AgentPlan("interrupt-latch", Collections.singletonList(
@@ -1205,30 +1158,4 @@ public class PlanExecutionUseCaseTest {
         public void cancel() { cancelled = true; }
     }
 
-    /**
-     * Reduce STEP_TIMEOUT_SECONDS for fast timeout tests via reflection.
-     * Returns the original value so it can be restored in a finally block.
-     */
-    private long setStepTimeout(long value) throws Exception {
-        Field field = PlanExecutionUseCase.class.getDeclaredField("STEP_TIMEOUT_SECONDS");
-        field.setAccessible(true);
-        // Remove final modifier (needed for static final fields)
-        try {
-            Field modifiersField = Field.class.getDeclaredField("accessFlags");
-            modifiersField.setAccessible(true);
-            modifiersField.setInt(field, field.getModifiers() & ~Modifier.FINAL);
-        } catch (Exception e) {
-            // On some JVMs the field name is different; try "modifiers"
-            try {
-                Field modifiersField = Field.class.getDeclaredField("modifiers");
-                modifiersField.setAccessible(true);
-                modifiersField.setInt(field, field.getModifiers() & ~Modifier.FINAL);
-            } catch (Exception e2) {
-                // Cannot remove final — test may read the inlined constant
-            }
-        }
-        long original = field.getLong(null);
-        field.setLong(null, value);
-        return original;
-    }
 }

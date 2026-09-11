@@ -557,7 +557,7 @@ public final class AgentController {
                                             + buildExecutionResultsContext(results));
                         }
                     }
-                });
+                }, PlanExecutionUseCase.DEFAULT_STEP_TIMEOUT_SECONDS);
         uc.setToolExecutor(toolExecutor);
         return uc;
     }

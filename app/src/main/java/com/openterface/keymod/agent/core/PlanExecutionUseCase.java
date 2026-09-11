@@ -44,12 +44,12 @@ final class PlanExecutionUseCase {
     private static final String TAG = "PlanExecUseCase";
 
     /**
-     * Timeout for waiting on a single step's execution callback.
+     * Default timeout for waiting on a single step's execution callback.
      * Must exceed {@link TerminalToolExecutor#DEFAULT_TIMEOUT_MS} so the SSH
      * command can finish before the latch fires. The extra 30 s covers
      * network latency, callback dispatch, and inter-step delay.
      */
-    private static final long STEP_TIMEOUT_SECONDS =
+    static final long DEFAULT_STEP_TIMEOUT_SECONDS =
             (TerminalToolExecutor.DEFAULT_TIMEOUT_MS / 1000) + 30; // 90 s
 
     private final Context appContext;
@@ -63,6 +63,7 @@ final class PlanExecutionUseCase {
     private final int maxSteps;
     private final int maxRetries;
     private final Callback callback;
+    private final long stepTimeoutSeconds;
 
     @Nullable private AgentToolExecutor toolExecutor;
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
@@ -91,6 +92,7 @@ final class PlanExecutionUseCase {
      * @param maxSteps      max steps before truncation (for retry plan)
      * @param maxRetries    max LLM-level retries on step failure
      * @param callback      notifies controller of completion/errors/retry state
+     * @param stepTimeoutSeconds timeout in seconds for each step latch await
      */
     PlanExecutionUseCase(
             @NonNull Context appContext,
@@ -103,7 +105,8 @@ final class PlanExecutionUseCase {
             @NonNull Handler mainHandler,
             int maxSteps,
             int maxRetries,
-            @NonNull Callback callback) {
+            @NonNull Callback callback,
+            long stepTimeoutSeconds) {
         this.appContext = appContext;
         this.promptBuilder = promptBuilder;
         this.planParser = planParser;
@@ -115,6 +118,7 @@ final class PlanExecutionUseCase {
         this.maxSteps = maxSteps;
         this.maxRetries = maxRetries;
         this.callback = callback;
+        this.stepTimeoutSeconds = stepTimeoutSeconds;
     }
 
     /** Set the tool executor for running plan steps. */
@@ -219,6 +223,9 @@ final class PlanExecutionUseCase {
                 // Use CountDownLatch instead of busy-wait
                 final CountDownLatch latch = new CountDownLatch(1);
                 final String[] stepError = {null};
+                // Ensures exactly one winner between onSuccess/onFailure and the
+                // timeout branch — a late callback after timeout is rejected.
+                final AtomicBoolean stepResolved = new AtomicBoolean(false);
 
                 // Streaming output buffer — accumulates lines as they arrive from SSH.
                 // When non-empty at onSuccess time, we reuse it instead of re-parsing.
@@ -249,6 +256,10 @@ final class PlanExecutionUseCase {
                 toolExecutor.execute(step, new AgentToolExecutor.ExecutionCallback() {
                     @Override
                     public void onSuccess(@NonNull String output) {
+                        // Reject late callback after timeout — prevents polluting
+                        // executionResults with a spurious "success" entry.
+                        if (!stepResolved.compareAndSet(false, true)) return;
+
                         // When streaming was used, the UI already has the output lines
                         // appended incrementally. Just mark the card complete and save
                         // the full output to session / conversation context.
@@ -293,6 +304,10 @@ final class PlanExecutionUseCase {
 
                     @Override
                     public void onFailure(@NonNull String error) {
+                        // Reject late callback after timeout — prevents duplicate
+                        // entries in executionResults.
+                        if (!stepResolved.compareAndSet(false, true)) return;
+
                         List<String> lines = new ArrayList<>();
                         if ("terminal".equals(step.kind)) {
                             lines.add("$ " + (step.command != null ? step.command : step.title));
@@ -360,10 +375,14 @@ final class PlanExecutionUseCase {
                 }, 3, 3, TimeUnit.SECONDS);
 
                 try {
-                    boolean completed = latch.await(STEP_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+                    boolean completed = latch.await(stepTimeoutSeconds, TimeUnit.SECONDS);
                     progressScheduler.shutdownNow();
                     if (!completed) {
-                        stepError[0] = "Step timed out after " + STEP_TIMEOUT_SECONDS + "s";
+                        // Claim the resolution slot — if a callback already won,
+                        // skip to avoid double-recording.
+                        if (stepResolved.compareAndSet(false, true)) {
+                            stepError[0] = "Step timed out after " + stepTimeoutSeconds + "s";
+                        }
                         final List<String> timeoutLines = new ArrayList<>();
                         timeoutLines.add(displayCommand);
                         timeoutLines.add(stepError[0]);
@@ -385,6 +404,8 @@ final class PlanExecutionUseCase {
                         try { toolExecutor.cancel(); } catch (Exception ignored) {}
                     }
                     Thread.currentThread().interrupt();
+                    callback.onError("Execution interrupted during step "
+                            + (stepIndex + 1));
                     return; // cancelled
                 }
 
@@ -434,6 +455,7 @@ final class PlanExecutionUseCase {
                         Thread.sleep(500);
                     } catch (InterruptedException e) {
                         Thread.currentThread().interrupt();
+                        callback.onError("Execution interrupted between steps");
                         return;
                     }
                 }
@@ -550,10 +572,6 @@ final class PlanExecutionUseCase {
             // Parse the response into a new plan
             AgentPlan newPlan = planParser.parseFromResponse(response);
 
-            // Sanitize: inject terminal-launch HID step if in HID mode
-            if ("hid".equals(promptBuilder.getExecutionMode())) {
-                newPlan = PlanSanitizer.sanitizeForHid(newPlan, targetOs);
-            }
             if (newPlan.steps.size() > maxSteps) {
                 newPlan = newPlan.truncateTo(maxSteps);
             }
