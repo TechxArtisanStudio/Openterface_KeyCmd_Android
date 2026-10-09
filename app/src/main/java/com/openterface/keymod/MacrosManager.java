@@ -2,6 +2,9 @@ package com.openterface.keymod;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
 import android.util.Log;
 
 import androidx.annotation.Nullable;
@@ -12,6 +15,8 @@ import com.google.gson.reflect.TypeToken;
 import java.lang.reflect.Type;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
  * Macros Manager - Handles recording, playback, and management of key sequences
@@ -31,8 +36,19 @@ public class MacrosManager {
     private List<Macro> macros;
     private Macro currentRecordingMacro;
     private boolean isRecording;
-    private boolean isPlaying;
+    private volatile boolean isPlaying;
     private MacrosListener listener;
+
+    // Background single-thread executor for macro playback to avoid blocking the main thread
+    private static final ExecutorService MACRO_PLAYBACK_EXECUTOR =
+            Executors.newSingleThreadExecutor(r -> {
+                Thread t = new Thread(r, "macro-playback");
+                t.setDaemon(true);
+                return t;
+            });
+
+    // Handler for posting callbacks back to the UI thread from background
+    private final Handler uiHandler = new Handler(Looper.getMainLooper());
 
     public static MacrosManager getInstance(Context context) {
         if (instance == null) {
@@ -163,91 +179,119 @@ public class MacrosManager {
             Log.w(TAG, "Already playing a macro");
             return;
         }
+        if (macro == null || macro.keyEvents == null || macro.keyEvents.isEmpty()) {
+            Log.w(TAG, "Empty macro, nothing to play");
+            return;
+        }
+        if (connectionManager == null || !connectionManager.isConnected()) {
+            Log.w(TAG, "Cannot play macro: not connected");
+            return;
+        }
 
         isPlaying = true;
         prefs.edit().putBoolean(KEY_PLAYING, true).apply();
-        Log.v(TAG, "Playing macro: " + macro.name);
-        
+        Log.v(TAG, "Playing macro: " + macro.name + " (" + macro.keyEvents.size() + " events)");
+
         if (listener != null) {
             listener.onPlaybackStarted(macro);
         }
 
-        // Play back key events with timing
-        playMacroEvents(macro, connectionManager, 0);
-    }
-
-    private void playMacroEvents(final Macro macro, final ConnectionManager connectionManager, 
-                                  final int index) {
-        if (!isPlaying || index >= macro.keyEvents.size()) {
-            // Playback complete
-            isPlaying = false;
-            prefs.edit().putBoolean(KEY_PLAYING, false).apply();
-            Log.v(TAG, "Macro playback complete: " + macro.name);
-            
-            if (listener != null) {
-                listener.onPlaybackComplete(macro);
-            }
-            return;
-        }
-
-        final KeyEvent event = macro.keyEvents.get(index);
-        
-        // Schedule next event based on timing
-        long delay;
-        if (index == 0) {
-            delay = event.timestamp;
-        } else {
-            long prevTimestamp = macro.keyEvents.get(index - 1).timestamp;
-            delay = event.timestamp - prevTimestamp;
-        }
-
-        // Ensure minimum spacing between macro events.
-        // BLE links can drop very short press/release sequences.
-        delay = Math.max(delay, 80);
-
-        final long finalDelay = delay;
-        if (connectionManager != null && connectionManager.isConnected()) {
-            connectionManager.sendKeyEvent(event.modifiers, event.keyCode);
-            Log.v(TAG, "Macro send key: keyCode=" + event.keyCode + ", modifiers=" + event.modifiers);
-            
-            // Hold key a little longer to improve combo reliability (e.g., Ctrl+A).
-            final long releaseDelay = finalDelay;
-            new android.os.Handler().postDelayed(() -> {
-                if (isPlaying && connectionManager.isConnected()) {
-                    connectionManager.sendKeyRelease();
-                    Log.v(TAG, "Macro sent key release");
-                    
-                    // Schedule next event
-                    new android.os.Handler().postDelayed(() -> {
-                        playMacroEvents(macro, connectionManager, index + 1);
-                    }, releaseDelay);
-                } else if (isPlaying) {
-                    // Connection lost during playback
-                    Log.w(TAG, "Connection lost during macro playback at index " + index);
-                    isPlaying = false;
-                    prefs.edit().putBoolean(KEY_PLAYING, false).apply();
-                }
-            }, 120);
-        } else {
-            // Connection lost or not available
-            Log.w(TAG, "Cannot play macro: connectionManager=" + (connectionManager != null) 
-                    + ", isConnected=" + (connectionManager != null ? connectionManager.isConnected() : false));
-            isPlaying = false;
-            prefs.edit().putBoolean(KEY_PLAYING, false).apply();
-        }
+        // Dispatch the entire playback loop to a background thread
+        MACRO_PLAYBACK_EXECUTOR.execute(() -> runMacroPlayback(macro, connectionManager));
     }
 
     /**
-     * Stop macro playback
+     * Background playback loop: sends key events sequentially based on their
+     * recorded timestamps, using SystemClock.sleep instead of Handler.postDelayed
+     * to avoid repeated main-thread hops.
+     */
+    private void runMacroPlayback(Macro macro, ConnectionManager connectionManager) {
+        final List<KeyEvent> events = macro.keyEvents;
+        long lastTimestamp = 0L;
+
+        // Minimum safe gap between events (ms). BLE links may drop very short
+        // press/release sequences, so we keep a small floor. This is much
+        // faster than the original 80ms + 120ms release delay.
+        final long MIN_EVENT_GAP_MS = 10L;
+
+        for (int i = 0; i < events.size(); i++) {
+            // Check cancel flag on every iteration for responsive stopPlayback
+            if (!isPlaying) {
+                Log.v(TAG, "Macro playback cancelled at index " + i);
+                finishPlayback(macro, true);
+                return;
+            }
+
+            // Check connection before each event
+            if (connectionManager == null || !connectionManager.isConnected()) {
+                Log.w(TAG, "Connection lost during macro playback at index " + i);
+                finishPlayback(macro, true);
+                return;
+            }
+
+            KeyEvent event = events.get(i);
+
+            // Compute wait time from recorded timestamps
+            long waitMs;
+            if (i == 0) {
+                waitMs = event.timestamp;
+            } else {
+                waitMs = event.timestamp - lastTimestamp;
+            }
+            waitMs = Math.max(waitMs, MIN_EVENT_GAP_MS);
+
+            if (waitMs > 0) {
+                SystemClock.sleep(waitMs);
+            }
+
+            // Re-check cancel after sleeping (stopPlayback may have been called)
+            if (!isPlaying) {
+                finishPlayback(macro, true);
+                return;
+            }
+
+            // Send press + release back-to-back
+            connectionManager.sendKeyEvent(event.modifiers, event.keyCode);
+            Log.v(TAG, "Macro send key: keyCode=" + event.keyCode + ", modifiers=" + event.modifiers);
+
+            connectionManager.sendKeyRelease();
+            Log.v(TAG, "Macro sent key release");
+
+            lastTimestamp = event.timestamp;
+        }
+
+        // Normal completion
+        finishPlayback(macro, false);
+    }
+
+    /**
+     * Called on the background thread when playback finishes or is cancelled.
+     * Posts listener callbacks on the UI thread.
+     */
+    private void finishPlayback(Macro macro, boolean cancelled) {
+        isPlaying = false;
+        prefs.edit().putBoolean(KEY_PLAYING, false).apply();
+
+        uiHandler.post(() -> {
+            if (listener != null) {
+                if (cancelled) {
+                    listener.onPlaybackStopped();
+                } else {
+                    Log.v(TAG, "Macro playback complete: " + (macro != null ? macro.name : ""));
+                    listener.onPlaybackComplete(macro);
+                }
+            }
+        });
+    }
+
+    /**
+     * Stop macro playback. The background loop detects isPlaying == false
+     * and handles the onPlaybackStopped callback via finishPlayback.
      */
     public void stopPlayback() {
         isPlaying = false;
         prefs.edit().putBoolean(KEY_PLAYING, false).apply();
         Log.v(TAG, "Stopped macro playback");
-        
-        if (listener != null) {
-            listener.onPlaybackStopped();
-        }
     }
 
     /**

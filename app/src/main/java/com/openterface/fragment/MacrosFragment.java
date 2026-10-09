@@ -126,7 +126,6 @@ public class MacrosFragment extends Fragment implements MacrosListener {
             return;
         }
         macrosManager.playMacro(macro, connectionManager);
-        Toast.makeText(getContext(), getString(R.string.macros_toast_playing, macro.name), Toast.LENGTH_SHORT).show();
     }
 
     private void showMacroActionsMenu(Macro macro) {
@@ -185,9 +184,7 @@ public class MacrosFragment extends Fragment implements MacrosListener {
     public void onPlaybackStarted(Macro macro) {}
 
     @Override
-    public void onPlaybackComplete(Macro macro) {
-        Toast.makeText(getContext(), R.string.macros_toast_playback_complete, Toast.LENGTH_SHORT).show();
-    }
+    public void onPlaybackComplete(Macro macro) {}
 
     @Override
     public void onPlaybackStopped() {}
