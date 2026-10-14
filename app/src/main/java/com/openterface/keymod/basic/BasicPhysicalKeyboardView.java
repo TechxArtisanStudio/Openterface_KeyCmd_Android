@@ -16,7 +16,6 @@ import android.view.ViewConfiguration;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
-import android.widget.Space;
 import android.widget.TextView;
 
 import androidx.annotation.DrawableRes;
@@ -30,6 +29,8 @@ import com.openterface.keymod.MainActivity;
 import com.openterface.keymod.R;
 import com.openterface.keymod.hid.HostKeyboardLockLeds;
 import com.openterface.keymod.hid.KeyboardHidTransport;
+import com.openterface.keymod.keyboard.BasicKeyboardLayout;
+import com.openterface.keymod.keyboard.BasicKeyboardLayoutManager;
 import com.openterface.target.CH9329MSKBMap;
 import com.hoho.android.usbserial.driver.UsbSerialPort;
 
@@ -64,6 +65,9 @@ public class BasicPhysicalKeyboardView extends LinearLayout {
     private View shiftKeyRight;
     @Nullable
     private View capsKeyView;
+    /** UK L-shaped Enter key parts (reserved for future modifier visual refresh). */
+    private View enterKeyTopView;
+    private View enterKeyBottomView;
 
     private final HostKeyboardLockLeds.Listener hostKeyboardLockListener =
             (numLock, hostCaps, scrollLock) -> {
@@ -153,6 +157,14 @@ public class BasicPhysicalKeyboardView extends LinearLayout {
                 }
             };
 
+    private final BasicKeyboardLayoutManager.OnLayoutChangedListener layoutChangedListener =
+            newLayout -> {
+                MainActivity ma = mainActivity;
+                if (ma != null && isAttachedToWindow()) {
+                    bind(ma, port);
+                }
+            };
+
     public BasicPhysicalKeyboardView(Context context) {
         super(context);
         init();
@@ -183,6 +195,7 @@ public class BasicPhysicalKeyboardView extends LinearLayout {
             PreferenceManager.getDefaultSharedPreferences(getContext())
                     .registerOnSharedPreferenceChangeListener(kmBasicPrefListener);
             HostKeyboardLockLeds.get().addListener(hostKeyboardLockListener);
+            BasicKeyboardLayoutManager.get(getContext()).addLayoutChangedListener(layoutChangedListener);
         }
     }
 
@@ -192,6 +205,7 @@ public class BasicPhysicalKeyboardView extends LinearLayout {
             HostKeyboardLockLeds.get().removeListener(hostKeyboardLockListener);
             PreferenceManager.getDefaultSharedPreferences(getContext())
                     .unregisterOnSharedPreferenceChangeListener(kmBasicPrefListener);
+            BasicKeyboardLayoutManager.get(getContext()).removeLayoutChangedListener(layoutChangedListener);
         }
         super.onDetachedFromWindow();
     }
@@ -206,6 +220,8 @@ public class BasicPhysicalKeyboardView extends LinearLayout {
         shiftKeyLeft = null;
         shiftKeyRight = null;
         capsKeyView = null;
+        enterKeyTopView = null;
+        enterKeyBottomView = null;
         ctrlModifierKeys.clear();
         altModifierKeys.clear();
         winModifierKeys.clear();
@@ -221,6 +237,7 @@ public class BasicPhysicalKeyboardView extends LinearLayout {
         addRowQwerty2();
         addRowQwerty3();
         addRowBottom();
+        addLShapeEnterKey(); // Add L-shaped Enter key that spans Row 1 and Row 2
         refreshModifierVisuals();
     }
 
@@ -970,7 +987,20 @@ public class BasicPhysicalKeyboardView extends LinearLayout {
     }
 
     private View inflateKey(LinearLayout row, String label, @Nullable String hint, float weight) {
-        return inflateKey(row, label, hint, weight, 0, 0);
+        return inflateKey(row, label, hint, null, weight, 0, 0);
+    }
+
+    /**
+     * Icon-only key variant (no hint, no altGr hint).
+     */
+    private View inflateKey(
+            LinearLayout row,
+            String label,
+            @Nullable String hint,
+            float weight,
+            @DrawableRes int iconRes,
+            @StringRes int iconContentDescRes) {
+        return inflateKey(row, label, hint, null, weight, iconRes, iconContentDescRes);
     }
 
     /**
@@ -981,6 +1011,7 @@ public class BasicPhysicalKeyboardView extends LinearLayout {
             LinearLayout row,
             String label,
             @Nullable String hint,
+            @Nullable String altGrHint,
             float weight,
             @DrawableRes int iconRes,
             @StringRes int iconContentDescRes) {
@@ -990,10 +1021,12 @@ public class BasicPhysicalKeyboardView extends LinearLayout {
         v.setLayoutParams(lp);
         TextView lab = v.findViewById(R.id.basic_key_label);
         TextView h = v.findViewById(R.id.basic_key_hint);
+        TextView altGrH = v.findViewById(R.id.basic_key_altgr_hint);
         ImageView icon = v.findViewById(R.id.basic_key_icon);
         if (iconRes != 0) {
             lab.setVisibility(GONE);
             h.setVisibility(GONE);
+            altGrH.setVisibility(GONE);
             icon.setVisibility(VISIBLE);
             icon.setImageResource(iconRes);
             ColorStateList iconTint =
@@ -1015,6 +1048,12 @@ public class BasicPhysicalKeyboardView extends LinearLayout {
                 h.setVisibility(VISIBLE);
             } else {
                 h.setVisibility(GONE);
+            }
+            if (altGrHint != null && !altGrHint.isEmpty()) {
+                altGrH.setText(altGrHint);
+                altGrH.setVisibility(VISIBLE);
+            } else {
+                altGrH.setVisibility(GONE);
             }
             v.setContentDescription(null);
         }
@@ -1207,32 +1246,33 @@ public class BasicPhysicalKeyboardView extends LinearLayout {
         }
     }
 
-    /** Character / function keys: first tap on key-down, then auto-repeat while held. */
-    private void wireRepeatableTap(View v, Runnable onAction, Supplier<String> previewText) {
-        v.setOnTouchListener(
-                BasicKeyFeedback.repeatableKeyTouchListener(onAction, keyPreview, previewText));
-    }
-
     /**
      * Repeat vs sustained hold per {@link KmBasicKeyboardPrefs#PREF_LONG_PRESS_BEHAVIOR}; includes auto-repeat
      * or HID hold for the same logical key.
+     *
+     * @return the touch listener that was set on the view.
+     *         Most call sites can ignore this; it is returned so that callers (e.g. the L-shaped
+     *         Enter key) can wrap the listener to sync state across multiple views.
      */
-    private void wireKeyedRepeatOrHold(
+    private View.OnTouchListener wireKeyedRepeatOrHold(
             View v,
             int hidCode,
             boolean isLetter,
             boolean needsShiftForSymbol,
             Supplier<String> previewText) {
+        View.OnTouchListener listener;
         if (KmBasicKeyboardPrefs.isLongPressSustainedHoldMode(getContext())) {
-            v.setOnTouchListener(
-                    BasicKeyFeedback.sustainedKeyTouchListener(
-                            () -> sendPhysicalKeyDown(hidCode, isLetter, needsShiftForSymbol),
-                            this::scheduleReleaseAfterPhysicalKey,
-                            keyPreview,
-                            previewText));
+            listener = BasicKeyFeedback.sustainedKeyTouchListener(
+                    () -> sendPhysicalKeyDown(hidCode, isLetter, needsShiftForSymbol),
+                    this::scheduleReleaseAfterPhysicalKey,
+                    keyPreview,
+                    previewText);
         } else {
-            wireRepeatableTap(v, () -> tapKey(hidCode, isLetter, needsShiftForSymbol), previewText);
+            listener = BasicKeyFeedback.repeatableKeyTouchListener(
+                    () -> tapKey(hidCode, isLetter, needsShiftForSymbol), keyPreview, previewText);
         }
+        v.setOnTouchListener(listener);
+        return listener;
     }
 
     /** Row container; {@code heightWeight} is the vertical share (Basic full keyboard uses {@code 1:1:2:2:2:2}). */
@@ -1267,101 +1307,209 @@ public class BasicPhysicalKeyboardView extends LinearLayout {
 
     private void addRowNumbers() {
         LinearLayout row = newRow(1f);
-        String[] labels = {"`", "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-", "=", "\u232B"};
-        String[] hints = {"~", "!", "@", "#", "$", "%", "^", "&", "*", "(", ")", "_", "+", null};
-        int[] codes = {0x35, 0x1E, 0x1F, 0x20, 0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x2D, 0x2E, 0x2A};
-        for (int i = 0; i < labels.length; i++) {
-            final int idx = i;
-            float w = i == labels.length - 1 ? 1.4f : 1f;
-            View k = inflateKey(row, labels[idx], hints[idx], w);
+
+        // Get current layout from the layout manager
+        BasicKeyboardLayout layout = BasicKeyboardLayoutManager.get(getContext()).getCurrentLayout();
+        BasicKeyboardLayout.BasicKeyMapping[] mappings = layout.getNumberRowMappings();
+
+        for (int i = 0; i < mappings.length; i++) {
+            BasicKeyboardLayout.BasicKeyMapping mapping = mappings[i];
+            float w = i == mappings.length - 1 ? 1.4f : 1f;
+            View k = inflateKey(row, mapping.label, mapping.hint, mapping.altGrHint, w, 0, 0);
             // Preview X bias: left half → t=0 (max right), right half → t=1 (max left).
             float t = (i <= 6) ? 0f : 1f;
             k.setTag(R.id.basic_key_preview_offset_x, t);
             k.setTag(R.id.basic_key_preview_no_extra_up, Boolean.TRUE);
             wireKeyedRepeatOrHold(
                     k,
-                    codes[idx],
+                    mapping.hidCode,
                     false,
-                    hints[idx] != null && shiftLayerActive(),
-                    () -> previewShiftLayer(labels[idx], hints[idx]));
+                    mapping.needsShift && shiftLayerActive(),
+                    () -> previewShiftLayer(mapping.label, mapping.hint));
         }
     }
 
     private void addRowQwerty1() {
         LinearLayout row = newRow(2f);
-        String[] labels = {"Tab", "Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P", "[", "]", "\\"};
-        String[] hints = {null, null, null, null, null, null, null, null, null, null, null, "{", "}", "|"};
-        int[] codes = {0x2B, 0x14, 0x1A, 0x08, 0x15, 0x17, 0x1C, 0x18, 0x0C, 0x12, 0x13, 0x2F, 0x30, 0x31};
-        float[] w = {1.3f, 1f, 1f, 1f, 1f, 1f, 1f, 1f, 1f, 1f, 1f, 1f, 1f, 1f};
-        for (int i = 0; i < labels.length; i++) {
-            final int idx = i;
-            View k = inflateKey(row, labels[idx], hints[idx], w[idx]);
-            boolean letter = labels[idx].length() == 1 && Character.isLetter(labels[idx].charAt(0));
+        // Get current layout from the layout manager
+        BasicKeyboardLayout layout = BasicKeyboardLayoutManager.get(getContext()).getCurrentLayout();
+        BasicKeyboardLayout.BasicKeyMapping[] mappings = layout.getQwertyRow1Mappings();
+        for (int i = 0; i < mappings.length; i++) {
+            BasicKeyboardLayout.BasicKeyMapping mapping = mappings[i];
+            // Skip Enter key only for UK layout - it's handled by addLShapeEnterKey()
+            if (layout == BasicKeyboardLayout.UK_QWERTY && mapping.label.equals("Enter")) continue;
+            boolean isTab = (i == 0);
+            float w = isTab ? 1.3f : 1f;
+            View k = inflateKey(row, mapping.label, mapping.hint, mapping.altGrHint, w, 0, 0);
+            boolean letter = mapping.label.length() == 1 && Character.isLetter(mapping.label.charAt(0));
             wireKeyedRepeatOrHold(
                     k,
-                    codes[idx],
+                    mapping.hidCode,
                     letter,
-                    hints[idx] != null && shiftLayerActive(),
-                    () -> previewQwertyRowKey(labels[idx], hints[idx]));
+                    mapping.needsShift && shiftLayerActive(),
+                    () -> previewQwertyRowKey(mapping.label, mapping.hint));
         }
     }
 
     private void addRowQwerty2() {
         LinearLayout row = newRow(2f);
-        String[] labels = {"Caps", "A", "S", "D", "F", "G", "H", "J", "K", "L", ";", "'", "Enter"};
-        String[] hints = {null, null, null, null, null, null, null, null, null, null, ":", "\"", null};
-        int[] codes = {0x39, 0x04, 0x16, 0x07, 0x09, 0x0A, 0x0B, 0x0D, 0x0E, 0x0F, 0x33, 0x34, 0x28};
-        float[] w = {1.4f, 1f, 1f, 1f, 1f, 1f, 1f, 1f, 1f, 1f, 1f, 1f, 1.6f};
-        for (int i = 0; i < labels.length; i++) {
-            final int idx = i;
-            View k = inflateKey(row, labels[idx], hints[idx], w[idx]);
-            if (i == 0) {
-                capsKeyView = k;
-                if (isMomentaryChordMode()) {
-                    wireMacAwareCapsKey(k, () -> "Caps");
-                } else {
-                    styleStickyModifierKeySurface(k);
-                    wireTap(
-                            k,
-                            () -> {
-                                tapModifierToggle("caps");
-                                refreshModifierVisuals();
-                            },
-                            () -> "Caps");
-                }
-            } else if (i == labels.length - 1) {
-                wireKeyedRepeatOrHold(k, codes[idx], false, false, () -> "Enter");
-            } else {
-                wireKeyedRepeatOrHold(
-                        k,
-                        codes[idx],
-                        true,
-                        hints[idx] != null && shiftLayerActive(),
-                        () -> previewQwertyRowKey(labels[idx], hints[idx]));
-            }
+        // Get current layout to determine Caps Lock width
+        // US ANSI: Caps Lock is 1.5u; UK ISO: Caps Lock is 1.25u
+        BasicKeyboardLayout layout = BasicKeyboardLayoutManager.get(getContext()).getCurrentLayout();
+        float capsWeight = (layout == BasicKeyboardLayout.US_QWERTY) ? 1.5f : 1.25f;
+
+        // Caps key is layout-independent (same in all layouts)
+        View capsKey = inflateKey(row, "Caps", null, capsWeight);
+        capsKeyView = capsKey;
+        if (isMomentaryChordMode()) {
+            wireMacAwareCapsKey(capsKey, () -> "Caps");
+        } else {
+            styleStickyModifierKeySurface(capsKey);
+            wireTap(
+                    capsKey,
+                    () -> {
+                        tapModifierToggle("caps");
+                        refreshModifierVisuals();
+                    },
+                    () -> "Caps");
+        }
+
+        // Get mappings for the rest of the row
+        BasicKeyboardLayout.BasicKeyMapping[] mappings = layout.getQwertyRow2Mappings();
+        for (int i = 0; i < mappings.length; i++) {
+            BasicKeyboardLayout.BasicKeyMapping mapping = mappings[i];
+            // Skip Enter key only for UK layout - it's handled by addLShapeEnterKey()
+            if (layout == BasicKeyboardLayout.UK_QWERTY && mapping.label.equals("Enter")) continue;
+            View k = inflateKey(row, mapping.label, mapping.hint, mapping.altGrHint, 1f, 0, 0);
+            wireKeyedRepeatOrHold(
+                    k,
+                    mapping.hidCode,
+                    true,
+                    mapping.needsShift && shiftLayerActive(),
+                    () -> previewQwertyRowKey(mapping.label, mapping.hint));
         }
     }
 
     private void addRowQwerty3() {
         LinearLayout row = newRow(2f);
-        String[] labels = {"Shift", "Z", "X", "C", "V", "B", "N", "M", ",", ".", "/", "Shift"};
-        String[] hints = {null, null, null, null, null, null, null, null, "<", ">", "?", null};
-        int[] codes = {0xE1, 0x1D, 0x1B, 0x06, 0x19, 0x05, 0x11, 0x10, 0x36, 0x37, 0x38, 0xE5};
-        float[] w = {1.5f, 1f, 1f, 1f, 1f, 1f, 1f, 1f, 1f, 1f, 1f, 1.5f};
-        for (int i = 0; i < labels.length; i++) {
-            final int idx = i;
-            View k = inflateKey(row, labels[idx], hints[idx], w[idx]);
-            if (i == 0 || i == labels.length - 1) {
-                wireShiftKey(k, i == 0, () -> "Shift");
+        // Get current layout from the layout manager
+        BasicKeyboardLayout layout = BasicKeyboardLayoutManager.get(getContext()).getCurrentLayout();
+        BasicKeyboardLayout.BasicKeyMapping[] mappings = layout.getQwertyRow3Mappings();
+        // US ANSI: Left Shift 2.25u, Right Shift 2.75u
+        // UK ISO: Left Shift 1.25u (narrower, extra \ key next to it), Right Shift 1.75u
+        float leftShiftWeight = (layout == BasicKeyboardLayout.US_QWERTY) ? 2.25f : 1.25f;
+        float rightShiftWeight = (layout == BasicKeyboardLayout.US_QWERTY) ? 2.75f : 1.75f;
+
+        for (int i = 0; i < mappings.length; i++) {
+            BasicKeyboardLayout.BasicKeyMapping mapping = mappings[i];
+            boolean isShift = mapping.label.equals("Shift");
+            float w;
+            if (isShift) {
+                // Determine if this is left or right shift based on position
+                boolean isLeftShift = (i == 0); // First Shift is left, last Shift is right
+                w = isLeftShift ? leftShiftWeight : rightShiftWeight;
+                View k = inflateKey(row, mapping.label, mapping.hint, mapping.altGrHint, w, 0, 0);
+                wireShiftKey(k, isLeftShift, () -> "Shift");
             } else {
+                w = 1f;
+                View k = inflateKey(row, mapping.label, mapping.hint, mapping.altGrHint, w, 0, 0);
                 wireKeyedRepeatOrHold(
                         k,
-                        codes[idx],
+                        mapping.hidCode,
                         true,
-                        hints[idx] != null && shiftLayerActive(),
-                        () -> previewQwertyRowKey(labels[idx], hints[idx]));
+                        mapping.needsShift && shiftLayerActive(),
+                        () -> previewQwertyRowKey(mapping.label, mapping.hint));
             }
         }
+    }
+
+    /**
+     * Add L-shaped Enter key using two synchronized keys (Row 1 wide + Row 2 narrow).
+     * <p>
+     * Since BasicPhysicalKeyboardView extends LinearLayout (not FrameLayout), we cannot overlay
+     * a single view spanning two rows. Instead, we use two keys with synchronized state:
+     * - Row 1: wide Enter (1.75f), rounded top corners, square bottom
+     * - Row 2: narrow Enter (1.25f), square top corners, rounded bottom
+     * Both keys share pressed/highlight state for unified feel.
+     * </p>
+     */
+    private void addLShapeEnterKey() {
+        BasicKeyboardLayout layout = BasicKeyboardLayoutManager.get(getContext()).getCurrentLayout();
+        if (layout != BasicKeyboardLayout.UK_QWERTY) return;
+
+        // Find Row 1 and Row 2
+        View row1 = getChildAt(2); // QWERTY1
+        View row2 = getChildAt(3); // QWERTY2
+        if (!(row1 instanceof LinearLayout) || !(row2 instanceof LinearLayout)) return;
+
+        LinearLayout row1Layout = (LinearLayout) row1;
+        LinearLayout row2Layout = (LinearLayout) row2;
+
+        // Create top Enter (Row 1)
+        View topEnter = createEnterKey(getContext(), true, 1.75f);
+        row1Layout.addView(topEnter);
+
+        // Create bottom Enter (Row 2)
+        View bottomEnter = createEnterKey(getContext(), false, 1.25f);
+        row2Layout.addView(bottomEnter);
+
+        // Wire up both keys to send Enter, capturing the listeners
+        View.OnTouchListener origTopListener = wireKeyedRepeatOrHold(topEnter, 0x28, false, false, () -> "Enter");
+        View.OnTouchListener origBottomListener = wireKeyedRepeatOrHold(bottomEnter, 0x28, false, false, () -> "Enter");
+
+        // Wrap the listeners to sync pressed state between the two Enter parts
+        topEnter.setOnTouchListener((v, event) -> {
+            boolean result = origTopListener.onTouch(v, event);
+            bottomEnter.setPressed(v.isPressed());
+            return result;
+        });
+        bottomEnter.setOnTouchListener((v, event) -> {
+            boolean result = origBottomListener.onTouch(v, event);
+            topEnter.setPressed(v.isPressed());
+            return result;
+        });
+
+        enterKeyTopView = topEnter;
+        enterKeyBottomView = bottomEnter;
+    }
+
+    private View createEnterKey(Context ctx, boolean isTop, float weight) {
+        // Inflate the standard key layout
+        View v = LayoutInflater.from(ctx).inflate(R.layout.basic_key_button, null);
+
+        // Set layout parameters with the specified weight
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, LayoutParams.MATCH_PARENT, weight);
+        applyKeyCellMargins(lp, ctx);
+        // Remove vertical margin between the two Enter keys
+        if (isTop) {
+            lp.bottomMargin = 0;
+        } else {
+            lp.topMargin = 0;
+        }
+        v.setLayoutParams(lp);
+
+        // Configure the key based on whether it's top or bottom part
+        TextView label = v.findViewById(R.id.basic_key_label);
+        TextView hint = v.findViewById(R.id.basic_key_hint);
+        TextView altGrHint = v.findViewById(R.id.basic_key_altgr_hint);
+
+        if (isTop) {
+            // Top part: show "Enter" label, use top-specific background
+            label.setText("Enter");
+            v.setBackgroundResource(R.drawable.key_background_enter_top);
+        } else {
+            // Bottom part: no label, use bottom-specific background
+            label.setVisibility(View.GONE);
+            hint.setVisibility(View.GONE);
+            altGrHint.setVisibility(View.GONE);
+            v.setBackgroundResource(R.drawable.key_background_enter_bottom);
+        }
+
+        // Make sure the key is focusable and clickable
+        v.setClickable(true);
+        v.setFocusable(true);
+
+        return v;
     }
 
     private void addRowBottom() {
