@@ -1837,4 +1837,12 @@ by TechxArtisan</string>
     <string name="edit_plan_hint_command">Command (e.g. ls -la)</string>
     <string name="edit_plan_hint_keys">Keys (e.g. &lt;CMD&gt;s&lt;/CMD&gt;)</string>
     <string name="edit_plan_hint_macro">Macro ID or name</string>
+
+    <!-- KM Basic Keyboard Layout -->
+    <string name="settings_km_basic_keyboard_layout_title">Keyboard Layout</string>
+    <string name="settings_km_basic_keyboard_layout_desc">Select the keyboard layout to match your physical keyboard</string>
+    <string name="settings_km_basic_layout_us">US QWERTY</string>
+    <string name="settings_km_basic_layout_us_desc">United States English layout</string>
+    <string name="settings_km_basic_layout_uk">UK QWERTY</string>
+    <string name="settings_km_basic_layout_uk_desc">United Kingdom English layout</string>
 </resources>

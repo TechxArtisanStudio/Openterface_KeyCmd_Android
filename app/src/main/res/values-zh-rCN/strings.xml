@@ -1529,4 +1529,12 @@
     <string name="edit_plan_hint_command">命令（如 ls -la）</string>
     <string name="edit_plan_hint_keys">按键（如 &lt;CMD&gt;s&lt;/CMD&gt;）</string>
     <string name="edit_plan_hint_macro">宏 ID 或名称</string>
+
+    <!-- KM Basic Keyboard Layout Settings -->
+    <string name="settings_km_basic_keyboard_layout_title">键盘布局</string>
+    <string name="settings_km_basic_keyboard_layout_desc">选择物理键盘的键盘布局。</string>
+    <string name="settings_km_basic_layout_us">美式 QWERTY</string>
+    <string name="settings_km_basic_layout_us_desc">标准美式键盘布局。</string>
+    <string name="settings_km_basic_layout_uk">英式 QWERTY</string>
+    <string name="settings_km_basic_layout_uk_desc">带有 £ 和 " 符号的英式键盘布局。</string>
 </resources>

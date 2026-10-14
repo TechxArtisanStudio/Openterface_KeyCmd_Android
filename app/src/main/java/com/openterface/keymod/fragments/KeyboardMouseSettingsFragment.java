@@ -21,6 +21,8 @@ import com.openterface.fragment.KeyboardMouseFragment;
 import com.openterface.keymod.R;
 import com.openterface.keymod.basic.KmBasicKeyboardPrefs;
 import com.openterface.keymod.basic.KmBasicTouchpadPrefs;
+import com.openterface.keymod.keyboard.BasicKeyboardLayout;
+import com.openterface.keymod.keyboard.BasicKeyboardLayoutManager;
 
 /**
  * KM Basic keyboard and touchpad preferences (modifier behavior, long-press, strip scroll
@@ -146,6 +148,30 @@ public class KeyboardMouseSettingsFragment extends Fragment {
 
                     @Override
                     public void onStopTrackingTouch(SeekBar seekBar) {}
+                });
+
+        // Keyboard layout selection
+        RadioButton layoutUs = view.findViewById(R.id.km_basic_keyboard_layout_us);
+        RadioButton layoutUk = view.findViewById(R.id.km_basic_keyboard_layout_uk);
+        BasicKeyboardLayoutManager layoutManager = BasicKeyboardLayoutManager.get(requireContext());
+        BasicKeyboardLayout currentLayout = layoutManager.getCurrentLayout();
+        if (currentLayout == BasicKeyboardLayout.UK_QWERTY) {
+            layoutUk.setChecked(true);
+        } else {
+            layoutUs.setChecked(true);
+        }
+
+        RadioGroup layoutGroup = view.findViewById(R.id.km_basic_keyboard_layout_group);
+        layoutGroup.setOnCheckedChangeListener(
+                (group, checkedId) -> {
+                    if (loading) {
+                        return;
+                    }
+                    BasicKeyboardLayout selectedLayout =
+                            checkedId == R.id.km_basic_keyboard_layout_uk
+                                    ? BasicKeyboardLayout.UK_QWERTY
+                                    : BasicKeyboardLayout.US_QWERTY;
+                    layoutManager.setLayout(selectedLayout);
                 });
 
         return view;
