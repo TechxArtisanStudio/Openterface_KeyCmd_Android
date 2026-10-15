@@ -153,14 +153,17 @@ public class KeyboardMouseSettingsFragment extends Fragment {
         // Keyboard layout selection
         RadioButton layoutUs = view.findViewById(R.id.km_basic_keyboard_layout_us);
         RadioButton layoutUk = view.findViewById(R.id.km_basic_keyboard_layout_uk);
-        RadioButton layoutEs = view.findViewById(R.id.km_basic_keyboard_layout_es);
+        RadioButton layoutEsLatam = view.findViewById(R.id.km_basic_keyboard_layout_es_latam);
+        RadioButton layoutEsSpain = view.findViewById(R.id.km_basic_keyboard_layout_es_spain);
         RadioButton layoutJp = view.findViewById(R.id.km_basic_keyboard_layout_jp);
         BasicKeyboardLayoutManager layoutManager = BasicKeyboardLayoutManager.get(requireContext());
         BasicKeyboardLayout currentLayout = layoutManager.getCurrentLayout();
         if (currentLayout == BasicKeyboardLayout.UK_QWERTY) {
             layoutUk.setChecked(true);
-        } else if (currentLayout == BasicKeyboardLayout.ES_QWERTY) {
-            layoutEs.setChecked(true);
+        } else if (currentLayout == BasicKeyboardLayout.ES_LATAM_QWERTY) {
+            layoutEsLatam.setChecked(true);
+        } else if (currentLayout == BasicKeyboardLayout.ES_SPAIN_QWERTY) {
+            layoutEsSpain.setChecked(true);
         } else if (currentLayout == BasicKeyboardLayout.JP_JIS) {
             layoutJp.setChecked(true);
         } else {
@@ -176,8 +179,10 @@ public class KeyboardMouseSettingsFragment extends Fragment {
                     BasicKeyboardLayout selectedLayout;
                     if (checkedId == R.id.km_basic_keyboard_layout_uk) {
                         selectedLayout = BasicKeyboardLayout.UK_QWERTY;
-                    } else if (checkedId == R.id.km_basic_keyboard_layout_es) {
-                        selectedLayout = BasicKeyboardLayout.ES_QWERTY;
+                    } else if (checkedId == R.id.km_basic_keyboard_layout_es_latam) {
+                        selectedLayout = BasicKeyboardLayout.ES_LATAM_QWERTY;
+                    } else if (checkedId == R.id.km_basic_keyboard_layout_es_spain) {
+                        selectedLayout = BasicKeyboardLayout.ES_SPAIN_QWERTY;
                     } else if (checkedId == R.id.km_basic_keyboard_layout_jp) {
                         selectedLayout = BasicKeyboardLayout.JP_JIS;
                     } else {

@@ -1346,7 +1346,7 @@ public class BasicPhysicalKeyboardView extends LinearLayout {
         for (int i = 0; i < mappings.length; i++) {
             BasicKeyboardLayout.BasicKeyMapping mapping = mappings[i];
             // Skip Enter key for ISO layouts (UK/Spanish/Japanese) - handled by addLShapeEnterKey()
-            if ((layout == BasicKeyboardLayout.UK_QWERTY || layout == BasicKeyboardLayout.ES_QWERTY || layout == BasicKeyboardLayout.JP_JIS)
+            if ((layout == BasicKeyboardLayout.UK_QWERTY || layout == BasicKeyboardLayout.ES_LATAM_QWERTY || layout == BasicKeyboardLayout.ES_SPAIN_QWERTY || layout == BasicKeyboardLayout.JP_JIS)
                     && mapping.label.equals("Enter")) continue;
             boolean isTab = (i == 0);
             float w = isTab ? 1.3f : 1f;
@@ -1389,7 +1389,7 @@ public class BasicPhysicalKeyboardView extends LinearLayout {
         for (int i = 0; i < mappings.length; i++) {
             BasicKeyboardLayout.BasicKeyMapping mapping = mappings[i];
             // Skip Enter key for ISO layouts (UK/Spanish/Japanese) - handled by addLShapeEnterKey()
-            if ((layout == BasicKeyboardLayout.UK_QWERTY || layout == BasicKeyboardLayout.ES_QWERTY || layout == BasicKeyboardLayout.JP_JIS)
+            if ((layout == BasicKeyboardLayout.UK_QWERTY || layout == BasicKeyboardLayout.ES_LATAM_QWERTY || layout == BasicKeyboardLayout.ES_SPAIN_QWERTY || layout == BasicKeyboardLayout.JP_JIS)
                     && mapping.label.equals("Enter")) continue;
             View k = inflateKey(row, mapping.label, mapping.hint, mapping.altGrHint, mapping.kanaHint, 1f, 0, 0);
             wireKeyedRepeatOrHold(
@@ -1409,8 +1409,8 @@ public class BasicPhysicalKeyboardView extends LinearLayout {
         // US ANSI: Left Shift 2.25u, Right Shift 2.75u
         // UK/ES ISO: Left Shift 1.25u (narrower, extra \ key next to it), Right Shift 1.75u
         // JP JIS: same as US (no extra key next to Shift)
-        float leftShiftWeight = (layout == BasicKeyboardLayout.UK_QWERTY || layout == BasicKeyboardLayout.ES_QWERTY) ? 1.25f : 2.25f;
-        float rightShiftWeight = (layout == BasicKeyboardLayout.UK_QWERTY || layout == BasicKeyboardLayout.ES_QWERTY) ? 1.75f : 2.75f;
+        float leftShiftWeight = (layout == BasicKeyboardLayout.UK_QWERTY || layout == BasicKeyboardLayout.ES_LATAM_QWERTY || layout == BasicKeyboardLayout.ES_SPAIN_QWERTY) ? 1.25f : 2.25f;
+        float rightShiftWeight = (layout == BasicKeyboardLayout.UK_QWERTY || layout == BasicKeyboardLayout.ES_LATAM_QWERTY || layout == BasicKeyboardLayout.ES_SPAIN_QWERTY) ? 1.75f : 2.75f;
 
         for (int i = 0; i < mappings.length; i++) {
             BasicKeyboardLayout.BasicKeyMapping mapping = mappings[i];
@@ -1447,7 +1447,7 @@ public class BasicPhysicalKeyboardView extends LinearLayout {
      */
     private void addLShapeEnterKey() {
         BasicKeyboardLayout layout = BasicKeyboardLayoutManager.get(getContext()).getCurrentLayout();
-        if (layout != BasicKeyboardLayout.UK_QWERTY && layout != BasicKeyboardLayout.ES_QWERTY && layout != BasicKeyboardLayout.JP_JIS) return;
+        if (layout != BasicKeyboardLayout.UK_QWERTY && layout != BasicKeyboardLayout.ES_LATAM_QWERTY && layout != BasicKeyboardLayout.ES_SPAIN_QWERTY && layout != BasicKeyboardLayout.JP_JIS) return;
 
         // Find Row 1 and Row 2
         View row1 = getChildAt(2); // QWERTY1
