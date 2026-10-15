@@ -987,7 +987,7 @@ public class BasicPhysicalKeyboardView extends LinearLayout {
     }
 
     private View inflateKey(LinearLayout row, String label, @Nullable String hint, float weight) {
-        return inflateKey(row, label, hint, null, weight, 0, 0);
+        return inflateKey(row, label, hint, null, null, weight, 0, 0);
     }
 
     /**
@@ -1000,7 +1000,7 @@ public class BasicPhysicalKeyboardView extends LinearLayout {
             float weight,
             @DrawableRes int iconRes,
             @StringRes int iconContentDescRes) {
-        return inflateKey(row, label, hint, null, weight, iconRes, iconContentDescRes);
+        return inflateKey(row, label, hint, null, null, weight, iconRes, iconContentDescRes);
     }
 
     /**
@@ -1012,6 +1012,7 @@ public class BasicPhysicalKeyboardView extends LinearLayout {
             String label,
             @Nullable String hint,
             @Nullable String altGrHint,
+            @Nullable String kanaHint,
             float weight,
             @DrawableRes int iconRes,
             @StringRes int iconContentDescRes) {
@@ -1022,11 +1023,13 @@ public class BasicPhysicalKeyboardView extends LinearLayout {
         TextView lab = v.findViewById(R.id.basic_key_label);
         TextView h = v.findViewById(R.id.basic_key_hint);
         TextView altGrH = v.findViewById(R.id.basic_key_altgr_hint);
+        TextView kanaH = v.findViewById(R.id.basic_key_kana_hint);
         ImageView icon = v.findViewById(R.id.basic_key_icon);
         if (iconRes != 0) {
             lab.setVisibility(GONE);
             h.setVisibility(GONE);
             altGrH.setVisibility(GONE);
+            kanaH.setVisibility(GONE);
             icon.setVisibility(VISIBLE);
             icon.setImageResource(iconRes);
             ColorStateList iconTint =
@@ -1054,6 +1057,12 @@ public class BasicPhysicalKeyboardView extends LinearLayout {
                 altGrH.setVisibility(VISIBLE);
             } else {
                 altGrH.setVisibility(GONE);
+            }
+            if (kanaHint != null && !kanaHint.isEmpty()) {
+                kanaH.setText(kanaHint);
+                kanaH.setVisibility(VISIBLE);
+            } else {
+                kanaH.setVisibility(GONE);
             }
             v.setContentDescription(null);
         }
@@ -1315,7 +1324,7 @@ public class BasicPhysicalKeyboardView extends LinearLayout {
         for (int i = 0; i < mappings.length; i++) {
             BasicKeyboardLayout.BasicKeyMapping mapping = mappings[i];
             float w = i == mappings.length - 1 ? 1.4f : 1f;
-            View k = inflateKey(row, mapping.label, mapping.hint, mapping.altGrHint, w, 0, 0);
+            View k = inflateKey(row, mapping.label, mapping.hint, mapping.altGrHint, mapping.kanaHint, w, 0, 0);
             // Preview X bias: left half → t=0 (max right), right half → t=1 (max left).
             float t = (i <= 6) ? 0f : 1f;
             k.setTag(R.id.basic_key_preview_offset_x, t);
@@ -1336,12 +1345,12 @@ public class BasicPhysicalKeyboardView extends LinearLayout {
         BasicKeyboardLayout.BasicKeyMapping[] mappings = layout.getQwertyRow1Mappings();
         for (int i = 0; i < mappings.length; i++) {
             BasicKeyboardLayout.BasicKeyMapping mapping = mappings[i];
-            // Skip Enter key for ISO layouts (UK/Spanish) - handled by addLShapeEnterKey()
-            if ((layout == BasicKeyboardLayout.UK_QWERTY || layout == BasicKeyboardLayout.ES_QWERTY)
+            // Skip Enter key for ISO layouts (UK/Spanish/Japanese) - handled by addLShapeEnterKey()
+            if ((layout == BasicKeyboardLayout.UK_QWERTY || layout == BasicKeyboardLayout.ES_QWERTY || layout == BasicKeyboardLayout.JP_JIS)
                     && mapping.label.equals("Enter")) continue;
             boolean isTab = (i == 0);
             float w = isTab ? 1.3f : 1f;
-            View k = inflateKey(row, mapping.label, mapping.hint, mapping.altGrHint, w, 0, 0);
+            View k = inflateKey(row, mapping.label, mapping.hint, mapping.altGrHint, mapping.kanaHint, w, 0, 0);
             boolean letter = mapping.label.length() == 1 && Character.isLetter(mapping.label.charAt(0));
             wireKeyedRepeatOrHold(
                     k,
@@ -1379,10 +1388,10 @@ public class BasicPhysicalKeyboardView extends LinearLayout {
         BasicKeyboardLayout.BasicKeyMapping[] mappings = layout.getQwertyRow2Mappings();
         for (int i = 0; i < mappings.length; i++) {
             BasicKeyboardLayout.BasicKeyMapping mapping = mappings[i];
-            // Skip Enter key for ISO layouts (UK/Spanish) - handled by addLShapeEnterKey()
-            if ((layout == BasicKeyboardLayout.UK_QWERTY || layout == BasicKeyboardLayout.ES_QWERTY)
+            // Skip Enter key for ISO layouts (UK/Spanish/Japanese) - handled by addLShapeEnterKey()
+            if ((layout == BasicKeyboardLayout.UK_QWERTY || layout == BasicKeyboardLayout.ES_QWERTY || layout == BasicKeyboardLayout.JP_JIS)
                     && mapping.label.equals("Enter")) continue;
-            View k = inflateKey(row, mapping.label, mapping.hint, mapping.altGrHint, 1f, 0, 0);
+            View k = inflateKey(row, mapping.label, mapping.hint, mapping.altGrHint, mapping.kanaHint, 1f, 0, 0);
             wireKeyedRepeatOrHold(
                     k,
                     mapping.hidCode,
@@ -1398,9 +1407,10 @@ public class BasicPhysicalKeyboardView extends LinearLayout {
         BasicKeyboardLayout layout = BasicKeyboardLayoutManager.get(getContext()).getCurrentLayout();
         BasicKeyboardLayout.BasicKeyMapping[] mappings = layout.getQwertyRow3Mappings();
         // US ANSI: Left Shift 2.25u, Right Shift 2.75u
-        // UK ISO: Left Shift 1.25u (narrower, extra \ key next to it), Right Shift 1.75u
-        float leftShiftWeight = (layout == BasicKeyboardLayout.US_QWERTY) ? 2.25f : 1.25f;
-        float rightShiftWeight = (layout == BasicKeyboardLayout.US_QWERTY) ? 2.75f : 1.75f;
+        // UK/ES ISO: Left Shift 1.25u (narrower, extra \ key next to it), Right Shift 1.75u
+        // JP JIS: same as US (no extra key next to Shift)
+        float leftShiftWeight = (layout == BasicKeyboardLayout.UK_QWERTY || layout == BasicKeyboardLayout.ES_QWERTY) ? 1.25f : 2.25f;
+        float rightShiftWeight = (layout == BasicKeyboardLayout.UK_QWERTY || layout == BasicKeyboardLayout.ES_QWERTY) ? 1.75f : 2.75f;
 
         for (int i = 0; i < mappings.length; i++) {
             BasicKeyboardLayout.BasicKeyMapping mapping = mappings[i];
@@ -1410,11 +1420,11 @@ public class BasicPhysicalKeyboardView extends LinearLayout {
                 // Determine if this is left or right shift based on position
                 boolean isLeftShift = (i == 0); // First Shift is left, last Shift is right
                 w = isLeftShift ? leftShiftWeight : rightShiftWeight;
-                View k = inflateKey(row, mapping.label, mapping.hint, mapping.altGrHint, w, 0, 0);
+                View k = inflateKey(row, mapping.label, mapping.hint, mapping.altGrHint, mapping.kanaHint, w, 0, 0);
                 wireShiftKey(k, isLeftShift, () -> "Shift");
             } else {
                 w = 1f;
-                View k = inflateKey(row, mapping.label, mapping.hint, mapping.altGrHint, w, 0, 0);
+                View k = inflateKey(row, mapping.label, mapping.hint, mapping.altGrHint, mapping.kanaHint, w, 0, 0);
                 wireKeyedRepeatOrHold(
                         k,
                         mapping.hidCode,
@@ -1437,7 +1447,7 @@ public class BasicPhysicalKeyboardView extends LinearLayout {
      */
     private void addLShapeEnterKey() {
         BasicKeyboardLayout layout = BasicKeyboardLayoutManager.get(getContext()).getCurrentLayout();
-        if (layout != BasicKeyboardLayout.UK_QWERTY && layout != BasicKeyboardLayout.ES_QWERTY) return;
+        if (layout != BasicKeyboardLayout.UK_QWERTY && layout != BasicKeyboardLayout.ES_QWERTY && layout != BasicKeyboardLayout.JP_JIS) return;
 
         // Find Row 1 and Row 2
         View row1 = getChildAt(2); // QWERTY1
@@ -1516,6 +1526,11 @@ public class BasicPhysicalKeyboardView extends LinearLayout {
 
     private void addRowBottom() {
         LinearLayout row = newRow(2f);
+        BasicKeyboardLayout layout = BasicKeyboardLayoutManager.get(getContext()).getCurrentLayout();
+        if (layout == BasicKeyboardLayout.JP_JIS) {
+            addJpBottomRow(row);
+            return;
+        }
         MainActivity ma = mainActivity;
         String os = ma != null ? ma.getTargetOs().toLowerCase(Locale.US) : "macos";
         if ("macos".equals(os)) {
@@ -1523,6 +1538,62 @@ public class BasicPhysicalKeyboardView extends LinearLayout {
         } else {
             addWinBottomRow(row);
         }
+    }
+
+    private void addJpBottomRow(LinearLayout row) {
+        MainActivity ma = mainActivity;
+        String os = ma != null ? ma.getTargetOs().toLowerCase(Locale.US) : "windows";
+        boolean isWindows = "windows".equals(os);
+        boolean isLinux = "linux".equals(os);
+        String guiLabel = isLinux ? getContext().getString(R.string.km_basic_key_sup) : getContext().getString(R.string.Win);
+
+        // Ctrl
+        View k0 = inflateKey(row, "Ctrl", null, null, null, 1f, 0, 0);
+        wireBottomModifier(k0, "ctrl", HID_EXT_LCTRL, parseMod("Ctrl"), parseMod("Ctrl"), () -> "Ctrl");
+
+        // Win
+        View k1 = isWindows
+                ? inflateKey(row, "", null, null, null, 1f, R.drawable.ic_os_windows, R.string.km_basic_cd_windows_modifier)
+                : inflateKey(row, guiLabel, null, null, null, 1f, 0, 0);
+        wireBottomModifier(k1, "win", HID_EXT_LGUI, parseMod("Win"), parseMod("Win"), () -> guiLabel);
+
+        // Alt
+        View k2 = inflateKey(row, "Alt", null, null, null, 1f, 0, 0);
+        wireBottomModifier(k2, "alt", HID_EXT_LALT, parseMod("Alt"), parseMod("Alt"), () -> "Alt");
+
+        // 無変換
+        View k3 = inflateKey(row, "無変換", null, null, null, 1f, 0, 0);
+        wireKeyedRepeatOrHold(k3, 0x8B, false, false, () -> "無変換");
+
+        // Space
+        View k4 = inflateKey(row, "", null, null, null, 2f, R.drawable.ic_openterface_wordmark, R.string.Space_Button);
+        applySpaceBarBrandIconLayout(k4);
+        wireKeyedRepeatOrHold(k4, 0x2C, false, false, () -> "Space");
+
+        // 変換
+        View k5 = inflateKey(row, "変換", null, null, null, 1f, 0, 0);
+        wireKeyedRepeatOrHold(k5, 0x8A, false, false, () -> "変換");
+
+        // カタカナ
+        View k6 = inflateKey(row, "カナ", null, null, null, 1f, 0, 0);
+        wireKeyedRepeatOrHold(k6, 0x88, false, false, () -> "カナ");
+
+        // AltGr → Alt
+        View k7 = inflateKey(row, "Alt", null, null, null, 1f, 0, 0);
+        wireBottomModifier(k7, "alt", HID_EXT_RALT, parseMod("AltR"), parseMod("AltR"), () -> "Alt");
+
+        // Menu/App
+        View k8 = isWindows
+                ? inflateKey(row, "", null, null, null, 1f, R.drawable.ic_list_alt_24, R.string.km_basic_cd_application_key)
+                : inflateKey(row, "Menu", null, null, null, 1f, 0, 0);
+        wireKeyedRepeatOrHold(k8, 0x65, false, false, () -> "Menu");
+
+        // Ctrl
+        View k9 = inflateKey(row, "Ctrl", null, null, null, 1f, 0, 0);
+        wireBottomModifier(k9, "ctrl", HID_EXT_RCTRL, parseMod("CtrlR"), parseMod("CtrlR"), () -> "Ctrl");
+
+        // Arrow cluster
+        row.addView(createArrowCluster(4f));
     }
 
     /**

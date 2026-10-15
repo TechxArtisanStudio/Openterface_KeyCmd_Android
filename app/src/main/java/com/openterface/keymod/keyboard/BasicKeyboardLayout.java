@@ -3,7 +3,7 @@ package com.openterface.keymod.keyboard;
 import androidx.annotation.NonNull;
 
 /**
- * Basic keyboard layouts for KM Basic (US QWERTY, UK QWERTY, Spanish QWERTY).
+ * Basic keyboard layouts for KM Basic (US QWERTY, UK QWERTY, Spanish QWERTY, Japanese JIS).
  * <p>
  * This enum defines the key mappings for different keyboard layouts that KM Basic supports.
  * Each layout provides mappings for all key rows: number row, QWERTY rows, and bottom row.
@@ -299,6 +299,107 @@ public enum BasicKeyboardLayout {
                 new BasicKeyMapping("Down", null, 0x51, false)  // Down arrow
             };
         }
+    },
+
+    JP_JIS {
+        @Override
+        public @NonNull BasicKeyMapping[] getNumberRowMappings() {
+            return new BasicKeyMapping[] {
+                new BasicKeyMapping("半/全", null, null, null, 0x35, false, false),
+                new BasicKeyMapping("1", "!", null, "ぬ", 0x1E, true, false),
+                new BasicKeyMapping("2", "\"", null, "ふ", 0x1F, true, false),
+                new BasicKeyMapping("3", "#", null, "あ", 0x20, true, false),
+                new BasicKeyMapping("4", "$", null, "う", 0x21, true, false),
+                new BasicKeyMapping("5", "%", null, "え", 0x22, true, false),
+                new BasicKeyMapping("6", "&", null, "お", 0x23, true, false),
+                new BasicKeyMapping("7", "'", null, "や", 0x24, true, false),
+                new BasicKeyMapping("8", "(", null, "ゆ", 0x25, true, false),
+                new BasicKeyMapping("9", ")", null, "よ", 0x26, true, false),
+                new BasicKeyMapping("0", "~", null, "わ", 0x27, true, false),
+                new BasicKeyMapping("-", "=", null, "ほ", 0x2D, true, false),
+                new BasicKeyMapping("^", "¯", null, "へ", 0x2E, true, false),
+                new BasicKeyMapping("¥", "|", null, "_", 0x89, true, false),
+                new BasicKeyMapping("⌫", null, null, null, 0x2A, false, false)
+            };
+        }
+
+        @Override
+        public @NonNull BasicKeyMapping[] getQwertyRow1Mappings() {
+            return new BasicKeyMapping[] {
+                new BasicKeyMapping("Tab", null, null, null, 0x2B, false, false),
+                new BasicKeyMapping("Q", null, null, "た", 0x14, false, false),
+                new BasicKeyMapping("W", null, null, "て", 0x1A, false, false),
+                new BasicKeyMapping("E", null, null, "い", 0x08, false, false),
+                new BasicKeyMapping("R", null, null, "す", 0x15, false, false),
+                new BasicKeyMapping("T", null, null, "か", 0x17, false, false),
+                new BasicKeyMapping("Y", null, null, "ん", 0x1C, false, false),
+                new BasicKeyMapping("U", null, null, "な", 0x18, false, false),
+                new BasicKeyMapping("I", null, null, "に", 0x0C, false, false),
+                new BasicKeyMapping("O", null, null, "ら", 0x12, false, false),
+                new BasicKeyMapping("P", null, null, "せ", 0x13, false, false),
+                new BasicKeyMapping("@", ".", null, "、", 0x2F, true, false),
+                new BasicKeyMapping("[", "{", null, "。", 0x30, true, false),
+                new BasicKeyMapping("Enter", null, null, null, 0x28, false, false)
+            };
+        }
+
+        @Override
+        public @NonNull BasicKeyMapping[] getQwertyRow2Mappings() {
+            return new BasicKeyMapping[] {
+                new BasicKeyMapping("A", null, null, "ち", 0x04, false, false),
+                new BasicKeyMapping("S", null, null, "と", 0x16, false, false),
+                new BasicKeyMapping("D", null, null, "し", 0x07, false, false),
+                new BasicKeyMapping("F", null, null, "は", 0x09, false, false),
+                new BasicKeyMapping("G", null, null, "き", 0x0A, false, false),
+                new BasicKeyMapping("H", null, null, "く", 0x0B, false, false),
+                new BasicKeyMapping("J", null, null, "ま", 0x0D, false, false),
+                new BasicKeyMapping("K", null, null, "の", 0x0E, false, false),
+                new BasicKeyMapping("L", null, null, "り", 0x0F, false, false),
+                new BasicKeyMapping("+", ";", null, "れ", 0x33, true, false),
+                new BasicKeyMapping("*", ":", null, "け", 0x34, true, false),
+                new BasicKeyMapping("]", "}", null, "む", 0x32, true, false),
+                new BasicKeyMapping("Enter", null, null, null, 0x28, false, false)
+            };
+        }
+
+        @Override
+        public @NonNull BasicKeyMapping[] getQwertyRow3Mappings() {
+            return new BasicKeyMapping[] {
+                new BasicKeyMapping("Shift", null, null, null, 0xE1, false, false),
+                new BasicKeyMapping("Z", null, null, "つ", 0x1D, false, false),
+                new BasicKeyMapping("X", null, null, "さ", 0x1B, false, false),
+                new BasicKeyMapping("C", null, null, "そ", 0x06, false, false),
+                new BasicKeyMapping("V", null, null, "ひ", 0x19, false, false),
+                new BasicKeyMapping("B", null, null, "こ", 0x05, false, false),
+                new BasicKeyMapping("N", null, null, "み", 0x11, false, false),
+                new BasicKeyMapping("M", null, null, "も", 0x10, false, false),
+                new BasicKeyMapping(",", "<", null, "ね", 0x36, true, false),
+                new BasicKeyMapping(".", ">", null, "る", 0x37, true, false),
+                new BasicKeyMapping("/", "?", null, "め", 0x38, true, false),
+                new BasicKeyMapping("\\", "_", null, "ろ", 0x87, false, false),
+                new BasicKeyMapping("Shift", null, null, null, 0xE5, false, false)
+            };
+        }
+
+        @Override
+        public @NonNull BasicKeyMapping[] getBottomRowMappings() {
+            return new BasicKeyMapping[] {
+                new BasicKeyMapping("Ctrl", null, null, null, 0xE0, false, false),
+                new BasicKeyMapping("Win", null, null, null, 0xE3, false, false),
+                new BasicKeyMapping("Alt", null, null, null, 0xE2, false, false),
+                new BasicKeyMapping("無変換", null, null, null, 0x8B, false, false),
+                new BasicKeyMapping("Space", null, null, null, 0x2C, false, false),
+                new BasicKeyMapping("変換", null, null, null, 0x8A, false, false),
+                new BasicKeyMapping("カナ", null, null, null, 0x88, false, false),
+                new BasicKeyMapping("AltGr", null, null, null, 0x40, false, false),
+                new BasicKeyMapping("Menu", null, null, null, 0x65, false, false),
+                new BasicKeyMapping("Ctrl", null, null, null, 0xE4, false, false),
+                new BasicKeyMapping("Left", null, null, null, 0x50, false, false),
+                new BasicKeyMapping("Up", null, null, null, 0x52, false, false),
+                new BasicKeyMapping("Right", null, null, null, 0x4F, false, false),
+                new BasicKeyMapping("Down", null, null, null, 0x51, false, false)
+            };
+        }
     };
 
     /**
@@ -308,22 +409,28 @@ public enum BasicKeyboardLayout {
         public final String label;      // Main label (e.g. "1")
         public final String hint;       // Shift layer label (e.g. "!", can be null)
         public final String altGrHint;  // AltGr layer label (e.g. "€", can be null)
+        public final String kanaHint;   // Kana hint for Japanese layout (e.g. "ぬ", can be null)
         public final int hidCode;       // USB HID usage code (e.g. 0x1E)
         public final boolean needsShift; // Whether Shift key is needed for this mapping
         public final boolean needsAltGr; // Whether AltGr key is needed for this mapping (e.g. for €)
 
         public BasicKeyMapping(String label, String hint, int hidCode, boolean needsShift) {
-            this(label, hint, null, hidCode, needsShift, false);
+            this(label, hint, null, null, hidCode, needsShift, false);
         }
 
         public BasicKeyMapping(String label, String hint, int hidCode, boolean needsShift, boolean needsAltGr) {
-            this(label, hint, null, hidCode, needsShift, needsAltGr);
+            this(label, hint, null, null, hidCode, needsShift, needsAltGr);
         }
 
         public BasicKeyMapping(String label, String hint, String altGrHint, int hidCode, boolean needsShift, boolean needsAltGr) {
+            this(label, hint, altGrHint, null, hidCode, needsShift, needsAltGr);
+        }
+
+        public BasicKeyMapping(String label, String hint, String altGrHint, String kanaHint, int hidCode, boolean needsShift, boolean needsAltGr) {
             this.label = label;
             this.hint = hint;
             this.altGrHint = altGrHint;
+            this.kanaHint = kanaHint;
             this.hidCode = hidCode;
             this.needsShift = needsShift;
             this.needsAltGr = needsAltGr;

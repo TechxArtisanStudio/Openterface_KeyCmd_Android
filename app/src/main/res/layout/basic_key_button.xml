@@ -46,6 +46,19 @@
         android:textColor="@color/basic_key_hint_color"
         android:visibility="gone" />
 
+    <TextView
+        android:id="@+id/basic_key_kana_hint"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|end"
+        android:paddingBottom="2dp"
+        android:paddingEnd="4dp"
+        android:textSize="10sp"
+        android:includeFontPadding="false"
+        android:duplicateParentState="true"
+        android:textColor="@color/basic_key_hint_color"
+        android:visibility="gone" />
+
     <!-- Icon-only keys (e.g. KM Basic Windows row); hidden when using label+hint. -->
     <ImageView
         android:id="@+id/basic_key_icon"
