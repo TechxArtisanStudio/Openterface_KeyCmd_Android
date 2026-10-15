@@ -1540,5 +1540,5 @@
     <string name="settings_km_basic_layout_es">西班牙语 QWERTY</string>
     <string name="settings_km_basic_layout_es_desc">带有 Ñ 键的西班牙 ISO 键盘布局。</string>
     <string name="settings_km_basic_layout_jp">日本語 JIS</string>
-    <string name="settings_km_basic_layout_jp_desc">日本 109 键 JIS 布局，带 L 型回车键</string>
+    <string name="settings_km_basic_layout_jp_desc">日本 JIS 布局，带假名标注、無変換/変換/カナ 专用键</string>
 </resources>
