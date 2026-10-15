@@ -3,7 +3,7 @@ package com.openterface.keymod.keyboard;
 import androidx.annotation.NonNull;
 
 /**
- * Basic keyboard layouts for KM Basic (US QWERTY, UK QWERTY, Latin American Spanish QWERTY, Spain Spanish QWERTY, Japanese JIS).
+ * Basic keyboard layouts for KM Basic (US QWERTY, UK QWERTY, Latin American Spanish QWERTY, German QWERTZ, Spain Spanish QWERTY, Japanese JIS).
  * <p>
  * This enum defines the key mappings for different keyboard layouts that KM Basic supports.
  * Each layout provides mappings for all key rows: number row, QWERTY rows, and bottom row.
@@ -278,6 +278,104 @@ public enum BasicKeyboardLayout {
                 new BasicKeyMapping(",", ";", null, null, 0x36, true, false), // LATAM: Shift=;
                 new BasicKeyMapping(".", ":", null, null, 0x37, true, false), // LATAM: Shift=:
                 new BasicKeyMapping("-", "_", null, null, 0x38, true, false), // LATAM: Shift=_
+                new BasicKeyMapping("Shift", null, null, null, 0xE5, false, false) // Right Shift
+            };
+        }
+
+        @Override
+        public @NonNull BasicKeyMapping[] getBottomRowMappings() {
+            return new BasicKeyMapping[] {
+                new BasicKeyMapping("Ctrl", null, null, null, 0xE0, false, false), // Left Ctrl
+                new BasicKeyMapping("Win", null, null, null, 0xE3, false, false), // Left Win
+                new BasicKeyMapping("Alt", null, null, null, 0xE2, false, false), // Left Alt
+                new BasicKeyMapping("Space", null, null, null, 0x2C, false, false),
+                new BasicKeyMapping("AltGr", null, null, null, 0x40, false, false), // Right Alt (AltGr)
+                new BasicKeyMapping("Win", null, null, null, 0xE7, false, false), // Right Win
+                new BasicKeyMapping("Menu", null, null, null, 0x65, false, false), // Application key
+                new BasicKeyMapping("Ctrl", null, null, null, 0xE4, false, false), // Right Ctrl
+                new BasicKeyMapping("Left", null, null, null, 0x50, false, false), // Left arrow
+                new BasicKeyMapping("Up", null, null, null, 0x52, false, false), // Up arrow
+                new BasicKeyMapping("Right", null, null, null, 0x4F, false, false), // Right arrow
+                new BasicKeyMapping("Down", null, null, null, 0x51, false, false)  // Down arrow
+            };
+        }
+    },
+
+    DE_QWERTZ {
+        @Override
+        public @NonNull BasicKeyMapping[] getNumberRowMappings() {
+            return new BasicKeyMapping[] {
+                new BasicKeyMapping("^", "°", null, null, 0x35, true, false), // DE: main=^, Shift=°
+                new BasicKeyMapping("1", "!", null, null, 0x1E, true, false),
+                new BasicKeyMapping("2", "\"", null, "²", 0x1F, true, true), // DE: Shift=", AltGr=²
+                new BasicKeyMapping("3", "§", null, "³", 0x20, true, true), // DE: Shift=§, AltGr=³
+                new BasicKeyMapping("4", "$", null, null, 0x21, true, false),
+                new BasicKeyMapping("5", "%", null, null, 0x22, true, false),
+                new BasicKeyMapping("6", "&", null, null, 0x23, true, false),
+                new BasicKeyMapping("7", "/", null, "{", 0x24, true, true), // DE: Shift=/, AltGr={
+                new BasicKeyMapping("8", "(", null, "[", 0x25, true, true), // DE: Shift=(, AltGr=[
+                new BasicKeyMapping("9", ")", null, "]", 0x26, true, true), // DE: Shift=), AltGr=]
+                new BasicKeyMapping("0", "=", null, "}", 0x27, true, true), // DE: Shift==, AltGr=}
+                new BasicKeyMapping("ß", "?", null, "\\", 0x2D, true, true), // DE: main=ß, Shift=?, AltGr=\
+                new BasicKeyMapping("´", "`", null, null, 0x2E, true, false), // DE: Shift=`
+                new BasicKeyMapping("⌫", null, null, null, 0x2A, false, false) // Backspace
+            };
+        }
+
+        @Override
+        public @NonNull BasicKeyMapping[] getQwertyRow1Mappings() {
+            return new BasicKeyMapping[] {
+                new BasicKeyMapping("Tab", null, null, null, 0x2B, false, false),
+                new BasicKeyMapping("Q", null, null, "@", 0x14, false, true), // DE: AltGr+Q = @
+                new BasicKeyMapping("W", null, null, null, 0x1A, false, false),
+                new BasicKeyMapping("E", null, null, "€", 0x08, false, true), // DE: AltGr+E = €
+                new BasicKeyMapping("R", null, null, null, 0x15, false, false),
+                new BasicKeyMapping("T", null, null, null, 0x17, false, false),
+                new BasicKeyMapping("Z", null, null, null, 0x1C, false, false), // DE: Z (not Y)
+                new BasicKeyMapping("U", null, null, null, 0x18, false, false),
+                new BasicKeyMapping("I", null, null, null, 0x0C, false, false),
+                new BasicKeyMapping("O", null, null, null, 0x12, false, false),
+                new BasicKeyMapping("P", null, null, null, 0x13, false, false),
+                new BasicKeyMapping("Ü", null, null, null, 0x2F, false, false), // DE: Ü
+                new BasicKeyMapping("+", "*", null, "~", 0x30, true, true), // DE: Shift=*, AltGr=~
+                new BasicKeyMapping("Enter", null, null, null, 0x28, false, false) // L-shape Enter top part
+            };
+        }
+
+        @Override
+        public @NonNull BasicKeyMapping[] getQwertyRow2Mappings() {
+            return new BasicKeyMapping[] {
+                new BasicKeyMapping("A", null, null, null, 0x04, false, false),
+                new BasicKeyMapping("S", null, null, null, 0x16, false, false),
+                new BasicKeyMapping("D", null, null, null, 0x07, false, false),
+                new BasicKeyMapping("F", null, null, null, 0x09, false, false),
+                new BasicKeyMapping("G", null, null, null, 0x0A, false, false),
+                new BasicKeyMapping("H", null, null, null, 0x0B, false, false),
+                new BasicKeyMapping("J", null, null, null, 0x0D, false, false),
+                new BasicKeyMapping("K", null, null, null, 0x0E, false, false),
+                new BasicKeyMapping("L", null, null, null, 0x0F, false, false),
+                new BasicKeyMapping("Ö", null, null, null, 0x33, false, false), // DE: Ö
+                new BasicKeyMapping("Ä", null, null, null, 0x34, false, false), // DE: Ä
+                new BasicKeyMapping("#", "'", null, null, 0x31, false, true), // DE: main=#, AltGr='
+                new BasicKeyMapping("Enter", null, null, null, 0x28, false, false) // L-shape Enter bottom part
+            };
+        }
+
+        @Override
+        public @NonNull BasicKeyMapping[] getQwertyRow3Mappings() {
+            return new BasicKeyMapping[] {
+                new BasicKeyMapping("Shift", null, null, null, 0xE1, false, false), // Left Shift
+                new BasicKeyMapping("<", ">", null, "|", 0x64, false, true), // DE: </\> key next to left Shift, AltGr=|
+                new BasicKeyMapping("Y", null, null, null, 0x1D, false, false), // DE: Y (not Z)
+                new BasicKeyMapping("X", null, null, null, 0x1B, false, false),
+                new BasicKeyMapping("C", null, null, null, 0x06, false, false),
+                new BasicKeyMapping("V", null, null, null, 0x19, false, false),
+                new BasicKeyMapping("B", null, null, null, 0x05, false, false),
+                new BasicKeyMapping("N", null, null, null, 0x11, false, false),
+                new BasicKeyMapping("M", null, null, "µ", 0x10, false, true), // DE: AltGr+M = µ
+                new BasicKeyMapping(",", ";", null, null, 0x36, true, false), // DE: Shift=;
+                new BasicKeyMapping(".", ":", null, null, 0x37, true, false), // DE: Shift=:
+                new BasicKeyMapping("-", "_", null, null, 0x38, true, false), // DE: Shift=_
                 new BasicKeyMapping("Shift", null, null, null, 0xE5, false, false) // Right Shift
             };
         }
