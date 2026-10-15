@@ -1537,4 +1537,6 @@
     <string name="settings_km_basic_layout_us_desc">标准美式键盘布局。</string>
     <string name="settings_km_basic_layout_uk">英式 QWERTY</string>
     <string name="settings_km_basic_layout_uk_desc">带有 £ 和 " 符号的英式键盘布局。</string>
+    <string name="settings_km_basic_layout_es">西班牙语 QWERTY</string>
+    <string name="settings_km_basic_layout_es_desc">带有 Ñ 键的西班牙 ISO 键盘布局。</string>
 </resources>

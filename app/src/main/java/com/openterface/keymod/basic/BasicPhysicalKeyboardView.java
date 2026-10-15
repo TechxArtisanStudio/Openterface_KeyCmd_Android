@@ -1336,8 +1336,9 @@ public class BasicPhysicalKeyboardView extends LinearLayout {
         BasicKeyboardLayout.BasicKeyMapping[] mappings = layout.getQwertyRow1Mappings();
         for (int i = 0; i < mappings.length; i++) {
             BasicKeyboardLayout.BasicKeyMapping mapping = mappings[i];
-            // Skip Enter key only for UK layout - it's handled by addLShapeEnterKey()
-            if (layout == BasicKeyboardLayout.UK_QWERTY && mapping.label.equals("Enter")) continue;
+            // Skip Enter key for ISO layouts (UK/Spanish) - handled by addLShapeEnterKey()
+            if ((layout == BasicKeyboardLayout.UK_QWERTY || layout == BasicKeyboardLayout.ES_QWERTY)
+                    && mapping.label.equals("Enter")) continue;
             boolean isTab = (i == 0);
             float w = isTab ? 1.3f : 1f;
             View k = inflateKey(row, mapping.label, mapping.hint, mapping.altGrHint, w, 0, 0);
@@ -1378,8 +1379,9 @@ public class BasicPhysicalKeyboardView extends LinearLayout {
         BasicKeyboardLayout.BasicKeyMapping[] mappings = layout.getQwertyRow2Mappings();
         for (int i = 0; i < mappings.length; i++) {
             BasicKeyboardLayout.BasicKeyMapping mapping = mappings[i];
-            // Skip Enter key only for UK layout - it's handled by addLShapeEnterKey()
-            if (layout == BasicKeyboardLayout.UK_QWERTY && mapping.label.equals("Enter")) continue;
+            // Skip Enter key for ISO layouts (UK/Spanish) - handled by addLShapeEnterKey()
+            if ((layout == BasicKeyboardLayout.UK_QWERTY || layout == BasicKeyboardLayout.ES_QWERTY)
+                    && mapping.label.equals("Enter")) continue;
             View k = inflateKey(row, mapping.label, mapping.hint, mapping.altGrHint, 1f, 0, 0);
             wireKeyedRepeatOrHold(
                     k,
@@ -1435,7 +1437,7 @@ public class BasicPhysicalKeyboardView extends LinearLayout {
      */
     private void addLShapeEnterKey() {
         BasicKeyboardLayout layout = BasicKeyboardLayoutManager.get(getContext()).getCurrentLayout();
-        if (layout != BasicKeyboardLayout.UK_QWERTY) return;
+        if (layout != BasicKeyboardLayout.UK_QWERTY && layout != BasicKeyboardLayout.ES_QWERTY) return;
 
         // Find Row 1 and Row 2
         View row1 = getChildAt(2); // QWERTY1
