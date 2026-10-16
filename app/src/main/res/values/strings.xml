@@ -1851,6 +1851,8 @@ by TechxArtisan</string>
     <string name="settings_km_basic_layout_es_spain_desc">Spain ISO layout</string>
     <string name="settings_km_basic_layout_de">German QWERTZ</string>
     <string name="settings_km_basic_layout_de_desc">German ISO layout with Ü/Ö/Ä/ß, Z/Y swapped, AltGr layer</string>
+    <string name="settings_km_basic_layout_fr">French AZERTY</string>
+    <string name="settings_km_basic_layout_fr_desc">French AZERTY ISO layout with accent keys and AltGr layer</string>
     <string name="settings_km_basic_layout_jp">Japanese JIS</string>
     <string name="settings_km_basic_layout_jp_desc">Japanese JIS layout with kana annotations, dedicated 無変換/変換/カナ keys</string>
 </resources>

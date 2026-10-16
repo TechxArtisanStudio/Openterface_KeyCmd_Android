@@ -156,6 +156,7 @@ public class KeyboardMouseSettingsFragment extends Fragment {
         RadioButton layoutEsLatam = view.findViewById(R.id.km_basic_keyboard_layout_es_latam);
         RadioButton layoutEsSpain = view.findViewById(R.id.km_basic_keyboard_layout_es_spain);
         RadioButton layoutDe = view.findViewById(R.id.km_basic_keyboard_layout_de);
+        RadioButton layoutFr = view.findViewById(R.id.km_basic_keyboard_layout_fr);
         RadioButton layoutJp = view.findViewById(R.id.km_basic_keyboard_layout_jp);
         BasicKeyboardLayoutManager layoutManager = BasicKeyboardLayoutManager.get(requireContext());
         BasicKeyboardLayout currentLayout = layoutManager.getCurrentLayout();
@@ -167,6 +168,8 @@ public class KeyboardMouseSettingsFragment extends Fragment {
             layoutEsSpain.setChecked(true);
         } else if (currentLayout == BasicKeyboardLayout.DE_QWERTZ) {
             layoutDe.setChecked(true);
+        } else if (currentLayout == BasicKeyboardLayout.FR_AZERTY) {
+            layoutFr.setChecked(true);
         } else if (currentLayout == BasicKeyboardLayout.JP_JIS) {
             layoutJp.setChecked(true);
         } else {
@@ -188,6 +191,8 @@ public class KeyboardMouseSettingsFragment extends Fragment {
                         selectedLayout = BasicKeyboardLayout.ES_SPAIN_QWERTY;
                     } else if (checkedId == R.id.km_basic_keyboard_layout_de) {
                         selectedLayout = BasicKeyboardLayout.DE_QWERTZ;
+                    } else if (checkedId == R.id.km_basic_keyboard_layout_fr) {
+                        selectedLayout = BasicKeyboardLayout.FR_AZERTY;
                     } else if (checkedId == R.id.km_basic_keyboard_layout_jp) {
                         selectedLayout = BasicKeyboardLayout.JP_JIS;
                     } else {

@@ -1345,8 +1345,8 @@ public class BasicPhysicalKeyboardView extends LinearLayout {
         BasicKeyboardLayout.BasicKeyMapping[] mappings = layout.getQwertyRow1Mappings();
         for (int i = 0; i < mappings.length; i++) {
             BasicKeyboardLayout.BasicKeyMapping mapping = mappings[i];
-            // Skip Enter key for ISO layouts (UK/Spanish/German/Japanese) - handled by addLShapeEnterKey()
-            if ((layout == BasicKeyboardLayout.UK_QWERTY || layout == BasicKeyboardLayout.ES_LATAM_QWERTY || layout == BasicKeyboardLayout.ES_SPAIN_QWERTY || layout == BasicKeyboardLayout.DE_QWERTZ || layout == BasicKeyboardLayout.JP_JIS)
+            // Skip Enter key for ISO layouts (UK/Spanish/German/French/Japanese) - handled by addLShapeEnterKey()
+            if ((layout == BasicKeyboardLayout.UK_QWERTY || layout == BasicKeyboardLayout.ES_LATAM_QWERTY || layout == BasicKeyboardLayout.ES_SPAIN_QWERTY || layout == BasicKeyboardLayout.DE_QWERTZ || layout == BasicKeyboardLayout.FR_AZERTY || layout == BasicKeyboardLayout.JP_JIS)
                     && mapping.label.equals("Enter")) continue;
             boolean isTab = (i == 0);
             float w = isTab ? 1.3f : 1f;
@@ -1368,11 +1368,14 @@ public class BasicPhysicalKeyboardView extends LinearLayout {
         BasicKeyboardLayout layout = BasicKeyboardLayoutManager.get(getContext()).getCurrentLayout();
         float capsWeight = (layout == BasicKeyboardLayout.US_QWERTY) ? 1.5f : 1.25f;
 
+        // Caps key label depends on layout (French: "Verr Maj", others: "Caps")
+        String capsLabel = (layout == BasicKeyboardLayout.FR_AZERTY) ? "Verr Maj" : "Caps";
+
         // Caps key is layout-independent (same in all layouts)
-        View capsKey = inflateKey(row, "Caps", null, capsWeight);
+        View capsKey = inflateKey(row, capsLabel, null, capsWeight);
         capsKeyView = capsKey;
         if (isMomentaryChordMode()) {
-            wireMacAwareCapsKey(capsKey, () -> "Caps");
+            wireMacAwareCapsKey(capsKey, () -> capsLabel);
         } else {
             styleStickyModifierKeySurface(capsKey);
             wireTap(
@@ -1381,15 +1384,15 @@ public class BasicPhysicalKeyboardView extends LinearLayout {
                         tapModifierToggle("caps");
                         refreshModifierVisuals();
                     },
-                    () -> "Caps");
+                    () -> capsLabel);
         }
 
         // Get mappings for the rest of the row
         BasicKeyboardLayout.BasicKeyMapping[] mappings = layout.getQwertyRow2Mappings();
         for (int i = 0; i < mappings.length; i++) {
             BasicKeyboardLayout.BasicKeyMapping mapping = mappings[i];
-            // Skip Enter key for ISO layouts (UK/Spanish/German/Japanese) - handled by addLShapeEnterKey()
-            if ((layout == BasicKeyboardLayout.UK_QWERTY || layout == BasicKeyboardLayout.ES_LATAM_QWERTY || layout == BasicKeyboardLayout.ES_SPAIN_QWERTY || layout == BasicKeyboardLayout.DE_QWERTZ || layout == BasicKeyboardLayout.JP_JIS)
+            // Skip Enter key for ISO layouts (UK/Spanish/German/French/Japanese) - handled by addLShapeEnterKey()
+            if ((layout == BasicKeyboardLayout.UK_QWERTY || layout == BasicKeyboardLayout.ES_LATAM_QWERTY || layout == BasicKeyboardLayout.ES_SPAIN_QWERTY || layout == BasicKeyboardLayout.DE_QWERTZ || layout == BasicKeyboardLayout.FR_AZERTY || layout == BasicKeyboardLayout.JP_JIS)
                     && mapping.label.equals("Enter")) continue;
             View k = inflateKey(row, mapping.label, mapping.hint, mapping.altGrHint, mapping.kanaHint, 1f, 0, 0);
             wireKeyedRepeatOrHold(
@@ -1407,21 +1410,22 @@ public class BasicPhysicalKeyboardView extends LinearLayout {
         BasicKeyboardLayout layout = BasicKeyboardLayoutManager.get(getContext()).getCurrentLayout();
         BasicKeyboardLayout.BasicKeyMapping[] mappings = layout.getQwertyRow3Mappings();
         // US ANSI: Left Shift 2.25u, Right Shift 2.75u
-        // UK/ES/DE ISO: Left Shift 1.25u (narrower, extra \ key next to it), Right Shift 1.75u
+        // UK/ES/DE/FR ISO: Left Shift 1.25u (narrower, extra key next to it), Right Shift 1.75u
         // JP JIS: same as US (no extra key next to Shift)
-        float leftShiftWeight = (layout == BasicKeyboardLayout.UK_QWERTY || layout == BasicKeyboardLayout.ES_LATAM_QWERTY || layout == BasicKeyboardLayout.ES_SPAIN_QWERTY || layout == BasicKeyboardLayout.DE_QWERTZ) ? 1.25f : 2.25f;
-        float rightShiftWeight = (layout == BasicKeyboardLayout.UK_QWERTY || layout == BasicKeyboardLayout.ES_LATAM_QWERTY || layout == BasicKeyboardLayout.ES_SPAIN_QWERTY || layout == BasicKeyboardLayout.DE_QWERTZ) ? 1.75f : 2.75f;
+        float leftShiftWeight = (layout == BasicKeyboardLayout.UK_QWERTY || layout == BasicKeyboardLayout.ES_LATAM_QWERTY || layout == BasicKeyboardLayout.ES_SPAIN_QWERTY || layout == BasicKeyboardLayout.DE_QWERTZ || layout == BasicKeyboardLayout.FR_AZERTY) ? 1.25f : 2.25f;
+        float rightShiftWeight = (layout == BasicKeyboardLayout.UK_QWERTY || layout == BasicKeyboardLayout.ES_LATAM_QWERTY || layout == BasicKeyboardLayout.ES_SPAIN_QWERTY || layout == BasicKeyboardLayout.DE_QWERTZ || layout == BasicKeyboardLayout.FR_AZERTY) ? 1.75f : 2.75f;
 
         for (int i = 0; i < mappings.length; i++) {
             BasicKeyboardLayout.BasicKeyMapping mapping = mappings[i];
-            boolean isShift = mapping.label.equals("Shift");
+            // Check if this is a Shift key (label can be "Shift" or "Maj" for French)
+            boolean isShift = mapping.label.equals("Shift") || mapping.label.equals("Maj");
             float w;
             if (isShift) {
                 // Determine if this is left or right shift based on position
                 boolean isLeftShift = (i == 0); // First Shift is left, last Shift is right
                 w = isLeftShift ? leftShiftWeight : rightShiftWeight;
                 View k = inflateKey(row, mapping.label, mapping.hint, mapping.altGrHint, mapping.kanaHint, w, 0, 0);
-                wireShiftKey(k, isLeftShift, () -> "Shift");
+                wireShiftKey(k, isLeftShift, () -> mapping.label);
             } else {
                 w = 1f;
                 View k = inflateKey(row, mapping.label, mapping.hint, mapping.altGrHint, mapping.kanaHint, w, 0, 0);
@@ -1447,7 +1451,7 @@ public class BasicPhysicalKeyboardView extends LinearLayout {
      */
     private void addLShapeEnterKey() {
         BasicKeyboardLayout layout = BasicKeyboardLayoutManager.get(getContext()).getCurrentLayout();
-        if (layout != BasicKeyboardLayout.UK_QWERTY && layout != BasicKeyboardLayout.ES_LATAM_QWERTY && layout != BasicKeyboardLayout.ES_SPAIN_QWERTY && layout != BasicKeyboardLayout.DE_QWERTZ && layout != BasicKeyboardLayout.JP_JIS) return;
+        if (layout != BasicKeyboardLayout.UK_QWERTY && layout != BasicKeyboardLayout.ES_LATAM_QWERTY && layout != BasicKeyboardLayout.ES_SPAIN_QWERTY && layout != BasicKeyboardLayout.DE_QWERTZ && layout != BasicKeyboardLayout.FR_AZERTY && layout != BasicKeyboardLayout.JP_JIS) return;
 
         // Find Row 1 and Row 2
         View row1 = getChildAt(2); // QWERTY1

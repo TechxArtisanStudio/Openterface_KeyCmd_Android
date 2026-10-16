@@ -1543,6 +1543,8 @@
     <string name="settings_km_basic_layout_es_spain_desc">西班牙 ISO 布局，带 º/ª、€ 和专用 AltGr 字符</string>
     <string name="settings_km_basic_layout_de">德语 QWERTZ</string>
     <string name="settings_km_basic_layout_de_desc">德语 ISO 布局，带 Ü/Ö/Ä/ß，Z/Y 互换，AltGr 层</string>
+    <string name="settings_km_basic_layout_fr">法语 AZERTY</string>
+    <string name="settings_km_basic_layout_fr_desc">法语 AZERTY ISO 布局，带重音键和 AltGr 层</string>
     <string name="settings_km_basic_layout_jp">日本語 JIS</string>
     <string name="settings_km_basic_layout_jp_desc">日本 JIS 布局，带假名标注、無変換/変換/カナ 专用键</string>
 </resources>
