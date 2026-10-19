@@ -6,6 +6,7 @@ import androidx.annotation.NonNull;
 import androidx.preference.PreferenceManager;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * Manages the current keyboard layout for KM Basic, including persistence to SharedPreferences
@@ -24,8 +25,8 @@ public class BasicKeyboardLayoutManager {
     // SharedPreferences for persistence
     private final SharedPreferences prefs;
 
-    // Listeners for layout changes
-    private final List<OnLayoutChangedListener> listeners = new ArrayList<>();
+    // Listeners for layout changes (thread-safe)
+    private final List<OnLayoutChangedListener> listeners = new CopyOnWriteArrayList<>();
 
     // Preference key for storing the layout
     private static final String PREF_KEY_LAYOUT = "km_basic_keyboard_layout";
@@ -105,12 +106,24 @@ public class BasicKeyboardLayoutManager {
     }
 
     /**
+     * Remove all listeners for layout changes.
+     */
+    public void clearAllLayoutChangedListeners() {
+        listeners.clear();
+    }
+
+    /**
      * Notify all registered listeners that the layout has changed.
      * @param newLayout The new layout that was set
      */
     private void notifyLayoutChanged(@NonNull BasicKeyboardLayout newLayout) {
         for (OnLayoutChangedListener listener : listeners) {
-            listener.onLayoutChanged(newLayout);
+            try {
+                listener.onLayoutChanged(newLayout);
+            } catch (Exception e) {
+                // Prevent single listener failure from affecting other listeners
+                android.util.Log.e("BasicKeyboardLayoutManager", "Error notifying layout change listener", e);
+            }
         }
     }
 
