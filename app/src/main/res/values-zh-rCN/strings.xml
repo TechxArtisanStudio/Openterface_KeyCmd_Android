@@ -1549,4 +1549,6 @@
     <string name="settings_km_basic_layout_jp_desc">日本 JIS 布局，带假名标注、無変換/変換/カナ 专用键</string>
     <string name="settings_km_basic_layout_dk">丹麦语 QWERTY</string>
     <string name="settings_km_basic_layout_dk_desc">丹麦语 ISO 布局，带 æ/ø/å 键和 AltGr 层</string>
+    <string name="settings_km_basic_layout_be">比利时语 AZERTY</string>
+    <string name="settings_km_basic_layout_be_desc">比利时语 AZERTY ISO 布局，带重音键和 AltGr 层</string>
 </resources>
