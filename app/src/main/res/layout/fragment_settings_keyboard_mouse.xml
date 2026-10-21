@@ -261,6 +261,24 @@
                             android:textColor="@color/text_secondary" />
 
                         <RadioButton
+                            android:id="@+id/km_basic_keyboard_layout_it"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="@string/settings_km_basic_layout_it"
+                            android:textSize="15sp"
+                            android:textColor="@color/text_primary"
+                            android:paddingBottom="8dp" />
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="32dp"
+                            android:layout_marginBottom="8dp"
+                            android:text="@string/settings_km_basic_layout_it_desc"
+                            android:textSize="13sp"
+                            android:textColor="@color/text_secondary" />
+
+                        <RadioButton
                             android:id="@+id/km_basic_keyboard_layout_es_latam"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
