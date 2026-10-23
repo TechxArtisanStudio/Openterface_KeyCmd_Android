@@ -79,6 +79,7 @@ import com.openterface.fragment.AgentFragment;
 import com.openterface.keymod.agent.core.AgentEnvironment;
 import com.openterface.keymod.agent.ui.AgentSettingsBottomSheet;
 import com.openterface.keymod.agent.ui.TargetSettingsSheet;
+import com.openterface.keymod.prefs.KmBasicSubmodePrefs;
 import com.openterface.keymod.prefs.KmProSubmodePrefs;
 import com.openterface.keymod.BuildConfig;
 import com.openterface.keymod.help.HelpImageConfig;
@@ -99,7 +100,10 @@ import com.polidea.rxandroidble2.RxBleDevice;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.function.Supplier;
 
 import io.reactivex.disposables.Disposable;
 import android.Manifest;
@@ -170,6 +174,12 @@ public class MainActivity extends AppCompatActivity
                 }
             };
     private String currentNavMode = LaunchPanelActivity.MODE_KEYBOARD_MOUSE;
+    /**
+     * Fragment pool: cached instances keyed by mode string. Uses add/hide/show instead of replace
+     * to avoid expensive recreation on frequent mode switches (especially KM Pro ↔ KM Basic).
+     * Cleared on onTrimMemory(MODERATE) when the system needs memory.
+     */
+    private final Map<String, Fragment> fragmentPool = new LinkedHashMap<>();
     @Nullable
     private String pendingKbMouseSubmode;
     private String pendingAgentDemoScript;
@@ -492,6 +502,12 @@ public class MainActivity extends AppCompatActivity
         pendingAgentAutoApprove = launchIntent.getBooleanExtra(EXTRA_AGENT_DEMO_AUTO_APPROVE, false);
         pendingAgentSkipGate = launchIntent.getBooleanExtra(EXTRA_AGENT_DEMO_SKIP_GATE, false);
         pendingAgentPauseAt = launchIntent.getStringExtra(EXTRA_AGENT_DEMO_PAUSE_AT);
+
+        // Restore fragmentPool from FragmentManager after configuration change
+        if (savedInstanceState != null) {
+            restoreFragmentPool();
+        }
+
         String launchMode = getIntent().getStringExtra("launch_mode");
         if (launchMode != null) {
             handleLaunchMode(launchMode);
@@ -592,6 +608,25 @@ public class MainActivity extends AppCompatActivity
             // Receiver may already be unregistered during lifecycle transitions.
         }
         receiversRegistered = false;
+    }
+
+    @Override
+    public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        // Release cached fragments when the system is running low on memory.
+        // Next switch to a cached mode will recreate it on demand.
+        if (level >= TRIM_MEMORY_MODERATE) {
+            FragmentManager fm = getSupportFragmentManager();
+            Fragment current = fm.findFragmentById(R.id.fragment_container);
+            // Remove non-visible fragments from FragmentManager before clearing pool
+            // to avoid memory leaks from dangling references
+            for (Fragment f : fragmentPool.values()) {
+                if (f != current && f.isAdded() && !fm.isStateSaved()) {
+                    fm.beginTransaction().remove(f).commitNow();
+                }
+            }
+            fragmentPool.clear();
+        }
     }
 
     @Override
@@ -1649,7 +1684,8 @@ public class MainActivity extends AppCompatActivity
             navKeyboardMouse.setOnClickListener(v -> {
                 currentNavMode = LaunchPanelActivity.MODE_KEYBOARD_MOUSE;
                 updateNavSelection();
-                showKeyboardMouseFragment(null);
+                // Restore the last selected submode (keyboard/touchpad/numpad)
+                showKeyboardMouseFragment(KmBasicSubmodePrefs.getSubmode(this));
                 markDrawerCloseAsNavigation();
                 drawerLayout.closeDrawer(GravityCompat.START);
             });
@@ -1987,12 +2023,101 @@ public class MainActivity extends AppCompatActivity
         if (initialSubmodeImpliesFullKeyboard(initialSubmode)) {
             setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
         }
-        FragmentManager fragmentManager = getSupportFragmentManager();
-        FragmentTransaction transaction = fragmentManager.beginTransaction();
-        transaction.replace(
-                R.id.fragment_container,
-                KeyboardMouseFragment.newInstance(port, initialSubmode));
-        transaction.commit();
+        final String submode = initialSubmode;
+        boolean wasInPool = fragmentPool.containsKey(LaunchPanelActivity.MODE_KEYBOARD_MOUSE);
+        Fragment f = showPooledFragment(LaunchPanelActivity.MODE_KEYBOARD_MOUSE, () -> {
+            KeyboardMouseFragment kmf = KeyboardMouseFragment.newInstance(port, submode);
+            return kmf;
+        });
+        // If reused from pool, switch to the requested submode (layout/touchpad/numpad)
+        // Use post() to ensure fragment is attached before calling requestSubmode
+        if (wasInPool && f instanceof KeyboardMouseFragment && submode != null) {
+            final KeyboardMouseFragment kmf = (KeyboardMouseFragment) f;
+            findViewById(R.id.fragment_container).post(() -> {
+                if (kmf.isAdded() && kmf.isVisible()) {
+                    kmf.requestSubmode(submode);
+                }
+            });
+        }
+    }
+
+    /**
+     * Restore fragmentPool from FragmentManager after configuration change.
+     * When Activity is recreated (e.g., locale change), FragmentManager restores fragments
+     * but fragmentPool is empty. This method re-populates the pool from existing fragments.
+     */
+    private void restoreFragmentPool() {
+        FragmentManager fm = getSupportFragmentManager();
+        // Known pool keys in priority order
+        String[] knownKeys = {
+                LaunchPanelActivity.MODE_KEYBOARD_MOUSE,
+                LaunchPanelActivity.MODE_KEYBOARD_MOUSE_PRO,
+                LaunchPanelActivity.MODE_GAMEPAD,
+                "mouse",
+                "shortcut",
+                LaunchPanelActivity.MODE_MACROS,
+                LaunchPanelActivity.MODE_SHORTCUTS,
+                LaunchPanelActivity.MODE_VOICE,
+                LaunchPanelActivity.MODE_PRESENTATION,
+                LaunchPanelActivity.MODE_TERMINAL,
+                LaunchPanelActivity.MODE_AGENT,
+        };
+        for (String key : knownKeys) {
+            Fragment f = fm.findFragmentByTag(key);
+            if (f != null) {
+                fragmentPool.put(key, f);
+            }
+        }
+    }
+
+    /**
+     * Generic pooled fragment switch. Simple and reliable:
+     * removes the current fragment and adds the target one.
+     *
+     * Fragment instances are cached in fragmentPool so their state survives,
+     * but their views are recreated each time. This ensures only one fragment's
+     * view is in the container, preventing any visual overlap.
+     */
+    private Fragment showPooledFragment(@NonNull String poolKey, @NonNull Supplier<Fragment> factory) {
+        FragmentManager fm = getSupportFragmentManager();
+
+        // Get or create target fragment
+        Fragment target = fragmentPool.get(poolKey);
+        if (target == null) {
+            target = factory.get();
+            fragmentPool.put(poolKey, target);
+        }
+
+        // Check if target is already visible - short-circuit to avoid unnecessary transactions
+        Fragment current = fm.findFragmentById(R.id.fragment_container);
+        if (current == target && target.isVisible()) {
+            return target;
+        }
+
+        // Remove any existing fragment from the container
+        if (current != null && current != target) {
+            if (!fm.isStateSaved()) {
+                fm.beginTransaction().remove(current).commitNow();
+            }
+        }
+
+        // Add target fragment if not already added
+        if (!target.isAdded()) {
+            if (!fm.isStateSaved()) {
+                FragmentTransaction tx = fm.beginTransaction();
+                tx.add(R.id.fragment_container, target, poolKey);
+                tx.commitNow();
+            }
+        } else {
+            // If already added, just show it (shouldn't happen after remove, but just in case)
+            if (!fm.isStateSaved()) {
+                FragmentTransaction tx = fm.beginTransaction();
+                tx.show(target);
+                tx.commitNow();
+            }
+        }
+
+        return target;
     }
 
     /**
@@ -2021,10 +2146,8 @@ public class MainActivity extends AppCompatActivity
     }
 
     private void showCompositeFragment() {
-        FragmentManager fragmentManager = getSupportFragmentManager();
-        FragmentTransaction transaction = fragmentManager.beginTransaction();
-        transaction.replace(R.id.fragment_container, CompositeFragment.newInstance(port));
-        transaction.commit();
+        showPooledFragment(LaunchPanelActivity.MODE_KEYBOARD_MOUSE_PRO,
+                () -> CompositeFragment.newInstance(port));
     }
 
     @Nullable
@@ -2035,38 +2158,23 @@ public class MainActivity extends AppCompatActivity
     }
 
     private void showGamepadFragment() {
-        FragmentManager fragmentManager = getSupportFragmentManager();
-        FragmentTransaction transaction = fragmentManager.beginTransaction();
-        transaction.replace(R.id.fragment_container, new GamepadFragment());
-        transaction.commit();
+        showPooledFragment(LaunchPanelActivity.MODE_GAMEPAD, GamepadFragment::new);
     }
 
     private void showMouseFragment() {
-        FragmentManager fragmentManager = getSupportFragmentManager();
-        FragmentTransaction transaction = fragmentManager.beginTransaction();
-        transaction.replace(R.id.fragment_container, MouseFragment.newInstance(port));
-        transaction.commit();
+        showPooledFragment("mouse", () -> MouseFragment.newInstance(port));
     }
 
     private void showShortCutFragment() {
-        FragmentManager fragmentManager = getSupportFragmentManager();
-        FragmentTransaction transaction = fragmentManager.beginTransaction();
-        transaction.replace(R.id.fragment_container, ShortcutFragment.newInstance());
-        transaction.commit();
+        showPooledFragment("shortcut", ShortcutFragment::newInstance);
     }
 
     private void showMacrosFragment() {
-        FragmentManager fragmentManager = getSupportFragmentManager();
-        FragmentTransaction transaction = fragmentManager.beginTransaction();
-        transaction.replace(R.id.fragment_container, new MacrosFragment());
-        transaction.commit();
+        showPooledFragment(LaunchPanelActivity.MODE_MACROS, MacrosFragment::new);
     }
 
     private void showShortcutHubFragment() {
-        FragmentManager fragmentManager = getSupportFragmentManager();
-        FragmentTransaction transaction = fragmentManager.beginTransaction();
-        transaction.replace(R.id.fragment_container, new ShortcutHubFragment());
-        transaction.commit();
+        showPooledFragment(LaunchPanelActivity.MODE_SHORTCUTS, ShortcutHubFragment::new);
     }
 
     /** Reloads strip data from prefs after profile/strip imports or when closing Pro setup. */
@@ -2110,38 +2218,33 @@ public class MainActivity extends AppCompatActivity
     }
 
     private void showVoiceInputFragment() {
-        FragmentManager fragmentManager = getSupportFragmentManager();
-        FragmentTransaction transaction = fragmentManager.beginTransaction();
-        transaction.replace(R.id.fragment_container, new VoiceInputFragment());
-        transaction.commit();
+        showPooledFragment(LaunchPanelActivity.MODE_VOICE, VoiceInputFragment::new);
     }
 
     private void showPresentationFragment() {
-        FragmentManager fragmentManager = getSupportFragmentManager();
-        FragmentTransaction transaction = fragmentManager.beginTransaction();
-        transaction.replace(R.id.fragment_container, new PresentationFragment());
-        transaction.commit();
+        showPooledFragment(LaunchPanelActivity.MODE_PRESENTATION, PresentationFragment::new);
     }
 
     private void showTerminalFragment() {
-        FragmentManager fragmentManager = getSupportFragmentManager();
-        FragmentTransaction transaction = fragmentManager.beginTransaction();
-        transaction.replace(R.id.fragment_container, TerminalFragment.newInstance());
-        transaction.commit();
+        showPooledFragment(LaunchPanelActivity.MODE_TERMINAL, TerminalFragment::newInstance);
     }
 
     private void showAgentFragment() {
-        FragmentManager fragmentManager = getSupportFragmentManager();
-        FragmentTransaction transaction = fragmentManager.beginTransaction();
-        transaction.replace(
-                R.id.fragment_container,
-                AgentFragment.newInstance(
-                        pendingAgentDemoScript,
-                        pendingAgentAutoPlay,
-                        pendingAgentAutoApprove,
-                        pendingAgentSkipGate,
-                        pendingAgentPauseAt));
-        transaction.commit();
+        boolean hasPendingArgs = pendingAgentDemoScript != null
+                || pendingAgentAutoPlay
+                || pendingAgentAutoApprove
+                || pendingAgentSkipGate
+                || pendingAgentPauseAt != null;
+        // If pending args are set, force-recreate (drop any cached instance) so the new args apply.
+        if (hasPendingArgs) {
+            fragmentPool.remove(LaunchPanelActivity.MODE_AGENT);
+        }
+        showPooledFragment(LaunchPanelActivity.MODE_AGENT, () -> AgentFragment.newInstance(
+                pendingAgentDemoScript,
+                pendingAgentAutoPlay,
+                pendingAgentAutoApprove,
+                pendingAgentSkipGate,
+                pendingAgentPauseAt));
         pendingAgentDemoScript = null;
         pendingAgentAutoPlay = false;
         pendingAgentAutoApprove = false;
@@ -2182,7 +2285,8 @@ public class MainActivity extends AppCompatActivity
             case LaunchPanelActivity.MODE_KEYBOARD_MOUSE:
                 String submode = consumePendingKbMouseSubmode();
                 if (submode == null) {
-                    submode = KeyboardMouseFragment.SUBMODE_TOUCHPAD;
+                    // Restore the last selected submode (keyboard/touchpad/numpad)
+                    submode = KmBasicSubmodePrefs.getSubmode(this);
                 }
                 showKeyboardMouseFragment(submode);
                 break;
@@ -2222,12 +2326,27 @@ public class MainActivity extends AppCompatActivity
                 currentNavMode = LaunchPanelActivity.MODE_KEYBOARD_MOUSE;
                 updateNavSelection();
                 consumePendingKbMouseSubmode();
-                showKeyboardMouseFragment(null);
+                // Restore the last selected submode (keyboard/touchpad/numpad)
+                showKeyboardMouseFragment(KmBasicSubmodePrefs.getSubmode(this));
                 break;
         }
     }
 
     private void updateFragmentsWithPort(UsbSerialPort newPort) {
+        // Notify all pooled fragments that hold a port reference, not just the visible one.
+        // Hidden fragments still retain the old port and would send HID to a stale handle.
+        // Use snapshot to avoid ConcurrentModificationException if onTrimMemory clears pool
+        List<Fragment> fragments = new ArrayList<>(fragmentPool.values());
+        for (Fragment f : fragments) {
+            if (f instanceof CompositeFragment) {
+                ((CompositeFragment) f).applyHostPortToKeyboardViews(newPort);
+            } else if (f instanceof KeyboardMouseFragment) {
+                ((KeyboardMouseFragment) f).onPortChanged(newPort);
+            } else if (f instanceof MouseFragment) {
+                ((MouseFragment) f).setPort(newPort);
+            }
+        }
+        // Also handle non-pooled fragments currently visible (legacy KeyboardFragment etc.)
         Fragment currentFragment = getSupportFragmentManager().findFragmentById(R.id.fragment_container);
         if (currentFragment instanceof KeyboardFragment) {
             ((KeyboardFragment) currentFragment).port = newPort;
@@ -2236,12 +2355,6 @@ public class MainActivity extends AppCompatActivity
             if (keyboardView != null) {
                 keyboardView.setPort(newPort);
             }
-        } else if (currentFragment instanceof CompositeFragment) {
-            ((CompositeFragment) currentFragment).applyHostPortToKeyboardViews(newPort);
-        } else if (currentFragment instanceof KeyboardMouseFragment) {
-            ((KeyboardMouseFragment) currentFragment).onPortChanged(newPort);
-        } else if (currentFragment instanceof MouseFragment) {
-            ((MouseFragment) currentFragment).setPort(newPort);
         }
     }
 

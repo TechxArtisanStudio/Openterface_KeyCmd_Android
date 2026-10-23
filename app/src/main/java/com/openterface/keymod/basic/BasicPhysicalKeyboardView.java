@@ -59,6 +59,18 @@ public class BasicPhysicalKeyboardView extends LinearLayout {
     private int stickyModMask;
     private boolean capsLock;
 
+    /** Cached from SharedPreferences at bind() start — avoids per-key SP reads during rebuild. */
+    private boolean longPressHoldMode;
+
+    /**
+     * Layout that was last built by {@link #bind}. When the layout and target OS are unchanged, we
+     * skip the expensive rebuild (removeAllViews + 6× addRowXxx + inflateKey per key) and only
+     * refresh modifier visuals.
+     */
+    @Nullable private BasicKeyboardLayout lastBuiltLayout;
+    /** Target OS ("macos"/"windows"/etc.) of the last build — bottom row depends on it. */
+    @Nullable private String lastBuiltTargetOs;
+
     @Nullable
     private View shiftKeyLeft;
     @Nullable
@@ -217,6 +229,27 @@ public class BasicPhysicalKeyboardView extends LinearLayout {
         dismissHoldLockPopup();
         handler.removeCallbacks(physicalKeyReleaseRunnable);
         clearChordHoldState();
+        // Cache preference once before rebuilding ~80 keys — avoids repeated SharedPreferences I/O
+        longPressHoldMode = KmBasicKeyboardPrefs.isLongPressSustainedHoldMode(getContext());
+        mainActivity = activity;
+        port = usbPort;
+
+        // Skip expensive rebuild if the layout and target OS haven't changed (submode switch,
+        // orientation change, or onResume). The existing view tree and modifier references remain
+        // valid.
+        BasicKeyboardLayout currentLayout =
+                BasicKeyboardLayoutManager.get(getContext()).getCurrentLayout();
+        String currentTargetOs =
+                activity != null ? activity.getTargetOs().toLowerCase(Locale.US) : "";
+        if (currentLayout == lastBuiltLayout
+                && currentTargetOs.equals(lastBuiltTargetOs)
+                && getChildCount() > 0
+                && activity != null) {
+            refreshModifierVisuals();
+            return;
+        }
+
+        // Layout or target OS changed (or first build): tear down and rebuild the entire keyboard.
         shiftKeyLeft = null;
         shiftKeyRight = null;
         capsKeyView = null;
@@ -225,8 +258,6 @@ public class BasicPhysicalKeyboardView extends LinearLayout {
         ctrlModifierKeys.clear();
         altModifierKeys.clear();
         winModifierKeys.clear();
-        mainActivity = activity;
-        port = usbPort;
         removeAllViews();
         if (activity == null) {
             return;
@@ -238,6 +269,8 @@ public class BasicPhysicalKeyboardView extends LinearLayout {
         addRowQwerty3();
         addRowBottom();
         addLShapeEnterKey(); // Add L-shaped Enter key that spans Row 1 and Row 2
+        lastBuiltLayout = currentLayout;
+        lastBuiltTargetOs = currentTargetOs;
         refreshModifierVisuals();
     }
 
@@ -1270,7 +1303,7 @@ public class BasicPhysicalKeyboardView extends LinearLayout {
             boolean needsShiftForSymbol,
             Supplier<String> previewText) {
         View.OnTouchListener listener;
-        if (KmBasicKeyboardPrefs.isLongPressSustainedHoldMode(getContext())) {
+        if (longPressHoldMode) {
             listener = BasicKeyFeedback.sustainedKeyTouchListener(
                     () -> sendPhysicalKeyDown(hidCode, isLetter, needsShiftForSymbol),
                     this::scheduleReleaseAfterPhysicalKey,

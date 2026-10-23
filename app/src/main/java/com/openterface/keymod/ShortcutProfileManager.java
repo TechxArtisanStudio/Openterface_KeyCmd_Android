@@ -120,7 +120,47 @@ public class ShortcutProfileManager {
             return new ArrayList<>();
         }
         Type type = new TypeToken<List<ShortcutProfile>>(){}.getType();
-        return gson.fromJson(json, type);
+        List<ShortcutProfile> parsed = gson.fromJson(json, type);
+        if (parsed == null) {
+            return new ArrayList<>();
+        }
+        // Gson may not resolve the nested generic List<Shortcut> / List<ShortcutCategory>
+        // inside ShortcutProfile due to Java type erasure — elements can come back as
+        // LinkedTreeMap, causing ClassCastException when accessed as Shortcut.
+        // Re-deserialize with the correct element type to fix this.
+        fixNestedDeserialization(parsed);
+        return parsed;
+    }
+
+    /**
+     * Work around Gson type-erasure for nested generic lists inside ShortcutProfile.
+     * Re-deserializes shortcuts and category shortcuts using explicit TypeTokens so
+     * elements are real Shortcut instances rather than LinkedTreeMap objects.
+     * <p>
+     * Always re-serialize/deserialize — no instanceof check, because R8 may change
+     * instanceof behavior and the old preferences data may still contain
+     * LinkedTreeMap elements from before this fix was deployed.
+     */
+    private void fixNestedDeserialization(List<ShortcutProfile> profileList) {
+        Type shortcutListType = new TypeToken<List<Shortcut>>(){}.getType();
+        for (ShortcutProfile p : profileList) {
+            if (p == null) continue;
+            // Fix flat shortcuts
+            if (p.shortcuts != null && !p.shortcuts.isEmpty()) {
+                String json = gson.toJson(p.shortcuts);
+                p.shortcuts = gson.fromJson(json, shortcutListType);
+            }
+            // Fix category shortcuts
+            if (p.categories != null && !p.categories.isEmpty()) {
+                for (ShortcutCategory cat : p.categories) {
+                    if (cat == null) continue;
+                    if (cat.shortcuts != null && !cat.shortcuts.isEmpty()) {
+                        String json = gson.toJson(cat.shortcuts);
+                        cat.shortcuts = gson.fromJson(json, shortcutListType);
+                    }
+                }
+            }
+        }
     }
 
     /**
@@ -1327,7 +1367,7 @@ public class ShortcutProfileManager {
      */
     public ShortcutProfile getProfileById(String id) {
         for (ShortcutProfile profile : profiles) {
-            if (profile.id.equals(id)) {
+            if (profile.id != null && profile.id.equals(id)) {
                 return profile;
             }
         }

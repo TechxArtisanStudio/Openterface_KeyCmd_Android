@@ -398,6 +398,7 @@ public class CustomKeyboardView extends LinearLayout {
     private int rapidTapModifierCount = 0;
     private long rapidTapModifierLastTapMs = 0L;
     private long lastModifierLockHintToastMs = 0L;
+    private static ShortcutProfileManager cachedShortcutProfileManager;
     private ShortcutProfileManager shortcutProfileManager;
     private final List<TopShortcutPanel> topShortcutPanels = new ArrayList<>();
     private final List<List<Key>> fixedTopRowsPanels = new ArrayList<>();
@@ -687,7 +688,11 @@ public class CustomKeyboardView extends LinearLayout {
     private void init(Context context) {
         setOrientation(VERTICAL);
         setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
-        shortcutProfileManager = new ShortcutProfileManager(context.getApplicationContext());
+        // Use cached ShortcutProfileManager to avoid re-initialization lag when switching layouts
+        if (cachedShortcutProfileManager == null) {
+            cachedShortcutProfileManager = new ShortcutProfileManager(context.getApplicationContext());
+        }
+        shortcutProfileManager = cachedShortcutProfileManager;
         loadTopShortcutDisplayModeFromPrefs(context);
         SharedPreferences appPrefs = context.getSharedPreferences(APP_PREFS_NAME, Context.MODE_PRIVATE);
         if (appPrefs.getBoolean(KEY_SYSTEM_IME_CAPTURE, false)

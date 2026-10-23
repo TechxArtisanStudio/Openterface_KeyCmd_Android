@@ -33,6 +33,7 @@ import com.openterface.keymod.ThemeManager;
 import com.openterface.keymod.util.DisplayCompat;
 import com.openterface.keymod.basic.KmBasicHoldLockController;
 import com.openterface.keymod.fragments.KeyboardMouseSettingsFragment;
+import com.openterface.keymod.prefs.KmBasicSubmodePrefs;
 import com.hoho.android.usbserial.driver.UsbSerialPort;
 
 /**
@@ -528,6 +529,8 @@ public final class KeyboardMouseFragment extends Fragment {
             submode = SUBMODE_KEYBOARD;
         }
         currentSubmode = submode;
+        // Persist the submode so switching away and back restores the user's choice
+        KmBasicSubmodePrefs.setSubmode(requireContext(), submode);
         applyOrientationForCurrentSubmode();
         updateKbMouseHostVisibilityForCurrentState();
         Fragment f = buildChildForSubmode(submode);

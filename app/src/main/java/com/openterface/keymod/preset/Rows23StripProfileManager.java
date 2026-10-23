@@ -81,11 +81,34 @@ public class Rows23StripProfileManager {
             Type type = new TypeToken<List<Rows23StripProfile>>() {}.getType();
             List<Rows23StripProfile> parsed = gson.fromJson(json, type);
             profiles = parsed != null ? new ArrayList<>(parsed) : new ArrayList<>();
+            // Gson cannot resolve the nested generic List<Shortcut> inside Rows23StripProfile
+            // due to Java type erasure — elements come back as LinkedTreeMap, causing
+            // ClassCastException when accessed as Shortcut. Re-deserialize with the correct type.
+            fixShortcutDeserialization(profiles);
         }
         activeProfileId = prefs().getString(KEY_ACTIVE_ID, Rows23StripProfileConstants.DEFAULT_PROFILE_ID);
         normalizeLoaded();
         if (ensureBuiltInProfiles()) {
             save();
+        }
+    }
+
+    /**
+     * Work around Gson type-erasure: re-deserialize each profile's shortcuts list using
+     * an explicit {@code List<Shortcut>} TypeToken so elements are real Shortcut instances
+     * rather than LinkedTreeMap objects.
+     * <p>
+     * Always re-serialize/deserialize — no instanceof check, because R8 may change
+     * instanceof behavior and the old preferences data may still contain
+     * LinkedTreeMap elements from before this fix was deployed.
+     */
+    private void fixShortcutDeserialization(List<Rows23StripProfile> profileList) {
+        Type shortcutsType = new TypeToken<List<Shortcut>>() {}.getType();
+        for (Rows23StripProfile p : profileList) {
+            if (p.shortcuts != null && !p.shortcuts.isEmpty()) {
+                String shortcutsJson = gson.toJson(p.shortcuts);
+                p.shortcuts = gson.fromJson(shortcutsJson, shortcutsType);
+            }
         }
     }
 
