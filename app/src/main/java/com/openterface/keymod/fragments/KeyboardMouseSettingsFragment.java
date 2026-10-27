@@ -5,10 +5,13 @@ import android.os.Bundle;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.AdapterView;
+import android.widget.ArrayAdapter;
 import android.widget.ImageButton;
 import android.widget.RadioButton;
 import android.widget.RadioGroup;
 import android.widget.SeekBar;
+import android.widget.Spinner;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
@@ -150,71 +153,75 @@ public class KeyboardMouseSettingsFragment extends Fragment {
                     public void onStopTrackingTouch(SeekBar seekBar) {}
                 });
 
-        // Keyboard layout selection
-        RadioButton layoutUs = view.findViewById(R.id.km_basic_keyboard_layout_us);
-        RadioButton layoutUk = view.findViewById(R.id.km_basic_keyboard_layout_uk);
-        RadioButton layoutIt = view.findViewById(R.id.km_basic_keyboard_layout_it);
-        RadioButton layoutEsLatam = view.findViewById(R.id.km_basic_keyboard_layout_es_latam);
-        RadioButton layoutEsSpain = view.findViewById(R.id.km_basic_keyboard_layout_es_spain);
-        RadioButton layoutDe = view.findViewById(R.id.km_basic_keyboard_layout_de);
-        RadioButton layoutFr = view.findViewById(R.id.km_basic_keyboard_layout_fr);
-        RadioButton layoutBe = view.findViewById(R.id.km_basic_keyboard_layout_be);
-        RadioButton layoutJp = view.findViewById(R.id.km_basic_keyboard_layout_jp);
-        RadioButton layoutDk = view.findViewById(R.id.km_basic_keyboard_layout_dk);
+        // Keyboard layout selection via Spinner
         BasicKeyboardLayoutManager layoutManager = BasicKeyboardLayoutManager.get(requireContext());
-        BasicKeyboardLayout currentLayout = layoutManager.getCurrentLayout();
-        if (currentLayout == BasicKeyboardLayout.UK_QWERTY) {
-            layoutUk.setChecked(true);
-        } else if (currentLayout == BasicKeyboardLayout.IT_QWERTY) {
-            layoutIt.setChecked(true);
-        } else if (currentLayout == BasicKeyboardLayout.ES_LATAM_QWERTY) {
-            layoutEsLatam.setChecked(true);
-        } else if (currentLayout == BasicKeyboardLayout.ES_SPAIN_QWERTY) {
-            layoutEsSpain.setChecked(true);
-        } else if (currentLayout == BasicKeyboardLayout.DE_QWERTZ) {
-            layoutDe.setChecked(true);
-        } else if (currentLayout == BasicKeyboardLayout.FR_AZERTY) {
-            layoutFr.setChecked(true);
-        } else if (currentLayout == BasicKeyboardLayout.BE_AZERTY) {
-            layoutBe.setChecked(true);
-        } else if (currentLayout == BasicKeyboardLayout.JP_JIS) {
-            layoutJp.setChecked(true);
-        } else if (currentLayout == BasicKeyboardLayout.DK_QWERTY) {
-            layoutDk.setChecked(true);
-        } else {
-            layoutUs.setChecked(true);
-        }
+        Spinner layoutSpinner = view.findViewById(R.id.km_basic_keyboard_layout_spinner);
+        if (layoutSpinner != null) {
+            final BasicKeyboardLayout[] layoutOrder = {
+                    BasicKeyboardLayout.US_QWERTY,
+                    BasicKeyboardLayout.UK_QWERTY,
+                    BasicKeyboardLayout.IT_QWERTY,
+                    BasicKeyboardLayout.ES_LATAM_QWERTY,
+                    BasicKeyboardLayout.ES_SPAIN_QWERTY,
+                    BasicKeyboardLayout.DE_QWERTZ,
+                    BasicKeyboardLayout.FR_AZERTY,
+                    BasicKeyboardLayout.BE_AZERTY,
+                    BasicKeyboardLayout.JP_JIS,
+                    BasicKeyboardLayout.DK_QWERTY
+            };
 
-        RadioGroup layoutGroup = view.findViewById(R.id.km_basic_keyboard_layout_group);
-        layoutGroup.setOnCheckedChangeListener(
-                (group, checkedId) -> {
-                    if (loading) {
+            int[] stringResIds = {
+                    R.string.settings_km_basic_layout_us,
+                    R.string.settings_km_basic_layout_uk,
+                    R.string.settings_km_basic_layout_it,
+                    R.string.settings_km_basic_layout_es_latam,
+                    R.string.settings_km_basic_layout_es_spain,
+                    R.string.settings_km_basic_layout_de,
+                    R.string.settings_km_basic_layout_fr,
+                    R.string.settings_km_basic_layout_be,
+                    R.string.settings_km_basic_layout_jp,
+                    R.string.settings_km_basic_layout_dk
+            };
+            String[] displayNames = new String[layoutOrder.length];
+            for (int i = 0; i < displayNames.length; i++) {
+                displayNames[i] = getString(stringResIds[i]);
+            }
+
+            ArrayAdapter<String> adapter = new ArrayAdapter<>(
+                    requireContext(),
+                    android.R.layout.simple_spinner_item,
+                    displayNames);
+            adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+            layoutSpinner.setAdapter(adapter);
+
+            // Set current selection
+            BasicKeyboardLayout currentLayout = layoutManager.getCurrentLayout();
+            int currentIndex = 0;
+            for (int i = 0; i < layoutOrder.length; i++) {
+                if (layoutOrder[i] == currentLayout) {
+                    currentIndex = i;
+                    break;
+                }
+            }
+            final boolean[] suppressCallback = {true};
+            layoutSpinner.setSelection(currentIndex);
+            suppressCallback[0] = false;
+
+            layoutSpinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+                @Override
+                public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
+                    if (suppressCallback[0] || position < 0 || position >= layoutOrder.length) {
                         return;
                     }
-                    BasicKeyboardLayout selectedLayout;
-                    if (checkedId == R.id.km_basic_keyboard_layout_uk) {
-                        selectedLayout = BasicKeyboardLayout.UK_QWERTY;
-                    } else if (checkedId == R.id.km_basic_keyboard_layout_it) {
-                        selectedLayout = BasicKeyboardLayout.IT_QWERTY;
-                    } else if (checkedId == R.id.km_basic_keyboard_layout_es_latam) {
-                        selectedLayout = BasicKeyboardLayout.ES_LATAM_QWERTY;
-                    } else if (checkedId == R.id.km_basic_keyboard_layout_es_spain) {
-                        selectedLayout = BasicKeyboardLayout.ES_SPAIN_QWERTY;
-                    } else if (checkedId == R.id.km_basic_keyboard_layout_de) {
-                        selectedLayout = BasicKeyboardLayout.DE_QWERTZ;
-                    } else if (checkedId == R.id.km_basic_keyboard_layout_fr) {
-                        selectedLayout = BasicKeyboardLayout.FR_AZERTY;
-                    } else if (checkedId == R.id.km_basic_keyboard_layout_be) {
-                        selectedLayout = BasicKeyboardLayout.BE_AZERTY;
-                    } else if (checkedId == R.id.km_basic_keyboard_layout_jp) {
-                        selectedLayout = BasicKeyboardLayout.JP_JIS;
-                    } else if (checkedId == R.id.km_basic_keyboard_layout_dk) {
-                        selectedLayout = BasicKeyboardLayout.DK_QWERTY;
-                    } else {
-                        selectedLayout = BasicKeyboardLayout.US_QWERTY;
-                    }
-                    layoutManager.setLayout(selectedLayout);
-                });
+                    layoutManager.setLayout(layoutOrder[position]);
+                }
+
+                @Override
+                public void onNothingSelected(AdapterView<?> parent) {
+                    // no-op
+                }
+            });
+        }
 
         return view;
     }

@@ -76,6 +76,12 @@
     <string name="km_pro_settings_section_profile_summary">Catalog and favorites for row 1 use the selected profile. Manage profiles in Shortcut Hub.</string>
     <string name="km_pro_settings_profile_field_hint">Active profile</string>
 
+    <!-- KM Pro keyboard layout -->
+    <string name="km_pro_settings_section_keyboard_layout">Keyboard layout</string>
+    <string name="km_pro_settings_section_keyboard_layout_summary">Choose between US (ANSI) and UK (ISO) keyboard layouts. UK layout adds the #~ key, shorter Shift, and L-shaped Enter key per ISO standard.</string>
+    <string name="km_pro_layout_us">US (ANSI)</string>
+    <string name="km_pro_layout_uk">UK (ISO)</string>
+
     <string name="settings_language_section_title">Language</string>
     <string name="settings_app_language_label">App language</string>
     <string name="app_language_follow_system">Follow system language</string>
