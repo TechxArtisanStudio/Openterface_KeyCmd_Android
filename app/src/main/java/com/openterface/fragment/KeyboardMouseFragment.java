@@ -529,8 +529,11 @@ public final class KeyboardMouseFragment extends Fragment {
             submode = SUBMODE_KEYBOARD;
         }
         currentSubmode = submode;
-        // Persist the submode so switching away and back restores the user's choice
-        KmBasicSubmodePrefs.setSubmode(requireContext(), submode);
+        // Persist the submode so switching away and back restores the user's choice.
+        // Skip "settings" because it's an overlay, not a real tab (keyboard/touchpad/numpad).
+        if (!SUBMODE_SETTINGS.equals(submode)) {
+            KmBasicSubmodePrefs.setSubmode(requireContext(), submode);
+        }
         applyOrientationForCurrentSubmode();
         updateKbMouseHostVisibilityForCurrentState();
         Fragment f = buildChildForSubmode(submode);
