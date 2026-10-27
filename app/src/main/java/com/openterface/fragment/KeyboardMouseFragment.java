@@ -1,6 +1,7 @@
 package com.openterface.fragment;
 
 import android.app.Activity;
+import android.content.Context;
 import android.content.pm.ActivityInfo;
 import android.content.res.Configuration;
 import android.content.res.ColorStateList;
@@ -132,6 +133,14 @@ public final class KeyboardMouseFragment extends Fragment {
                 String s = normalizeKmBasicSubmode(args.getString(ARG_INITIAL_SUBMODE));
                 if (s != null && isKnownSubmode(s)) {
                     currentSubmode = s;
+                }
+            } else {
+                // No explicit initial submode: restore the user's last-selected submode from prefs
+                // (defaults to "touchpad" on first launch) instead of the field default "keyboard",
+                // which would otherwise overwrite the prefs in onViewCreated → showSubmode.
+                Context ctx = getContext();
+                if (ctx != null) {
+                    currentSubmode = KmBasicSubmodePrefs.getSubmode(ctx);
                 }
             }
         }
@@ -474,6 +483,15 @@ public final class KeyboardMouseFragment extends Fragment {
         showSubmode(submode);
     }
 
+    /**
+     * Switch submode for guide/tutorial purposes WITHOUT persisting to prefs.
+     * The user's actual preference stays intact, so after the tutorial ends
+     * the previously selected submode is still remembered.
+     */
+    public void requestSubmodeForGuide(@NonNull String submode) {
+        showSubmode(submode, false);
+    }
+
     @NonNull
     public String getCurrentSubmodePublic() {
         return currentSubmode;
@@ -524,6 +542,10 @@ public final class KeyboardMouseFragment extends Fragment {
     }
 
     private void showSubmode(@NonNull String submode) {
+        showSubmode(submode, true);
+    }
+
+    private void showSubmode(@NonNull String submode, boolean persist) {
         submode = normalizeKmBasicSubmode(submode);
         if (!isKnownSubmode(submode)) {
             submode = SUBMODE_KEYBOARD;
@@ -531,7 +553,7 @@ public final class KeyboardMouseFragment extends Fragment {
         currentSubmode = submode;
         // Persist the submode so switching away and back restores the user's choice.
         // Skip "settings" because it's an overlay, not a real tab (keyboard/touchpad/numpad).
-        if (!SUBMODE_SETTINGS.equals(submode)) {
+        if (!SUBMODE_SETTINGS.equals(submode) && persist) {
             KmBasicSubmodePrefs.setSubmode(requireContext(), submode);
         }
         applyOrientationForCurrentSubmode();

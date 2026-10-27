@@ -2571,7 +2571,9 @@ public class MainActivity extends AppCompatActivity
     public void ensureKmBasicKeyboardSubmodeForGuide() {
         Fragment f = getSupportFragmentManager().findFragmentById(R.id.fragment_container);
         if (f instanceof KeyboardMouseFragment) {
-            ((KeyboardMouseFragment) f).requestSubmode(KeyboardMouseFragment.SUBMODE_KEYBOARD);
+            // Do NOT persist: the tutorial's forced keyboard view must not overwrite the
+            // user's own submode preference (touchpad by default).
+            ((KeyboardMouseFragment) f).requestSubmodeForGuide(KeyboardMouseFragment.SUBMODE_KEYBOARD);
             getSupportFragmentManager().executePendingTransactions();
         }
     }
@@ -2824,6 +2826,10 @@ public class MainActivity extends AppCompatActivity
             return;
         }
 
+        // Remember the user's actual submode before the tutorial forces the keyboard view,
+        // so it can be restored once the guide is dismissed.
+        String userSubmode = KmBasicSubmodePrefs.getSubmode(this);
+
         // Start the tutorial with the landscape keyboard interface as the background.
         // This ensures the first thing the user sees is the full keyboard layout in landscape,
         // rather than whichever submode they happened to be in before.
@@ -2832,6 +2838,9 @@ public class MainActivity extends AppCompatActivity
 
         TutorialOverlay overlay = new TutorialOverlay(this);
         overlay.setMarkBasicQuickStartPrefOnDismiss(markBasicPrefOnDismiss);
+        // Restore the user's own submode when the guide closes (the forced keyboard view
+        // must not become their remembered preference).
+        overlay.setOnDismissExtra(() -> restoreKmBasicSubmodeAfterGuide(userSubmode));
 
         TutorialOverlay.Step[] steps = ModeTutorialSteps.kmBasicQuickStart(this);
 
@@ -2843,6 +2852,17 @@ public class MainActivity extends AppCompatActivity
                 overlay,
                 new ViewGroup.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+    }
+
+    /** Restores the KM Basic submode the user had before a guide/tutorial forced another view. */
+    private void restoreKmBasicSubmodeAfterGuide(@Nullable String submode) {
+        if (submode == null) {
+            return;
+        }
+        Fragment f = getSupportFragmentManager().findFragmentById(R.id.fragment_container);
+        if (f instanceof KeyboardMouseFragment) {
+            ((KeyboardMouseFragment) f).requestSubmode(submode);
+        }
     }
 
     /**
