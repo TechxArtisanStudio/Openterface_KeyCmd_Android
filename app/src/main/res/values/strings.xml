@@ -82,6 +82,54 @@
     <string name="km_pro_layout_us">US (ANSI)</string>
     <string name="km_pro_layout_uk">UK (ISO)</string>
 
+    <!-- Layout probe (shared by Compose & Send and Settings) -->
+    <string name="layout_probe_title">Layout probe</string>
+    <string name="layout_probe_send_chars">Send probe characters</string>
+    <string name="layout_probe_send_backspaces">Send backspaces</string>
+    <string name="layout_probe_not_connected">Not connected to target device</string>
+    <string name="layout_probe_sent">Probe sent. Check target device.</string>
+    <string name="layout_probe_backspaces_sent">Backspaces sent.</string>
+    <string name="layout_probe_verify_title">Keyboard layout detection</string>
+    <string name="layout_probe_verify_message">Before starting, please ensure:\n\nTarget device has an input field open\n   (Notepad, text editor, browser search box, etc.)\n\nCursor is blinking in the input field\n\nAfter sending, probe characters will appear\n   in the target device\'s input field\n\nTip: Probe characters will be auto-cleared when done</string>
+    <string name="layout_probe_verify_skip">Skip</string>
+    <string name="layout_probe_verify_send_probe">Start Detection</string>
+    <string name="layout_probe_check_title">Please check target device</string>
+    <string name="layout_probe_check_message">Characters have been sent to the target device.\n\nPlease check what characters appeared in the input field.</string>
+    <string name="layout_probe_check_ok">I see the characters</string>
+    <string name="layout_probe_what_do_you_see">What do you see on target device?</string>
+    <string name="layout_probe_result_qwerty">qwerty</string>
+    <string name="layout_probe_result_azerty">azerty</string>
+    <string name="layout_probe_result_qwertz">qwertz</string>
+    <string name="layout_probe_result_other">Other</string>
+    <string name="layout_probe_status_prefix">Layout:</string>
+    <string name="layout_probe_recheck">Re-check</string>
+    <string name="layout_probe_auto_switched">Switched to %1$s</string>
+    <string name="layout_probe_need_precision">Need more precision?</string>
+    <string name="layout_probe_run_detailed">Run detailed probe (7 more steps)</string>
+    <string name="layout_probe_select_specific">Select specific layout</string>
+    <string name="layout_probe_family_qwerty">QWERTY family</string>
+    <string name="layout_probe_family_azerty">AZERTY family</string>
+    <string name="layout_probe_family_qwertz">QWERTZ family</string>
+    <string name="layout_probe_layout_us">US QWERTY</string>
+    <string name="layout_probe_layout_uk">UK QWERTY</string>
+    <string name="layout_probe_layout_it">Italian</string>
+    <string name="layout_probe_layout_es">Spanish (Spain)</string>
+    <string name="layout_probe_layout_dk">Danish</string>
+    <string name="layout_probe_layout_de">German QWERTZ</string>
+    <string name="layout_probe_layout_fr">French AZERTY</string>
+    <string name="layout_probe_layout_be">Belgian AZERTY</string>
+    <string name="layout_probe_layout_jp">Japanese JIS</string>
+    <string name="layout_probe_other">Other</string>
+    <string name="layout_probe_detailed_title">Detailed probe</string>
+    <string name="layout_probe_detailed_message">Send additional test keys for precise layout detection.\n\nPlease keep the target device input field focused.</string>
+    <string name="layout_probe_step_of">Step %1$d of 8</string>
+    <string name="layout_probe_detailed_hint">What do you see?</string>
+    <string name="layout_probe_detailed_run_full">Run Full Detailed Probe (7 groups)</string>
+    <!-- Detection complete dialog -->
+    <string name="layout_probe_complete_title">Detection complete</string>
+    <string name="layout_probe_complete_message">Detected layout: %1$s\n\nThe keyboard has been switched to this layout.</string>
+    <string name="layout_probe_complete_redetect">Re-detect</string>
+
     <string name="settings_language_section_title">Language</string>
     <string name="settings_app_language_label">App language</string>
     <string name="app_language_follow_system">Follow system language</string>

@@ -1,6 +1,7 @@
 package com.openterface.fragment;
 
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.content.res.ColorStateList;
 import android.content.res.Configuration;
 import android.os.Build;
@@ -16,6 +17,7 @@ import android.view.WindowManager;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
+import android.widget.ImageView;
 import android.widget.Toast;
 
 import androidx.annotation.NonNull;
@@ -25,6 +27,7 @@ import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.fragment.app.Fragment;
+import androidx.preference.PreferenceManager;
 
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.color.MaterialColors;
@@ -37,13 +40,17 @@ import com.openterface.keymod.MainActivity;
 import com.openterface.keymod.R;
 import com.openterface.keymod.ThemeManager;
 import com.openterface.keymod.basic.KmBasicHoldLockController;
+import com.openterface.keymod.basic.KmBasicKeyboardPrefs;
 import com.openterface.keymod.compose.SavedTextItem;
 import com.openterface.keymod.compose.SavedTextRepository;
+import com.openterface.keymod.keyboard.BasicKeyboardLayout;
+import com.openterface.keymod.keyboard.BasicKeyboardLayoutManager;
 import com.openterface.keymod.prefs.KmProComposeDraftRetentionPrefs;
 import com.openterface.keymod.prefs.KmProEmbeddedComposeDraftHolder;
 import com.openterface.keymod.util.ComposeSendPreviewDialog;
 import com.openterface.keymod.util.ComposeSendWarningDialog;
 import com.openterface.keymod.util.HidTextKeystrokeSender;
+import com.openterface.keymod.util.LayoutProbeHelper;
 import com.openterface.keymod.util.MacUnicodeHexAuditFlow;
 import com.openterface.keymod.util.ImeComposeSendGate;
 import com.openterface.keymod.util.NonAsciiTextHighlighter;
@@ -131,6 +138,548 @@ public class BasicComposeFragment extends Fragment implements ImeSavedTextFragme
         return a != null && a.getBoolean(ARG_EMBEDDED_IN_KM_PRO, false);
     }
 
+    // Layout probe fields
+    @Nullable private View layoutProbeStatus;
+    @Nullable private android.widget.TextView layoutProbeText;
+    @Nullable private ImageView layoutProbeDropdown;
+    @Nullable private MaterialButton layoutProbeRecheckBtn;
+    private static final String PREF_LAST_PROBE_RESULT = "layout_probe_last_result";
+    private static final String PREF_LAST_PROBE_TIME = "layout_probe_last_time";
+    private static final long PROBE_VALIDITY_MS = 24 * 60 * 60 * 1000L; // 24 hours
+    /** Group 1 result from simple probe: "qwerty", "azerty", or "qwertz" */
+    private String probeGroup1Result;
+
+    private String getLayoutDisplayName(BasicKeyboardLayout layout) {
+        if (layout == null) return "Unknown";
+        switch (layout) {
+            case US_QWERTY: return "US QWERTY";
+            case UK_QWERTY: return "UK QWERTY";
+            case IT_QWERTY: return "IT QWERTY";
+            case ES_LATAM_QWERTY: return "ES (Latin America)";
+            case ES_SPAIN_QWERTY: return "ES (Spain)";
+            case DE_QWERTZ: return "DE QWERTZ";
+            case FR_AZERTY: return "FR AZERTY";
+            case BE_AZERTY: return "BE AZERTY";
+            case JP_JIS: return "JP JIS";
+            case DK_QWERTY: return "DK QWERTY";
+            default: return layout.name();
+        }
+    }
+
+    private void refreshLayoutProbeStatus() {
+        if (layoutProbeStatus == null || layoutProbeText == null) return;
+        SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(requireContext());
+        String lastResult = prefs.getString(PREF_LAST_PROBE_RESULT, null);
+        long lastTime = prefs.getLong(PREF_LAST_PROBE_TIME, 0);
+        long now = System.currentTimeMillis();
+
+        if (lastResult == null || lastTime == 0 || (now - lastTime) > PROBE_VALIDITY_MS) {
+            BasicKeyboardLayout currentLayout = BasicKeyboardLayoutManager.get(requireContext()).getCurrentLayout();
+            layoutProbeText.setText(getString(R.string.layout_probe_status_prefix) + " " + getLayoutDisplayName(currentLayout));
+            layoutProbeStatus.setVisibility(View.VISIBLE);
+        } else {
+            layoutProbeText.setText(getString(R.string.layout_probe_status_prefix) + " " + lastResult + " ✓");
+            layoutProbeStatus.setVisibility(View.VISIBLE);
+        }
+    }
+
+    private void showLayoutProbeVerifyDialog(MainActivity ma, ConnectionManager cm, String text, boolean editorIsSourceBuffer) {
+        View dialogView = getLayoutInflater().inflate(R.layout.dialog_layout_probe_initial, null);
+        new MaterialAlertDialogBuilder(requireContext())
+                .setTitle(R.string.layout_probe_verify_title)
+                .setView(dialogView)
+                .setPositiveButton(R.string.layout_probe_verify_send_probe, (dialog, which) -> {
+                    sendProbeAndShowSelection(ma, cm, text, editorIsSourceBuffer);
+                })
+                .setNegativeButton(R.string.layout_probe_verify_skip, (dialog, which) -> {
+                    startSend(ma, cm, text, editorIsSourceBuffer, false);
+                })
+                .setCancelable(false)
+                .show();
+    }
+
+    private void sendProbeAndShowSelection(MainActivity ma, ConnectionManager cm, String text, boolean editorIsSourceBuffer) {
+        LayoutProbeHelper.sendProbeCharacters(requireContext(), cm);
+
+        getView().postDelayed(() -> {
+            new MaterialAlertDialogBuilder(requireContext())
+                    .setTitle(R.string.layout_probe_check_title)
+                    .setMessage(R.string.layout_probe_check_message)
+                    .setPositiveButton(R.string.layout_probe_check_ok, (dialog, which) -> {
+                        showLayoutSelectionDialog(ma, cm, text, editorIsSourceBuffer);
+                    })
+                    .setCancelable(false)
+                    .show();
+        }, 800);
+    }
+
+    private void showLayoutSelectionDialog(MainActivity ma, ConnectionManager cm, String text, boolean editorIsSourceBuffer) {
+        String[] options = {
+                getString(R.string.layout_probe_result_qwerty),
+                getString(R.string.layout_probe_result_azerty),
+                getString(R.string.layout_probe_result_qwertz),
+                getString(R.string.layout_probe_result_other)
+        };
+
+        new MaterialAlertDialogBuilder(requireContext())
+                .setTitle(R.string.layout_probe_what_do_you_see)
+                .setItems(options, (dialog, which) -> {
+                    // Save Group 1 result for detailed probe matching
+                    probeGroup1Result = options[which];
+
+                    // User selected a layout family - now show detailed confirmation
+                    BasicKeyboardLayout familyDefault;
+                    String[] detailedOptions;
+                    BasicKeyboardLayout[] detailedLayouts;
+
+                    switch (which) {
+                        case 0: // QWERTY family
+                            detailedOptions = new String[] {
+                                    getString(R.string.layout_probe_layout_us),
+                                    getString(R.string.layout_probe_layout_uk),
+                                    getString(R.string.layout_probe_layout_it),
+                                    getString(R.string.layout_probe_layout_es),
+                                    getString(R.string.layout_probe_layout_dk),
+                                    getString(R.string.layout_probe_layout_jp),
+                                    getString(R.string.layout_probe_other)
+                            };
+                            detailedLayouts = new BasicKeyboardLayout[] {
+                                    BasicKeyboardLayout.US_QWERTY,
+                                    BasicKeyboardLayout.UK_QWERTY,
+                                    BasicKeyboardLayout.IT_QWERTY,
+                                    BasicKeyboardLayout.ES_SPAIN_QWERTY,
+                                    BasicKeyboardLayout.DK_QWERTY,
+                                    BasicKeyboardLayout.JP_JIS,
+                                    null // Other
+                            };
+                            familyDefault = BasicKeyboardLayout.US_QWERTY;
+                            break;
+                        case 1: // AZERTY family
+                            detailedOptions = new String[] {
+                                    getString(R.string.layout_probe_layout_fr),
+                                    getString(R.string.layout_probe_layout_be),
+                                    getString(R.string.layout_probe_other)
+                            };
+                            detailedLayouts = new BasicKeyboardLayout[] {
+                                    BasicKeyboardLayout.FR_AZERTY,
+                                    BasicKeyboardLayout.BE_AZERTY,
+                                    null // Other
+                            };
+                            familyDefault = BasicKeyboardLayout.FR_AZERTY;
+                            break;
+                        case 2: // QWERTZ family
+                            detailedOptions = new String[] {
+                                    getString(R.string.layout_probe_layout_de),
+                                    getString(R.string.layout_probe_other)
+                            };
+                            detailedLayouts = new BasicKeyboardLayout[] {
+                                    BasicKeyboardLayout.DE_QWERTZ,
+                                    null // Other
+                            };
+                            familyDefault = BasicKeyboardLayout.DE_QWERTZ;
+                            break;
+                        default: // Other - skip detailed, use US QWERTY
+                            familyDefault = BasicKeyboardLayout.US_QWERTY;
+                            detailedOptions = null;
+                            detailedLayouts = null;
+                            break;
+                    }
+
+                    if (detailedOptions == null || detailedLayouts == null) {
+                        // User selected "Other" at family level, skip detailed
+                        applyProbeResult(familyDefault, options[which], cm);
+                        return;
+                    }
+
+                    // Show detailed layout selection
+                    showDetailedLayoutSelectionDialog(detailedOptions, detailedLayouts, familyDefault, cm);
+                })
+                .setOnCancelListener(dialog -> {
+                    // User cancelled, don't send
+                })
+                .show();
+    }
+
+    private void showDetailedLayoutSelectionDialog(String[] options, BasicKeyboardLayout[] layouts, BasicKeyboardLayout fallback, ConnectionManager cm) {
+        // Add "Run detailed probe" option at the end
+        String[] extendedOptions = new String[options.length + 1];
+        System.arraycopy(options, 0, extendedOptions, 0, options.length);
+        extendedOptions[options.length] = getString(R.string.layout_probe_run_detailed);
+
+        new MaterialAlertDialogBuilder(requireContext())
+                .setTitle(R.string.layout_probe_select_specific)
+                .setItems(extendedOptions, (dialog, which) -> {
+                    if (which == options.length) {
+                        // User selected "Run detailed probe"
+                        startDetailedProbe(cm);
+                        return;
+                    }
+                    BasicKeyboardLayout selected = layouts[which];
+                    if (selected == null) {
+                        selected = fallback; // Use family default for "Other"
+                    }
+                    String resultText = getLayoutDisplayName(selected);
+                    applyProbeResult(selected, resultText, cm);
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    private void startDetailedProbe(ConnectionManager cm) {
+        // Clear Group 1 first, then send Group 2
+        LayoutProbeHelper.sendBackspaces(requireContext(), cm);
+        getView().postDelayed(() -> {
+            LayoutProbeHelper.sendProbeCharactersGroup2(requireContext(), cm);
+            getView().postDelayed(() -> {
+                showDetailedProbeGroup2Dialog(cm);
+            }, 1500);
+        }, 800);
+    }
+
+    private void showDetailedProbeGroup2Dialog(ConnectionManager cm) {
+        new MaterialAlertDialogBuilder(requireContext())
+                .setTitle(getString(R.string.layout_probe_step_of, 2))
+                .setItems(new String[] { "asdf", "qsdf", getString(R.string.layout_probe_other) }, (dialog, which) -> {
+                    String group2Result;
+                    switch (which) {
+                        case 0: group2Result = "asdf"; break;
+                        case 1: group2Result = "qsdf"; break;
+                        default: group2Result = "other"; break;
+                    }
+                    continueDetailedProbeGroup3(cm, group2Result);
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    private void continueDetailedProbeGroup3(ConnectionManager cm, String group2Result) {
+        // Clear Group 2, then send Group 3
+        LayoutProbeHelper.sendBackspacesGroup23(requireContext(), cm);
+        getView().postDelayed(() -> {
+            LayoutProbeHelper.sendProbeCharactersGroup3(requireContext(), cm);
+            getView().postDelayed(() -> {
+                showDetailedProbeGroup3Dialog(cm, group2Result);
+            }, 1500);
+        }, 800);
+    }
+
+    private void showDetailedProbeGroup3Dialog(ConnectionManager cm, String group2Result) {
+        new MaterialAlertDialogBuilder(requireContext())
+                .setTitle(getString(R.string.layout_probe_step_of, 3))
+                .setItems(new String[] { "zxcv", "wxcv", "yxcv", getString(R.string.layout_probe_other) }, (dialog, which) -> {
+                    String group3Result;
+                    switch (which) {
+                        case 0: group3Result = "zxcv"; break;
+                        case 1: group3Result = "wxcv"; break;
+                        case 2: group3Result = "yxcv"; break;
+                        default: group3Result = "other"; break;
+                    }
+                    continueDetailedProbeGroup4(cm, group2Result, group3Result);
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    private void continueDetailedProbeGroup4(ConnectionManager cm, String group2Result, String group3Result) {
+        // Clear Group 3, then send Group 4
+        LayoutProbeHelper.sendBackspacesGroup23(requireContext(), cm);
+        getView().postDelayed(() -> {
+            LayoutProbeHelper.sendProbeCharactersGroup4(requireContext(), cm);
+            getView().postDelayed(() -> {
+                showDetailedProbeGroup4Dialog(cm, group2Result, group3Result);
+            }, 1500);
+        }, 800);
+    }
+
+    private void showDetailedProbeGroup4Dialog(ConnectionManager cm, String group2Result, String group3Result) {
+        new MaterialAlertDialogBuilder(requireContext())
+                .setTitle(getString(R.string.layout_probe_step_of, 4))
+                .setItems(new String[] { "12345", "§!\"çà", getString(R.string.layout_probe_other) }, (dialog, which) -> {
+                    String group4Result;
+                    switch (which) {
+                        case 0: group4Result = "12345"; break;
+                        case 1: group4Result = "12345alt"; break;
+                        default: group4Result = "other"; break;
+                    }
+                    continueDetailedProbeGroup5(cm, group2Result, group3Result, group4Result);
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    private void continueDetailedProbeGroup5(ConnectionManager cm, String group2Result, String group3Result, String group4Result) {
+        // Clear Group 4, then send Group 5
+        LayoutProbeHelper.sendBackspacesGroup456(requireContext(), cm);
+        getView().postDelayed(() -> {
+            LayoutProbeHelper.sendProbeCharactersGroup5(requireContext(), cm);
+            getView().postDelayed(() -> {
+                showDetailedProbeGroup5Dialog(cm, group2Result, group3Result, group4Result);
+            }, 1500);
+        }, 800);
+    }
+
+    private void showDetailedProbeGroup5Dialog(ConnectionManager cm, String group2Result, String group3Result, String group4Result) {
+        new MaterialAlertDialogBuilder(requireContext())
+                .setTitle(getString(R.string.layout_probe_step_of, 5))
+                .setItems(new String[] { "ioplkj", "ioplkj with different symbols", getString(R.string.layout_probe_other) }, (dialog, which) -> {
+                    String group5Result;
+                    switch (which) {
+                        case 0: group5Result = "ioplkj"; break;
+                        case 1: group5Result = "ioplkjalt"; break;
+                        default: group5Result = "other"; break;
+                    }
+                    continueDetailedProbeGroup6(cm, group2Result, group3Result, group4Result, group5Result);
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    private void continueDetailedProbeGroup6(ConnectionManager cm, String group2Result, String group3Result, String group4Result, String group5Result) {
+        // Clear Group 5, then send Group 6
+        LayoutProbeHelper.sendBackspacesGroup456(requireContext(), cm);
+        getView().postDelayed(() -> {
+            LayoutProbeHelper.sendProbeCharactersGroup6(requireContext(), cm);
+            getView().postDelayed(() -> {
+                showDetailedProbeGroup6Dialog(cm, group2Result, group3Result, group4Result, group5Result);
+            }, 1500);
+        }, 800);
+    }
+
+    private void showDetailedProbeGroup6Dialog(ConnectionManager cm, String group2Result, String group3Result, String group4Result, String group5Result) {
+        new MaterialAlertDialogBuilder(requireContext())
+                .setTitle(getString(R.string.layout_probe_step_of, 6))
+                .setItems(new String[] { "!@#$%", "!\"£$%", "!\"§$%", "!\"#¤%", "!\"·$%", "!\"#$%", getString(R.string.layout_probe_other) }, (dialog, which) -> {
+                    String group6Result;
+                    switch (which) {
+                        case 0: group6Result = "!@#$%"; break;
+                        case 1: group6Result = "!\"£$%"; break;
+                        case 2: group6Result = "!\"§$%"; break;
+                        case 3: group6Result = "!\"#¤%"; break;
+                        case 4: group6Result = "!\"·$%"; break;
+                        case 5: group6Result = "!\"#$%"; break;
+                        default: group6Result = "other"; break;
+                    }
+                    continueDetailedProbeGroup7(cm, group2Result, group3Result, group4Result, group5Result, group6Result);
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    private void continueDetailedProbeGroup7(ConnectionManager cm, String group2Result, String group3Result, String group4Result, String group5Result, String group6Result) {
+        // Clear Group 6, then send Group 7
+        LayoutProbeHelper.sendBackspacesGroup456(requireContext(), cm);
+        getView().postDelayed(() -> {
+            LayoutProbeHelper.sendProbeCharactersGroup7(requireContext(), cm);
+            getView().postDelayed(() -> {
+                showDetailedProbeGroup7Dialog(cm, group2Result, group3Result, group4Result, group5Result, group6Result);
+            }, 1500);
+        }, 800);
+    }
+
+    private void showDetailedProbeGroup7Dialog(ConnectionManager cm, String group2Result, String group3Result, String group4Result, String group5Result, String group6Result) {
+        new MaterialAlertDialogBuilder(requireContext())
+                .setTitle(getString(R.string.layout_probe_step_of, 7))
+                .setItems(new String[] { "!", "=", getString(R.string.layout_probe_other) }, (dialog, which) -> {
+                    String group7Result;
+                    switch (which) {
+                        case 0: group7Result = "!"; break;
+                        case 1: group7Result = "="; break;
+                        default: group7Result = "other"; break;
+                    }
+                    continueDetailedProbeGroup8(cm, group2Result, group3Result, group4Result, group5Result, group6Result, group7Result);
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    private void continueDetailedProbeGroup8(ConnectionManager cm, String group2Result, String group3Result, String group4Result, String group5Result, String group6Result, String group7Result) {
+        // Clear Group 7, then send Group 8
+        LayoutProbeHelper.sendBackspacesGroup7(requireContext(), cm);
+        getView().postDelayed(() -> {
+            LayoutProbeHelper.sendProbeCharactersGroup8(requireContext(), cm);
+            getView().postDelayed(() -> {
+                showDetailedProbeGroup8Dialog(cm, group2Result, group3Result, group4Result, group5Result, group6Result, group7Result);
+            }, 1500);
+        }, 800);
+    }
+
+    private void showDetailedProbeGroup8Dialog(ConnectionManager cm, String group2Result, String group3Result, String group4Result, String group5Result, String group6Result, String group7Result) {
+        new MaterialAlertDialogBuilder(requireContext())
+                .setTitle(getString(R.string.layout_probe_step_of, 8))
+                .setItems(new String[] { ";=", "òì", "Ñ¡", "+^", getString(R.string.layout_probe_other) }, (dialog, which) -> {
+                    String group8Result;
+                    switch (which) {
+                        case 0: group8Result = ";="; break;
+                        case 1: group8Result = "òì"; break;
+                        case 2: group8Result = "Ñ¡"; break;
+                        case 3: group8Result = "+^"; break;
+                        default: group8Result = "other"; break;
+                    }
+                    finishDetailedProbe(cm, group2Result, group3Result, group4Result, group5Result, group6Result, group7Result, group8Result);
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    private void finishDetailedProbe(ConnectionManager cm, String group2Result, String group3Result, String group4Result, String group5Result, String group6Result, String group7Result, String group8Result) {
+        // Match layout based on all 8 group results
+        BasicKeyboardLayout detectedLayout = matchLayoutFromProbeResults(group2Result, group3Result, group4Result, group5Result, group6Result, group7Result, group8Result);
+        String resultText = getLayoutDisplayName(detectedLayout);
+
+        // Clear Group 8
+        LayoutProbeHelper.sendBackspacesGroup8(requireContext(), cm);
+
+        // Show completion dialog with detected layout
+        new MaterialAlertDialogBuilder(requireContext())
+                .setTitle(R.string.layout_probe_complete_title)
+                .setMessage(getString(R.string.layout_probe_complete_message, resultText))
+                .setPositiveButton(android.R.string.ok, (dialog, which) -> {
+                    applyProbeResult(detectedLayout, resultText, cm);
+                })
+                .setNegativeButton(R.string.layout_probe_complete_redetect, (dialog, which) -> {
+                    // User wants to re-detect, start from Group 1 again
+                    showLayoutProbeVerifyDialog(null, cm, "", false);
+                })
+                .show();
+    }
+
+    private BasicKeyboardLayout matchLayoutFromProbeResults(String group2, String group3, String group4, String group5, String group6, String group7, String group8) {
+        // Verified probe results per layout (from BasicKeyboardLayout.java):
+        //
+        // Group 1: qwerty (US/UK/IT/ES_LATAM/ES_SPAIN/JP/DK) / azerty (FR/BE) / qwertz (DE)
+        // Group 2: asdf (QWERTY/QWERTZ) / qsdf (AZERTY)
+        // Group 3: zxcv (QWERTY) / wxcv (AZERTY) / yxcv (QWERTZ)
+        // Group 6 (Shift+1..5): !@#$% (US) / !"£$% (UK,IT) / !"§$% (DE) / !"#¤% (DK) / !"·$% (ES_SPAIN) / !"#$% (ES_LATAM,JP)
+        // Group 7 (HID 0x38): ! (FR) / = (BE) / - (IT/ES_LATAM/DE/ES_SPAIN/DK) / / (US/UK/JP)
+        // Group 8 (HID 0x33+0x2E): ;= (US,UK) / òì (IT) / Ñ¡ (ES_SPAIN,ES_LATAM) / +^ (JP) / æ´ (DK)
+
+        // AZERTY family: Group 1 = "azerty" or Group 2 = "qsdf" or Group 3 = "wxcv"
+        if ("azerty".equals(probeGroup1Result) || "qsdf".equals(group2) || "wxcv".equals(group3)) {
+            // Use Group 7 to distinguish FR from BE
+            if ("=".equals(group7)) {
+                return BasicKeyboardLayout.BE_AZERTY;
+            }
+            return BasicKeyboardLayout.FR_AZERTY;
+        }
+
+        // QWERTZ family: Group 1 = "qwertz" or Group 3 = "yxcv"
+        if ("qwertz".equals(probeGroup1Result) || "yxcv".equals(group3)) {
+            return BasicKeyboardLayout.DE_QWERTZ;
+        }
+
+        // QWERTY family: Group 1 = "qwerty" or Group 2 = "asdf" or Group 3 = "zxcv"
+        if ("qwerty".equals(probeGroup1Result) || "asdf".equals(group2) || "zxcv".equals(group3)) {
+            // Use Group 6 first for layouts with unique Shift+number patterns
+            if ("!\"§$%".equals(group6)) {
+                return BasicKeyboardLayout.DE_QWERTZ;
+            }
+            if ("!\"#¤%".equals(group6)) {
+                return BasicKeyboardLayout.DK_QWERTY;
+            }
+            if ("!\"·$%".equals(group6)) {
+                return BasicKeyboardLayout.ES_SPAIN_QWERTY;
+            }
+
+            // Use Group 8 as primary discriminator for remaining QWERTY layouts
+            if ("òì".equals(group8)) {
+                return BasicKeyboardLayout.IT_QWERTY;
+            }
+            if ("+^".equals(group8)) {
+                return BasicKeyboardLayout.JP_JIS;
+            }
+            if ("Ñ¡".equals(group8)) {
+                // ES_LATAM has Group 6 = !"#$% (same as US); ES_SPAIN already matched above
+                return BasicKeyboardLayout.ES_LATAM_QWERTY;
+            }
+            // Group 8 = ";=" → US or UK: use Group 6
+            if ("!\"£$%".equals(group6)) {
+                return BasicKeyboardLayout.UK_QWERTY;
+            }
+            // Default to US QWERTY (Group 6 = "!@#$%")
+            return BasicKeyboardLayout.US_QWERTY;
+        }
+
+        // Fallback
+        return BasicKeyboardLayout.US_QWERTY;
+    }
+
+    private void applyProbeResult(BasicKeyboardLayout layout, String resultText, ConnectionManager cm) {
+        SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(requireContext());
+        prefs.edit()
+                .putString(PREF_LAST_PROBE_RESULT, resultText)
+                .putLong(PREF_LAST_PROBE_TIME, System.currentTimeMillis())
+                .apply();
+
+        BasicKeyboardLayoutManager.get(requireContext()).setLayout(layout);
+        refreshLayoutProbeStatus();
+
+        Toast.makeText(requireContext(),
+                getString(R.string.layout_probe_auto_switched, getLayoutDisplayName(layout)),
+                Toast.LENGTH_SHORT).show();
+
+        LayoutProbeHelper.sendBackspaces(requireContext(), cm);
+    }
+
+    private void onLayoutProbeRecheckClicked() {
+        MainActivity ma = mainActivity();
+        if (ma == null) return;
+        ConnectionManager cm = ma.getConnectionManager();
+        if (cm == null || !cm.isConnected()) {
+            Toast.makeText(requireContext(), R.string.layout_probe_not_connected, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        sendProbeAndShowSelection(ma, cm, "", false);
+    }
+
+    /**
+     * Show a dialog allowing the user to manually select a keyboard layout.
+     * Available directly from the "Layout: ????" status row in Compose & Send.
+     */
+    private void showLayoutPickerDialog() {
+        final BasicKeyboardLayoutManager layoutManager = BasicKeyboardLayoutManager.get(requireContext());
+        final BasicKeyboardLayout[] layoutOrder = {
+                BasicKeyboardLayout.US_QWERTY,
+                BasicKeyboardLayout.UK_QWERTY,
+                BasicKeyboardLayout.IT_QWERTY,
+                BasicKeyboardLayout.ES_LATAM_QWERTY,
+                BasicKeyboardLayout.ES_SPAIN_QWERTY,
+                BasicKeyboardLayout.DE_QWERTZ,
+                BasicKeyboardLayout.FR_AZERTY,
+                BasicKeyboardLayout.BE_AZERTY,
+                BasicKeyboardLayout.JP_JIS,
+                BasicKeyboardLayout.DK_QWERTY
+        };
+
+        final String[] displayNames = new String[layoutOrder.length];
+        for (int i = 0; i < displayNames.length; i++) {
+            displayNames[i] = getLayoutDisplayName(layoutOrder[i]);
+        }
+
+        BasicKeyboardLayout currentLayout = layoutManager.getCurrentLayout();
+        int checkedIndex = -1;
+        for (int i = 0; i < layoutOrder.length; i++) {
+            if (layoutOrder[i] == currentLayout) {
+                checkedIndex = i;
+                break;
+            }
+        }
+
+        new MaterialAlertDialogBuilder(requireContext())
+                .setTitle(R.string.layout_probe_select_specific)
+                .setSingleChoiceItems(displayNames, checkedIndex, (dialog, which) -> {
+                    if (which >= 0 && which < layoutOrder.length) {
+                        layoutManager.setLayout(layoutOrder[which]);
+                        refreshLayoutProbeStatus();
+                        Toast.makeText(requireContext(),
+                                getString(R.string.layout_probe_auto_switched, displayNames[which]),
+                                Toast.LENGTH_SHORT).show();
+                    }
+                    dialog.dismiss();
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
     private void saveKmProEmbeddedDraftIfNeeded() {
         if (!isEmbeddedInKmPro() || getContext() == null) {
             return;
@@ -199,12 +748,29 @@ public class BasicComposeFragment extends Fragment implements ImeSavedTextFragme
         sendProgressLabel = view.findViewById(R.id.basic_compose_send_progress_label);
         composeBrandLogo = view.findViewById(R.id.basic_compose_brand_logo);
 
+        // Layout probe status row
+        layoutProbeStatus = view.findViewById(R.id.basic_compose_layout_probe_status);
+        layoutProbeText = view.findViewById(R.id.basic_compose_layout_probe_text);
+        layoutProbeDropdown = view.findViewById(R.id.basic_compose_layout_probe_dropdown);
+        layoutProbeRecheckBtn = view.findViewById(R.id.basic_compose_layout_probe_recheck);
+
+        if (layoutProbeText != null) {
+            layoutProbeText.setOnClickListener(v -> showLayoutPickerDialog());
+        }
+        if (layoutProbeDropdown != null) {
+            layoutProbeDropdown.setOnClickListener(v -> showLayoutPickerDialog());
+        }
+
         clearBtn.setOnClickListener(v -> onClearOrUndoClearClicked());
         sendBtn.setOnClickListener(v -> onSendClicked());
         if (savedTextsBtn != null) {
             savedTextsBtn.setOnClickListener(v -> onSavedTextsClicked());
         }
         saveLibraryBtn.setOnClickListener(v -> onSaveLibraryClicked());
+
+        if (layoutProbeRecheckBtn != null) {
+            layoutProbeRecheckBtn.setOnClickListener(v -> onLayoutProbeRecheckClicked());
+        }
 
         prepareComposeSendProgressIndicator();
 
@@ -239,6 +805,9 @@ public class BasicComposeFragment extends Fragment implements ImeSavedTextFragme
         setupKmProEmbeddedShortcutStripIfNeeded(view);
 
         restoreKmProEmbeddedDraftIfNeeded();
+
+        // Initialize layout probe status
+        refreshLayoutProbeStatus();
     }
 
     @Override
@@ -477,7 +1046,18 @@ public class BasicComposeFragment extends Fragment implements ImeSavedTextFragme
         }
         ConnectionManager cm = ma.getConnectionManager();
         String text = editor.getText() != null ? editor.getText().toString() : "";
-        sendBufferAfterGate(ma, cm, text, true);
+
+        // Check if we need to show layout probe dialog (first time or expired)
+        SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(requireContext());
+        long lastProbeTime = prefs.getLong(PREF_LAST_PROBE_TIME, 0);
+        long now = System.currentTimeMillis();
+        boolean needsProbe = lastProbeTime == 0 || (now - lastProbeTime) > PROBE_VALIDITY_MS;
+
+        if (needsProbe && cm != null && cm.isConnected()) {
+            showLayoutProbeVerifyDialog(ma, cm, text, true);
+        } else {
+            sendBufferAfterGate(ma, cm, text, true);
+        }
     }
 
     private void sendBufferAfterGate(

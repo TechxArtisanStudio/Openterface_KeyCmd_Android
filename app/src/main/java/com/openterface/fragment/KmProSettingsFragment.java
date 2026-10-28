@@ -566,8 +566,7 @@ public class KmProSettingsFragment extends Fragment {
             return;
         }
         layoutValues.clear();
-        layoutValues.add(KmProKeyboardLayoutPrefs.LAYOUT_US);
-        layoutValues.add(KmProKeyboardLayoutPrefs.LAYOUT_UK);
+        layoutValues.addAll(java.util.Arrays.asList(KmProKeyboardLayoutPrefs.getLayoutOrder()));
 
         layoutLabels.clear();
         for (String layout : layoutValues) {
