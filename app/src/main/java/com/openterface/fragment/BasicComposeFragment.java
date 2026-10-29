@@ -138,6 +138,19 @@ public class BasicComposeFragment extends Fragment implements ImeSavedTextFragme
         return a != null && a.getBoolean(ARG_EMBEDDED_IN_KM_PRO, false);
     }
 
+    /**
+     * Safely post a delayed runnable to the fragment's view, guarding against null
+     * when the view has been destroyed (e.g., user navigated away).
+     */
+    private boolean safePostDelayed(Runnable r, long delayMillis) {
+        View v = getView();
+        if (v == null) {
+            return false;
+        }
+        v.postDelayed(r, delayMillis);
+        return true;
+    }
+
     // Layout probe fields
     @Nullable private View layoutProbeStatus;
     @Nullable private android.widget.TextView layoutProbeText;
@@ -201,7 +214,7 @@ public class BasicComposeFragment extends Fragment implements ImeSavedTextFragme
     private void sendProbeAndShowSelection(MainActivity ma, ConnectionManager cm, String text, boolean editorIsSourceBuffer) {
         LayoutProbeHelper.sendProbeCharacters(requireContext(), cm);
 
-        getView().postDelayed(() -> {
+        safePostDelayed(() -> {
             new MaterialAlertDialogBuilder(requireContext())
                     .setTitle(R.string.layout_probe_check_title)
                     .setMessage(R.string.layout_probe_check_message)
@@ -328,9 +341,9 @@ public class BasicComposeFragment extends Fragment implements ImeSavedTextFragme
     private void startDetailedProbe(ConnectionManager cm) {
         // Clear Group 1 first, then send Group 2
         LayoutProbeHelper.sendBackspaces(requireContext(), cm);
-        getView().postDelayed(() -> {
+        safePostDelayed(() -> {
             LayoutProbeHelper.sendProbeCharactersGroup2(requireContext(), cm);
-            getView().postDelayed(() -> {
+            safePostDelayed(() -> {
                 showDetailedProbeGroup2Dialog(cm);
             }, 1500);
         }, 800);
@@ -355,9 +368,9 @@ public class BasicComposeFragment extends Fragment implements ImeSavedTextFragme
     private void continueDetailedProbeGroup3(ConnectionManager cm, String group2Result) {
         // Clear Group 2, then send Group 3
         LayoutProbeHelper.sendBackspacesGroup23(requireContext(), cm);
-        getView().postDelayed(() -> {
+        safePostDelayed(() -> {
             LayoutProbeHelper.sendProbeCharactersGroup3(requireContext(), cm);
-            getView().postDelayed(() -> {
+            safePostDelayed(() -> {
                 showDetailedProbeGroup3Dialog(cm, group2Result);
             }, 1500);
         }, 800);
@@ -383,9 +396,9 @@ public class BasicComposeFragment extends Fragment implements ImeSavedTextFragme
     private void continueDetailedProbeGroup4(ConnectionManager cm, String group2Result, String group3Result) {
         // Clear Group 3, then send Group 4
         LayoutProbeHelper.sendBackspacesGroup23(requireContext(), cm);
-        getView().postDelayed(() -> {
+        safePostDelayed(() -> {
             LayoutProbeHelper.sendProbeCharactersGroup4(requireContext(), cm);
-            getView().postDelayed(() -> {
+            safePostDelayed(() -> {
                 showDetailedProbeGroup4Dialog(cm, group2Result, group3Result);
             }, 1500);
         }, 800);
@@ -410,9 +423,9 @@ public class BasicComposeFragment extends Fragment implements ImeSavedTextFragme
     private void continueDetailedProbeGroup5(ConnectionManager cm, String group2Result, String group3Result, String group4Result) {
         // Clear Group 4, then send Group 5
         LayoutProbeHelper.sendBackspacesGroup456(requireContext(), cm);
-        getView().postDelayed(() -> {
+        safePostDelayed(() -> {
             LayoutProbeHelper.sendProbeCharactersGroup5(requireContext(), cm);
-            getView().postDelayed(() -> {
+            safePostDelayed(() -> {
                 showDetailedProbeGroup5Dialog(cm, group2Result, group3Result, group4Result);
             }, 1500);
         }, 800);
@@ -437,9 +450,9 @@ public class BasicComposeFragment extends Fragment implements ImeSavedTextFragme
     private void continueDetailedProbeGroup6(ConnectionManager cm, String group2Result, String group3Result, String group4Result, String group5Result) {
         // Clear Group 5, then send Group 6
         LayoutProbeHelper.sendBackspacesGroup456(requireContext(), cm);
-        getView().postDelayed(() -> {
+        safePostDelayed(() -> {
             LayoutProbeHelper.sendProbeCharactersGroup6(requireContext(), cm);
-            getView().postDelayed(() -> {
+            safePostDelayed(() -> {
                 showDetailedProbeGroup6Dialog(cm, group2Result, group3Result, group4Result, group5Result);
             }, 1500);
         }, 800);
@@ -468,9 +481,9 @@ public class BasicComposeFragment extends Fragment implements ImeSavedTextFragme
     private void continueDetailedProbeGroup7(ConnectionManager cm, String group2Result, String group3Result, String group4Result, String group5Result, String group6Result) {
         // Clear Group 6, then send Group 7
         LayoutProbeHelper.sendBackspacesGroup456(requireContext(), cm);
-        getView().postDelayed(() -> {
+        safePostDelayed(() -> {
             LayoutProbeHelper.sendProbeCharactersGroup7(requireContext(), cm);
-            getView().postDelayed(() -> {
+            safePostDelayed(() -> {
                 showDetailedProbeGroup7Dialog(cm, group2Result, group3Result, group4Result, group5Result, group6Result);
             }, 1500);
         }, 800);
@@ -495,9 +508,9 @@ public class BasicComposeFragment extends Fragment implements ImeSavedTextFragme
     private void continueDetailedProbeGroup8(ConnectionManager cm, String group2Result, String group3Result, String group4Result, String group5Result, String group6Result, String group7Result) {
         // Clear Group 7, then send Group 8
         LayoutProbeHelper.sendBackspacesGroup7(requireContext(), cm);
-        getView().postDelayed(() -> {
+        safePostDelayed(() -> {
             LayoutProbeHelper.sendProbeCharactersGroup8(requireContext(), cm);
-            getView().postDelayed(() -> {
+            safePostDelayed(() -> {
                 showDetailedProbeGroup8Dialog(cm, group2Result, group3Result, group4Result, group5Result, group6Result, group7Result);
             }, 1500);
         }, 800);
@@ -538,7 +551,10 @@ public class BasicComposeFragment extends Fragment implements ImeSavedTextFragme
                 })
                 .setNegativeButton(R.string.layout_probe_complete_redetect, (dialog, which) -> {
                     // User wants to re-detect, start from Group 1 again
-                    showLayoutProbeVerifyDialog(null, cm, "", false);
+                    MainActivity ma = (MainActivity) getActivity();
+                    if (ma != null) {
+                        showLayoutProbeVerifyDialog(ma, cm, "", false);
+                    }
                 })
                 .show();
     }
