@@ -1,9 +1,13 @@
 package com.openterface.keymod.hid;
 
+import android.util.Log;
+
 import androidx.annotation.Nullable;
 
 import java.util.ArrayDeque;
 import java.util.Iterator;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * Incrementally parses CH9329 UART frames (0x57 0xAB …) from inbound serial/BLE bytes.
@@ -16,9 +20,12 @@ import java.util.Iterator;
  */
 public final class Ch9329InboundParser {
 
+    private static final String TAG = "Ch9329InboundParser";
     private static final int MAX_BUFFER = 512;
     private static final int CMD_GET_INFO_ACK = 0x81;
     private static final int CMD_USB_MODE_RESPONSE = 0xB0;
+    private static final int CMD_BLE_NAME_RESPONSE = 0xA3;
+    private static final int CMD_BLE_NAME_ERROR = 0xE3;
 
     private final ArrayDeque<Byte> buf = new ArrayDeque<>();
 
@@ -27,11 +34,38 @@ public final class Ch9329InboundParser {
         void onUsbModeResponse(byte[] frame);
     }
 
+    /** Listener for BLE name responses (CMD 0xA3 success or 0xE3 error). */
+    public interface BleNameResponseListener {
+        void onBleNameResponse(byte[] frame);
+    }
+
     @Nullable
     private UsbModeResponseListener usbModeListener;
 
+    /** Multiple BLE name listeners — avoids cross-Fragment overwrite when two UIs register concurrently. */
+    private final List<BleNameResponseListener> bleNameListeners = new CopyOnWriteArrayList<>();
+
     public void setUsbModeResponseListener(@Nullable UsbModeResponseListener listener) {
         usbModeListener = listener;
+    }
+
+    public void addBleNameResponseListener(BleNameResponseListener listener) {
+        if (listener != null) {
+            bleNameListeners.add(listener);
+        }
+    }
+
+    public void removeBleNameResponseListener(BleNameResponseListener listener) {
+        bleNameListeners.remove(listener);
+    }
+
+    /** @deprecated Use {@link #addBleNameResponseListener} / {@link #removeBleNameResponseListener}. */
+    @Deprecated
+    public void setBleNameResponseListener(@Nullable BleNameResponseListener listener) {
+        bleNameListeners.clear();
+        if (listener != null) {
+            bleNameListeners.add(listener);
+        }
     }
 
     public synchronized void append(byte[] data, int len) {
@@ -79,6 +113,16 @@ public final class Ch9329InboundParser {
                 UsbModeResponseListener listener = usbModeListener;
                 if (listener != null) {
                     listener.onUsbModeResponse(frame.clone());
+                }
+            }
+            if (cmd == CMD_BLE_NAME_RESPONSE || cmd == CMD_BLE_NAME_ERROR) {
+                Log.d(TAG, "Received BLE name response: CMD=0x" + String.format("%02X", cmd) + " LEN=" + len);
+                if (bleNameListeners.isEmpty()) {
+                    Log.w(TAG, "No BLE name response listeners registered - response will be ignored");
+                } else {
+                    for (BleNameResponseListener listener : bleNameListeners) {
+                        listener.onBleNameResponse(frame.clone());
+                    }
                 }
             }
         }

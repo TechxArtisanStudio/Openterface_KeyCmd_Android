@@ -374,6 +374,35 @@ public class BluetoothService extends Service {
         }
     }
 
+    /**
+     * Set a listener for BLE name responses (CMD 0xA3/0xE3) on the BLE inbound parser.
+     * @deprecated Use {@link #addBleNameResponseListener} / {@link #removeBleNameResponseListener}
+     * to avoid cross-Fragment overwrite when multiple UIs register concurrently.
+     */
+    @Deprecated
+    public void setBleNameResponseListener(@Nullable Ch9329InboundParser.BleNameResponseListener listener) {
+        Ch9329InboundParser parser = hostLockInboundParser;
+        if (parser != null) {
+            parser.setBleNameResponseListener(listener);
+        }
+    }
+
+    /** Register a BLE name response listener. Safe to call from multiple Fragments. */
+    public void addBleNameResponseListener(Ch9329InboundParser.BleNameResponseListener listener) {
+        Ch9329InboundParser parser = hostLockInboundParser;
+        if (parser != null) {
+            parser.addBleNameResponseListener(listener);
+        }
+    }
+
+    /** Unregister a BLE name response listener. */
+    public void removeBleNameResponseListener(Ch9329InboundParser.BleNameResponseListener listener) {
+        Ch9329InboundParser parser = hostLockInboundParser;
+        if (parser != null) {
+            parser.removeBleNameResponseListener(listener);
+        }
+    }
+
     private void startHostLockBleNotifications(@NonNull RxBleConnection connection) {
         stopHostLockBleNotifications();
         // Always set up the shared notification subscription on BLE connect.

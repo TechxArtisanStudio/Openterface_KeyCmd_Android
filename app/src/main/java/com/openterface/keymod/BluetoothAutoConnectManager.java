@@ -267,6 +267,11 @@ public class BluetoothAutoConnectManager {
             for (PairedBleDevice p : connectionManager.getPairedDevicesByRecency()) {
                 pairedMacs.add(p.mac.toUpperCase(Locale.US));
             }
+            // Also add last connected MAC as fallback
+            String lastMac = connectionManager.getLastBleDeviceMac();
+            if (lastMac != null && !lastMac.isEmpty()) {
+                pairedMacs.add(lastMac.toUpperCase(Locale.US));
+            }
         }
         final List<ScanResult> candidates = new ArrayList<>();
         ScanSettings scanSettings =
@@ -282,10 +287,17 @@ public class BluetoothAutoConnectManager {
                                     RxBleDevice device = scanResult.getBleDevice();
                                     String name = sanitizeDeviceName(device.getName());
                                     String deviceMac = device.getMacAddress();
-                                    if (!OpenterfaceBleDeviceNames.matchesAdvertisedName(name)) {
+                                    // Accept devices matching the advertised name pattern,
+                                    // OR already-paired devices, OR known OUI prefix
+                                    boolean nameMatch = OpenterfaceBleDeviceNames.matchesAdvertisedName(name);
+                                    boolean pairedMatch = pairedMacs.contains(deviceMac.toUpperCase(Locale.US));
+                                    boolean ouiMatch = OpenterfaceBleDeviceNames.matchesKnownOui(deviceMac);
+                                    if (!nameMatch && !pairedMatch && !ouiMatch) {
                                         return;
                                     }
-                                    if (!pairedMacs.contains(deviceMac.toUpperCase(Locale.US))) {
+                                    // Auto-connect only to paired devices or known OUI devices,
+                                    // not to arbitrary name-matching devices (security)
+                                    if (!pairedMatch && !ouiMatch) {
                                         return;
                                     }
                                     boolean exists = false;

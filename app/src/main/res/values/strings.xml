@@ -177,6 +177,23 @@
     <string name="settings_device_config_cleared">Persistent config cleared</string>
     <string name="settings_device_reboot_sent">Reboot command sent</string>
 
+    <!-- Settings: BLE Name (GeneralSettingsFragment) -->
+    <string name="settings_ble_name_label">Bluetooth name</string>
+    <string name="settings_ble_name_edit">Edit</string>
+    <string name="settings_ble_name_unknown">Unknown (connect to read)</string>
+    <string name="settings_ble_name_hint">Max 20 characters. Device will auto-reboot.</string>
+    <string name="settings_ble_name_dialog_title">Change Bluetooth name</string>
+    <string name="settings_ble_name_dialog_message">Enter a new name for this device (max 20 characters). The device will auto-reboot after the name is saved.</string>
+    <string name="settings_ble_name_dialog_hint">Letters, numbers, spaces, hyphens, underscores</string>
+    <string name="settings_ble_name_dialog_field_hint">Device name</string>
+    <string name="settings_ble_name_too_long">Name too long (max 20 chars)</string>
+    <string name="settings_ble_name_empty">Name cannot be empty</string>
+    <string name="settings_ble_name_sending">Sending to device…</string>
+    <string name="settings_ble_name_success">Name changed. Device is rebooting…</string>
+    <string name="settings_ble_name_error">Failed to change name: %s</string>
+    <string name="settings_ble_name_read_error">Failed to read Bluetooth name</string>
+    <string name="settings_ble_name_char_count">%1$d / %2$d chars</string>
+
     <string-array name="theme_color_family_names">
         <item>Orange</item>
         <item>Blue</item>
@@ -653,6 +670,20 @@ by TechxArtisan</string>
     <string name="bt_disconnect_confirm">Disconnect</string>
     <string name="bt_device_forgotten_toast">Device forgotten: %1$s</string>
     <string name="bt_disconnected_toast">Disconnected: %1$s</string>
+
+    <!-- BLE Rename -->
+    <string name="bt_rename">Rename</string>
+    <string name="bt_rename_title">Rename device</string>
+    <string name="bt_rename_message">Enter a new name (max 20 chars). The device will auto-reboot after saving.</string>
+    <string name="bt_rename_hint">Device name</string>
+    <string name="bt_rename_confirm">Rename</string>
+    <string name="bt_rename_success">Renamed to \"%1$s\". Device is rebooting…</string>
+    <string name="bt_rename_need_connected">Connect to device first to rename</string>
+    <string name="bt_rename_empty">Name cannot be empty</string>
+    <string name="bt_rename_too_long">Name too long (max 20 chars)</string>
+    <string name="bt_rename_sending">Sending to device…</string>
+    <string name="bt_rename_success_generic">Name changed successfully. Device is rebooting…</string>
+    <string name="bt_rename_error">Failed to change name: %s</string>
 
     <string name="connection_signal_strength_cd">Signal strength</string>
     <string name="connection_medium_usb">USB</string>

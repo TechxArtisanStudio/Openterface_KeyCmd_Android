@@ -373,12 +373,17 @@ public class ConnectionManager {
     private void saveLastConnection(ConnectionType type, String macAddress, String deviceName) {
         SharedPreferences.Editor editor = prefs.edit();
         editor.putString(KEY_LAST_CONNECTION_TYPE, type.name());
-        
-        if (type == ConnectionType.BLUETOOTH && macAddress != null) {
-            editor.putString(KEY_LAST_BLE_DEVICE_MAC, macAddress);
-            editor.putString(KEY_LAST_BLE_DEVICE_NAME, deviceName);
+
+        if (type == ConnectionType.BLUETOOTH) {
+            if (macAddress != null) {
+                editor.putString(KEY_LAST_BLE_DEVICE_MAC, macAddress);
+                editor.putString(KEY_LAST_BLE_DEVICE_NAME, deviceName);
+                Log.d(TAG, "saveLastConnection: BLE mac=" + macAddress + " name=" + deviceName);
+            } else {
+                Log.w(TAG, "saveLastConnection: BLE mac is null, not saving MAC/name");
+            }
         }
-        
+
         editor.apply();
         Log.v(TAG, "Saved last connection: " + type.name());
     }
@@ -410,10 +415,17 @@ public class ConnectionManager {
 
     /**
      * Upsert a paired device and bump last-connected time (call after a successful GATT connection).
+     * If the device already exists in the paired list, only updates the timestamp — does NOT
+     * overwrite the stored name. This preserves BLE rename changes (CMD 0x23) that were saved
+     * before the firmware rebooted, since Android BLE may cache the old advertised name.
+     *
+     * @return the effective name stored in the paired list after this call (may differ from the
+     *         supplied {@code name} when an existing device's name was preserved)
      */
-    public void recordPairedDevice(String mac, String name) {
+    public String recordPairedDevice(String mac, String name) {
         if (mac == null || mac.isEmpty()) {
-            return;
+            Log.w(TAG, "recordPairedDevice: mac is null or empty, skipping");
+            return name != null && !name.isEmpty() ? sanitizeBleName(name) : "Unknown";
         }
         migrateLegacyBluetoothPrefsIfNeeded();
         String normalizedMac = mac.toUpperCase(Locale.US);
@@ -421,17 +433,26 @@ public class ConnectionManager {
         List<PairedBleDevice> list = readPairedBleDevicesFromPrefs();
         long now = System.currentTimeMillis();
         boolean found = false;
+        String effectiveName = safeName;
         for (int i = 0; i < list.size(); i++) {
             if (list.get(i).mac.equalsIgnoreCase(normalizedMac)) {
-                list.set(i, new PairedBleDevice(normalizedMac, safeName, now));
+                // Preserve existing name — BLE advertised name may be stale (Android cache
+                // or firmware hasn't finished applying the rename yet after reboot).
+                PairedBleDevice old = list.get(i);
+                list.set(i, new PairedBleDevice(old.mac, old.name, now));
+                effectiveName = old.name;
                 found = true;
+                Log.d(TAG, "recordPairedDevice: updated existing device mac=" + normalizedMac);
                 break;
             }
         }
         if (!found) {
             list.add(new PairedBleDevice(normalizedMac, safeName, now));
+            effectiveName = safeName;
+            Log.d(TAG, "recordPairedDevice: added new device mac=" + normalizedMac + " name=" + safeName);
         }
         writePairedBleDevicesToPrefs(list);
+        return effectiveName;
     }
 
     public void forgetPairedDevice(String mac) {
@@ -453,15 +474,74 @@ public class ConnectionManager {
         }
     }
 
+    /**
+     * Update the display name for a paired BLE device (after a successful BLE name change).
+     * Also updates KEY_LAST_BLE_DEVICE_NAME if this is the last connected device.
+     */
+    public void renamePairedDevice(String mac, String newName) {
+        if (mac == null || mac.isEmpty() || newName == null || newName.isEmpty()) {
+            return;
+        }
+        migrateLegacyBluetoothPrefsIfNeeded();
+        String normalizedMac = mac.toUpperCase(Locale.US);
+        String safeName = sanitizeBleName(newName);
+        List<PairedBleDevice> list = readPairedBleDevicesFromPrefs();
+        boolean found = false;
+        for (int i = 0; i < list.size(); i++) {
+            if (list.get(i).mac.equalsIgnoreCase(normalizedMac)) {
+                PairedBleDevice old = list.get(i);
+                list.set(i, new PairedBleDevice(old.mac, safeName, old.lastConnectedAtMs));
+                found = true;
+                break;
+            }
+        }
+        if (found) {
+            writePairedBleDevicesToPrefs(list);
+            Log.d(TAG, "renamePairedDevice: updated mac=" + normalizedMac + " name=" + safeName);
+        } else {
+            Log.w(TAG, "renamePairedDevice: device not found mac=" + normalizedMac);
+        }
+
+        // Also update last connection name if this is the last connected device
+        String lastMac = prefs.getString(KEY_LAST_BLE_DEVICE_MAC, null);
+        if (lastMac != null && lastMac.equalsIgnoreCase(normalizedMac)) {
+            prefs.edit().putString(KEY_LAST_BLE_DEVICE_NAME, safeName).apply();
+        }
+    }
+
     public boolean isPairedBleMac(String mac) {
         if (mac == null) {
             return false;
         }
         migrateLegacyBluetoothPrefsIfNeeded();
-        for (PairedBleDevice p : readPairedBleDevicesFromPrefs()) {
+        List<PairedBleDevice> paired = readPairedBleDevicesFromPrefs();
+        Log.d(TAG, "isPairedBleMac: checking mac=" + mac + ", paired count=" + paired.size());
+        for (PairedBleDevice p : paired) {
+            Log.d(TAG, "isPairedBleMac:   comparing with stored mac=" + p.mac + " name=" + p.name);
             if (p.mac.equalsIgnoreCase(mac)) {
                 return true;
             }
+        }
+        return false;
+    }
+
+    /**
+     * Check if a MAC address is known (either in paired list or as last connected device).
+     * This is more lenient than isPairedBleMac() — it also matches the last connected device
+     * even if the paired list is empty (e.g., after app reinstall or data clear).
+     */
+    public boolean isKnownBleMac(String mac) {
+        if (mac == null) {
+            return false;
+        }
+        if (isPairedBleMac(mac)) {
+            return true;
+        }
+        // Also check last_ble_device_mac as fallback
+        String lastMac = prefs.getString(KEY_LAST_BLE_DEVICE_MAC, null);
+        if (lastMac != null && lastMac.equalsIgnoreCase(mac)) {
+            Log.d(TAG, "isKnownBleMac: matched last_ble_device_mac=" + lastMac);
+            return true;
         }
         return false;
     }
@@ -633,9 +713,14 @@ public class ConnectionManager {
                 public void onBluetoothConnected(RxBleDevice device) {
                     bleDevice = device;
                     String mac = device.getMacAddress();
-                    String name = sanitizeBleName(device.getName());
-                    recordPairedDevice(mac, name);
-                    saveLastConnection(ConnectionType.BLUETOOTH, mac, name);
+                    String advertisedName = sanitizeBleName(device.getName());
+                    // recordPairedDevice preserves the existing paired name for known devices
+                    // (important after a BLE rename + firmware reboot, where the advertised name
+                    // may still be stale or null). Use the effective stored name for last-connection
+                    // prefs so the connection UI doesn't flash "Unknown".
+                    String effectiveName = recordPairedDevice(mac, advertisedName);
+                    Log.d(TAG, "onBluetoothConnected: mac=" + mac + " advertised=" + advertisedName + " effective=" + effectiveName);
+                    saveLastConnection(ConnectionType.BLUETOOTH, mac, effectiveName);
                     updateConnectionState(ConnectionType.BLUETOOTH, ConnectionState.CONNECTED);
                 }
 

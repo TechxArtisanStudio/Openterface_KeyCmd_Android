@@ -293,6 +293,12 @@ public class MainActivity extends AppCompatActivity
 
                 @Override
                 public void onConnectionError(String error) {
+                    // Suppress error toast during BLE rename — firmware auto-reboots after
+                    // a successful 0x23 command, causing a BleDisconnectedException.
+                    if (bleRenameInProgress) {
+                        Log.d(TAG, "Suppressing connection error during BLE rename: " + error);
+                        return;
+                    }
                     runOnUiThread(
                             () ->
                                     UiToastLimiter.show(
@@ -359,6 +365,9 @@ public class MainActivity extends AppCompatActivity
     private boolean isUsbConnected = false; // Track USB connection state
     public boolean isBluetoothConnected = false; // Track Bluetooth connection state
     private boolean receiversRegistered = false;
+
+    /** Suppress connection error toasts during BLE rename — firmware auto-reboots after CMD 0x23 */
+    private boolean bleRenameInProgress = false;
 
     private final ServiceConnection serviceConnection = new ServiceConnection() {
         @Override
@@ -2505,6 +2514,15 @@ public class MainActivity extends AppCompatActivity
      */
     public ConnectionManager getConnectionManager() {
         return connectionManager;
+    }
+
+    /** Suppress connection error toasts during BLE rename (firmware reboots after CMD 0x23). */
+    public void setBleRenameInProgress(boolean inProgress) {
+        this.bleRenameInProgress = inProgress;
+    }
+
+    public boolean isBleRenameInProgress() {
+        return bleRenameInProgress;
     }
 
     // ── SshClient shared across tabs ──────────────────────────────────

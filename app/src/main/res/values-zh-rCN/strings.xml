@@ -29,6 +29,24 @@
     <string name="settings_theme_mode_dark">深色</string>
     <string name="settings_general_section_feedback">反馈</string>
     <string name="settings_haptic_feedback">触感反馈</string>
+
+    <!-- Settings: BLE Name -->
+    <string name="settings_ble_name_label">蓝牙设备名称</string>
+    <string name="settings_ble_name_edit">修改</string>
+    <string name="settings_ble_name_unknown">未知（连接后读取）</string>
+    <string name="settings_ble_name_hint">最多 20 字符，修改后设备自动重启</string>
+    <string name="settings_ble_name_dialog_title">修改蓝牙设备名称</string>
+    <string name="settings_ble_name_dialog_message">输入新名称（最多 20 字符）。保存后设备将自动重启。</string>
+    <string name="settings_ble_name_dialog_hint">字母、数字、空格、连字符、下划线</string>
+    <string name="settings_ble_name_dialog_field_hint">设备名称</string>
+    <string name="settings_ble_name_too_long">名称过长（最多 20 字符）</string>
+    <string name="settings_ble_name_empty">名称不能为空</string>
+    <string name="settings_ble_name_sending">正在发送到设备…</string>
+    <string name="settings_ble_name_success">名称已修改，设备正在重启…</string>
+    <string name="settings_ble_name_error">修改失败：%s</string>
+    <string name="settings_ble_name_read_error">读取蓝牙名称失败</string>
+    <string name="settings_ble_name_char_count">%1$d / %2$d 字符</string>
+
     <string-array name="theme_color_family_names">
         <item>橙色</item>
         <item>蓝色</item>
@@ -385,6 +403,20 @@
     <string name="bt_disconnect_confirm">断开</string>
     <string name="bt_device_forgotten_toast">已忘记设备：%1$s</string>
     <string name="bt_disconnected_toast">已断开：%1$s</string>
+
+    <!-- BLE Rename -->
+    <string name="bt_rename">重命名</string>
+    <string name="bt_rename_title">重命名设备</string>
+    <string name="bt_rename_message">输入新名称（最多 20 字符）。保存后设备将自动重启。</string>
+    <string name="bt_rename_hint">设备名称</string>
+    <string name="bt_rename_confirm">确认</string>
+    <string name="bt_rename_success">已更名为 \"%1$s\"，设备正在重启…</string>
+    <string name="bt_rename_need_connected">请先连接设备再重命名</string>
+    <string name="bt_rename_empty">名称不能为空</string>
+    <string name="bt_rename_too_long">名称过长（最多 20 字符）</string>
+    <string name="bt_rename_sending">正在发送到设备…</string>
+    <string name="bt_rename_success_generic">名称已修改成功，设备正在重启…</string>
+    <string name="bt_rename_error">修改失败：%s</string>
 
     <string name="connection_signal_strength_cd">信号强度</string>
     <string name="connection_medium_usb">USB</string>

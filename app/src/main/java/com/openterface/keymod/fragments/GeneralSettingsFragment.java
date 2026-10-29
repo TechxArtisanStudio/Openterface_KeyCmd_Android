@@ -1,6 +1,5 @@
 package com.openterface.keymod.fragments;
 
-import android.app.AlertDialog;
 import android.content.SharedPreferences;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
@@ -24,6 +23,8 @@ import androidx.fragment.app.Fragment;
 import androidx.preference.PreferenceManager;
 
 import com.google.android.material.button.MaterialButton;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import com.google.android.material.snackbar.Snackbar;
 import com.openterface.keymod.AppLocaleManager;
 import com.openterface.keymod.BluetoothService;
 import com.openterface.keymod.ConnectionManager;
@@ -84,6 +85,7 @@ public class GeneralSettingsFragment extends Fragment {
 
     // Device / USB mode UI
     private LinearLayout deviceStatusContainer;
+    private LinearLayout deviceActionButtons;
     private TextView deviceCurrentModeText;
     private TextView deviceStoredModeText;
     private TextView deviceSupportedModesText;
@@ -177,9 +179,40 @@ public class GeneralSettingsFragment extends Fragment {
     @Override
     public void onDestroyView() {
         super.onDestroyView();
+        // Cancel pending handler callbacks first — they reference View fields about to be nulled.
+        // Without this, a 3s timeout (sendReadStatus) or 500ms delay (sendReboot) that fires after
+        // the view is destroyed (e.g. fragment on back stack) will NPE / throw IllegalStateException.
+        mainHandler.removeCallbacksAndMessages(null);
         if (isMainActivity() && getConnectionManager() != null) {
             getConnectionManager().removeConnectionStateListener(connectionStateListener);
         }
+        // Unregister response listeners to prevent potential memory leaks
+        BluetoothService bt = getBluetoothService();
+        if (bt != null) {
+            bt.setUsbModeResponseListener(null);
+        }
+        // Clear View references to prevent memory leaks
+        deviceStatusContainer = null;
+        deviceActionButtons = null;
+        deviceCurrentModeText = null;
+        deviceStoredModeText = null;
+        deviceSupportedModesText = null;
+        deviceDisconnectedText = null;
+        deviceSelectModeLabel = null;
+        deviceModeRadioGroup = null;
+        deviceRefreshButton = null;
+        deviceApplyButton = null;
+        deviceClearButton = null;
+        autoConnectCheckBox = null;
+        keepScreenOnCheckBox = null;
+        hapticFeedbackCheckBox = null;
+        orientationLockCheckBox = null;
+        languageSpinner = null;
+        themeFamilySwatches = null;
+        themeFollowSystemCheckBox = null;
+        themeModeGroup = null;
+        touchpadScrollSensitivitySeekBar = null;
+        touchpadScrollSensitivityValueText = null;
     }
 
     /** Helper: return MainActivity only when host is actually MainActivity, otherwise null. */
@@ -229,6 +262,7 @@ public class GeneralSettingsFragment extends Fragment {
         deviceDisconnectedText.setVisibility(connected ? View.GONE : View.VISIBLE);
         deviceSelectModeLabel.setVisibility(connected ? View.VISIBLE : View.GONE);
         deviceModeRadioGroup.setVisibility(connected ? View.VISIBLE : View.GONE);
+        deviceActionButtons.setVisibility(connected ? View.VISIBLE : View.GONE);
         deviceRefreshButton.setVisibility(connected ? View.VISIBLE : View.GONE);
         deviceApplyButton.setVisibility(connected ? View.VISIBLE : View.GONE);
         deviceClearButton.setVisibility(connected ? View.VISIBLE : View.GONE);
@@ -428,6 +462,7 @@ public class GeneralSettingsFragment extends Fragment {
 
     private void setupDeviceViews(View view) {
         deviceStatusContainer = view.findViewById(R.id.device_status_container);
+        deviceActionButtons = view.findViewById(R.id.device_action_buttons);
         deviceCurrentModeText = view.findViewById(R.id.device_current_mode_text);
         deviceStoredModeText = view.findViewById(R.id.device_stored_mode_text);
         deviceSupportedModesText = view.findViewById(R.id.device_supported_modes_text);
@@ -457,9 +492,9 @@ public class GeneralSettingsFragment extends Fragment {
         if (activity == null) return;
         ConnectionManager cm = activity.getConnectionManager();
         if (cm == null || !cm.isConnected()) {
-            com.google.android.material.snackbar.Snackbar.make(requireView(),
+            Snackbar.make(requireView(),
                     R.string.settings_device_error_not_connected,
-                    com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show();
+                    Snackbar.LENGTH_SHORT).show();
             return;
         }
 
@@ -470,13 +505,17 @@ public class GeneralSettingsFragment extends Fragment {
 
         UsbModeManager.readStatus(cm.getUsbPort(), activity.getBluetoothService());
 
-        // Timeout: if no response after 3s, show error
+        // Timeout: if no response after 3s, show error.
+        // Guard with getView() != null (not isAdded()): isAdded() is true while the Fragment is
+        // on the back stack even after its View has been destroyed, in which case the View fields
+        // below are null and requireView() would throw IllegalStateException.
         mainHandler.postDelayed(() -> {
-            if (currentStatus == null && isAdded()) {
+            View view = getView();
+            if (currentStatus == null && view != null && deviceCurrentModeText != null) {
                 deviceCurrentModeText.setText(R.string.settings_device_status_unknown);
-                com.google.android.material.snackbar.Snackbar.make(requireView(),
+                Snackbar.make(view,
                         R.string.settings_device_error_read_failed,
-                        com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show();
+                        Snackbar.LENGTH_SHORT).show();
             }
         }, 3000);
     }
@@ -533,9 +572,9 @@ public class GeneralSettingsFragment extends Fragment {
 
     private void showApplyRebootDialog() {
         if (!deviceConnected) {
-            com.google.android.material.snackbar.Snackbar.make(requireView(),
+            Snackbar.make(requireView(),
                     R.string.settings_device_error_not_connected,
-                    com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show();
+                    Snackbar.LENGTH_SHORT).show();
             return;
         }
 
@@ -543,7 +582,7 @@ public class GeneralSettingsFragment extends Fragment {
 
         // If the selected mode equals the current stored mode, offer just a reboot
         if (currentStatus != null && currentStatus.storedMode == selectedMode) {
-            new AlertDialog.Builder(requireContext())
+            new MaterialAlertDialogBuilder(requireContext())
                     .setTitle(R.string.settings_device_reboot_confirm_title)
                     .setMessage(R.string.settings_device_reboot_only)
                     .setPositiveButton(android.R.string.ok, (dialog, which) -> sendReboot())
@@ -553,7 +592,7 @@ public class GeneralSettingsFragment extends Fragment {
         }
 
         String message = getString(R.string.settings_device_reboot_confirm_message, targetName);
-        new AlertDialog.Builder(requireContext())
+        new MaterialAlertDialogBuilder(requireContext())
                 .setTitle(R.string.settings_device_reboot_confirm_title)
                 .setMessage(message)
                 .setPositiveButton(android.R.string.ok, (dialog, which) -> sendWriteAndReboot())
@@ -569,9 +608,12 @@ public class GeneralSettingsFragment extends Fragment {
 
         UsbModeManager.writeMode(cm.getUsbPort(), activity.getBluetoothService(), selectedMode);
 
-        com.google.android.material.snackbar.Snackbar.make(requireView(),
-                R.string.settings_device_mode_applied,
-                com.google.android.material.snackbar.Snackbar.LENGTH_LONG).show();
+        View view = getView();
+        if (view != null) {
+            Snackbar.make(view,
+                    R.string.settings_device_mode_applied,
+                    Snackbar.LENGTH_LONG).show();
+        }
 
         // Wait a bit then send reboot
         mainHandler.postDelayed(() -> sendReboot(), 500);
@@ -585,9 +627,12 @@ public class GeneralSettingsFragment extends Fragment {
 
         UsbModeManager.reboot(cm.getUsbPort(), activity.getBluetoothService());
 
-        com.google.android.material.snackbar.Snackbar.make(requireView(),
-                R.string.settings_device_reboot_sent,
-                com.google.android.material.snackbar.Snackbar.LENGTH_LONG).show();
+        View view = getView();
+        if (view != null) {
+            Snackbar.make(view,
+                    R.string.settings_device_reboot_sent,
+                    Snackbar.LENGTH_LONG).show();
+        }
 
         // Reset status so stale data isn't shown
         currentStatus = null;
@@ -596,7 +641,7 @@ public class GeneralSettingsFragment extends Fragment {
     private void showClearConfigDialog() {
         if (!deviceConnected) return;
 
-        new AlertDialog.Builder(requireContext())
+        new MaterialAlertDialogBuilder(requireContext())
                 .setTitle(R.string.settings_device_clear_confirm_title)
                 .setMessage(R.string.settings_device_clear_confirm_message)
                 .setPositiveButton(android.R.string.ok, (dialog, which) -> sendClearConfig())
@@ -612,9 +657,9 @@ public class GeneralSettingsFragment extends Fragment {
 
         UsbModeManager.clearMode(cm.getUsbPort(), activity.getBluetoothService());
 
-        com.google.android.material.snackbar.Snackbar.make(requireView(),
+        Snackbar.make(requireView(),
                 R.string.settings_device_config_cleared,
-                com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show();
+                Snackbar.LENGTH_SHORT).show();
 
         currentStatus = null;
     }
