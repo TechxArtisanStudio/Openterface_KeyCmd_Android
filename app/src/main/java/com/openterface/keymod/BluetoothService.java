@@ -89,6 +89,8 @@ public class BluetoothService extends Service {
     });
     @Nullable
     private BluetoothGattCharacteristic bleEthWriteCharacteristic;
+    /** Suppresses repeated warnings while the periodic host lock poll keeps failing. */
+    private volatile boolean pollWriteFailureLogged;
 
     /** Register for BLE-Eth tunnel data notifications. */
     public void addBleEthCallback(BleEthDataCallback callback) {
@@ -740,6 +742,54 @@ public class BluetoothService extends Service {
                         },
                         throwable -> Log.e(TAG, LOG_PREFIX + "Error retrieving characteristic for packet=" + packetHex + ": " + throwable.toString())
                 );
+    }
+
+    /**
+     * Lightweight fire-and-forget write used by the periodic host lock (LED) poll.
+     *
+     * <p>Differs from {@link #sendData(byte[])} in three ways, all of which matter at a 450 ms
+     * cadence: it reuses the cached FFF2 characteristic instead of running service discovery per
+     * send, it stays silent instead of logging every packet, and it drops the packet while
+     * disconnected instead of kicking off a reconnect.
+     */
+    @SuppressLint("CheckResult")
+    public void sendPollPacket(byte[] packet) {
+        RxBleConnection connection = activeConnection;
+        if (connection == null || packet == null) {
+            return;
+        }
+        BluetoothGattCharacteristic cached = bleEthWriteCharacteristic;
+        if (cached != null) {
+            writePollPacket(connection, cached, packet);
+            return;
+        }
+        connection.discoverServices()
+                .flatMap(services -> services.getCharacteristic(WRITE_CHARACTERISTIC_UUID))
+                .subscribe(
+                        characteristic -> {
+                            bleEthWriteCharacteristic = characteristic;
+                            writePollPacket(connection, characteristic, packet);
+                        },
+                        this::logPollWriteFailure
+                );
+    }
+
+    private void writePollPacket(RxBleConnection connection,
+                                 BluetoothGattCharacteristic characteristic,
+                                 byte[] packet) {
+        connection.writeCharacteristic(characteristic, packet)
+                .subscribe(
+                        written -> pollWriteFailureLogged = false,
+                        this::logPollWriteFailure
+                );
+    }
+
+    private void logPollWriteFailure(Throwable throwable) {
+        if (pollWriteFailureLogged) {
+            return;
+        }
+        pollWriteFailureLogged = true;
+        Log.w(TAG, LOG_PREFIX + "Host lock poll write failed: " + throwable);
     }
 
     private String bytesToHex(byte[] data) {

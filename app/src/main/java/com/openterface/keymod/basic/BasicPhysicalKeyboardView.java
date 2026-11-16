@@ -85,6 +85,11 @@ public class BasicPhysicalKeyboardView extends LinearLayout {
 
     private final HostKeyboardLockLeds.Listener hostKeyboardLockListener =
             (numLock, hostCaps, scrollLock) -> {
+                if (!hostCapsKnown()) {
+                    // Host LED state was cleared (disconnect): drop the local Caps estimate too, so the
+                    // next connection does not inherit the previous host's Caps Lock.
+                    capsLock = false;
+                }
                 refreshModifierVisuals();
             };
 
@@ -721,24 +726,33 @@ public class BasicPhysicalKeyboardView extends LinearLayout {
         return base | lockedModsOr0();
     }
 
-    private int effectiveModifiersForPhysicalKey(boolean isLetter, boolean needsShiftForSymbol) {
+    /**
+     * Modifier byte for a physical key press. The app never compensates letter case with Shift: Caps
+     * Lock is a host latch, toggled by the Caps key sending a real {@code 0x39} report. Adding Shift
+     * on top of a host Caps Lock would flip the letter back to lower case.
+     */
+    private int effectiveModifiersForPhysicalKey(boolean needsShiftForSymbol) {
         int mods = effectiveModifiersMask();
-        boolean shiftForCase =
-                !isMomentaryChordMode() && isLetter && effectiveCapsLockForUi() != stickyShiftLayer();
         if (needsShiftForSymbol) {
-            mods |= parseMod("Shift");
-        } else if (shiftForCase) {
             mods |= parseMod("Shift");
         }
         return mods;
     }
 
-    private void tapKey(int hidCode, boolean isLetter, boolean needsShiftForSymbol) {
+    /**
+     * Whether a pressed letter is rendered upper case on the host: the host Caps Lock (or the local
+     * estimate while the LED state is unknown) XOR the Shift the app sends.
+     */
+    private boolean letterUpperCaseForUi() {
+        return effectiveCapsLockForUi() != shiftLayerActive();
+    }
+
+    private void tapKey(int hidCode, boolean needsShiftForSymbol) {
         MainActivity ma = mainActivity;
         if (ma == null) {
             return;
         }
-        int mods = effectiveModifiersForPhysicalKey(isLetter, needsShiftForSymbol);
+        int mods = effectiveModifiersForPhysicalKey(needsShiftForSymbol);
         KeyboardHidTransport.sendKeyReport(
                 port,
                 ma.getBluetoothService(),
@@ -749,12 +763,12 @@ public class BasicPhysicalKeyboardView extends LinearLayout {
     }
 
     /** HID key-down only (sustained-hold mode); pair with {@link #scheduleReleaseAfterPhysicalKey}. */
-    private void sendPhysicalKeyDown(int hidCode, boolean isLetter, boolean needsShiftForSymbol) {
+    private void sendPhysicalKeyDown(int hidCode, boolean needsShiftForSymbol) {
         MainActivity ma = mainActivity;
         if (ma == null) {
             return;
         }
-        int mods = effectiveModifiersForPhysicalKey(isLetter, needsShiftForSymbol);
+        int mods = effectiveModifiersForPhysicalKey(needsShiftForSymbol);
         KeyboardHidTransport.sendKeyReport(
                 port,
                 ma.getBluetoothService(),
@@ -800,51 +814,53 @@ public class BasicPhysicalKeyboardView extends LinearLayout {
         }
     }
 
-    private String previewLetter(String letter) {
-        if (letter.length() != 1) {
-            return letter;
-        }
-        char c = letter.charAt(0);
-        if (!Character.isLetter(c)) {
-            return letter;
-        }
-        boolean upper = effectiveCapsLockForUi() != shiftLayerActive();
-        return upper ? letter.toUpperCase(Locale.ROOT) : letter.toLowerCase(Locale.ROOT);
+    /** True when the layer-3 modifier (AltGr / right Alt) is latched or held. */
+    private boolean altGrLayerActive() {
+        return (effectiveModifiersMask() & parseMod("AltR")) != 0;
     }
 
-    /** Primary label, or shift hint when sticky Shift is on (number/symbol row and punctuation). */
-    private String previewShiftLayer(String primary, @Nullable String hint) {
-        if (hint != null && shiftLayerActive()) {
-            return hint;
-        }
-        return primary;
-    }
-
-    /** Letters use caps/shift case; other keys use shift layer when applicable. */
-    private String previewQwertyRowKey(String label, @Nullable String hint) {
-        if (label.length() == 1 && Character.isLetter(label.charAt(0))) {
-            return previewLetter(label);
-        }
-        return previewShiftLayer(label, hint);
+    /**
+     * Press preview text for one key cap: AltGr label, then letter case, then Shift label.
+     * See {@link KeyPreviewResolver} for the priority rules.
+     */
+    private String previewKeyCap(KeyCapInfo cap) {
+        return KeyPreviewResolver.resolve(
+                cap.primaryLabel,
+                cap.shiftLabel,
+                cap.altGrLabel,
+                altGrLayerActive(),
+                shiftLayerActive(),
+                letterUpperCaseForUi());
     }
 
     private void toggleStickyModBit(int bit) {
         stickyModMask ^= bit;
     }
 
+    /**
+     * Tracks the local Caps Lock estimate, used only for the key highlight while the host LED state is
+     * unknown. The real toggle always happens on the host, via the {@code 0x39} report the Caps key sends.
+     */
     private void tapModifierToggle(String which) {
-        if ("caps".equals(which)) {
-            if (!HostKeyboardLockLeds.get().hasReceivedLedFromHost()) {
-                capsLock = !capsLock;
-            }
+        if ("caps".equals(which) && !hostCapsKnown()) {
+            capsLock = !capsLock;
         }
     }
 
     private boolean effectiveCapsLockForUi() {
-        if (HostKeyboardLockLeds.get().hasReceivedLedFromHost()) {
-            return HostKeyboardLockLeds.get().isCapsLock();
+        if (hostCapsKnown()) {
+            return hostCapsLock();
         }
         return capsLock;
+    }
+
+    /** True once the host has reported its LED state, making its Caps Lock authoritative. */
+    private static boolean hostCapsKnown() {
+        return HostKeyboardLockLeds.get().hasReceivedLedFromHost();
+    }
+
+    private static boolean hostCapsLock() {
+        return HostKeyboardLockLeds.get().isCapsLock();
     }
 
     private void refreshStickyModifierVisuals() {
@@ -1182,7 +1198,7 @@ public class BasicPhysicalKeyboardView extends LinearLayout {
                                 view,
                                 event,
                                 () -> {
-                                    tapKey(0x39, false, false);
+                        tapKey(0x39, false);
                                     if (!HostKeyboardLockLeds.get().hasReceivedLedFromHost()) {
                                         capsLock = !capsLock;
                                     }
@@ -1217,7 +1233,7 @@ public class BasicPhysicalKeyboardView extends LinearLayout {
                                     keyPreview.show(view, t);
                                 }
                             }
-                            sendPhysicalKeyDown(0x39, false, false);
+                            sendPhysicalKeyDown(0x39, false);
                             return true;
                         case MotionEvent.ACTION_MOVE: {
                             boolean inside = BasicKeyFeedback.isPointerInsideView(view, event);
@@ -1294,6 +1310,9 @@ public class BasicPhysicalKeyboardView extends LinearLayout {
      * Repeat vs sustained hold per {@link KmBasicKeyboardPrefs#PREF_LONG_PRESS_BEHAVIOR}; includes auto-repeat
      * or HID hold for the same logical key.
      *
+     * @param needsShiftForSymbol queried on every press rather than captured once: a rebuild can
+     *     happen while Shift is still latched (changing the target OS does not destroy this view), so
+     *     a cached boolean would keep adding Shift after the user released it.
      * @return the touch listener that was set on the view.
      *         Most call sites can ignore this; it is returned so that callers (e.g. the L-shaped
      *         Enter key) can wrap the listener to sync state across multiple views.
@@ -1301,19 +1320,18 @@ public class BasicPhysicalKeyboardView extends LinearLayout {
     private View.OnTouchListener wireKeyedRepeatOrHold(
             View v,
             int hidCode,
-            boolean isLetter,
-            boolean needsShiftForSymbol,
+            Supplier<Boolean> needsShiftForSymbol,
             Supplier<String> previewText) {
         View.OnTouchListener listener;
         if (longPressHoldMode) {
             listener = BasicKeyFeedback.sustainedKeyTouchListener(
-                    () -> sendPhysicalKeyDown(hidCode, isLetter, needsShiftForSymbol),
+                    () -> sendPhysicalKeyDown(hidCode, needsShiftForSymbol.get()),
                     this::scheduleReleaseAfterPhysicalKey,
                     keyPreview,
                     previewText);
         } else {
             listener = BasicKeyFeedback.repeatableKeyTouchListener(
-                    () -> tapKey(hidCode, isLetter, needsShiftForSymbol), keyPreview, previewText);
+                    () -> tapKey(hidCode, needsShiftForSymbol.get()), keyPreview, previewText);
         }
         v.setOnTouchListener(listener);
         return listener;
@@ -1345,7 +1363,7 @@ public class BasicPhysicalKeyboardView extends LinearLayout {
             k.setTag(R.id.basic_key_preview_offset_x, t);
             // Suppress extraUp so preview stays on the key's own row.
             k.setTag(R.id.basic_key_preview_no_extra_up, Boolean.TRUE);
-            wireKeyedRepeatOrHold(k, code, false, false, () -> lab);
+            wireKeyedRepeatOrHold(k, code, () -> false, () -> lab);
         }
     }
 
@@ -1368,9 +1386,8 @@ public class BasicPhysicalKeyboardView extends LinearLayout {
             wireKeyedRepeatOrHold(
                     k,
                     binding.primaryHidCode,
-                    false,
-                    binding.hasShiftLayer() && shiftLayerActive(),
-                    () -> previewShiftLayer(cap.primaryLabel, cap.shiftLabel));
+                    () -> binding.hasShiftLayer() && shiftLayerActive(),
+                    () -> previewKeyCap(cap));
         }
     }
 
@@ -1388,13 +1405,11 @@ public class BasicPhysicalKeyboardView extends LinearLayout {
             boolean isTab = (i == 0);
             float w = isTab ? 1.3f : 1f;
             View k = inflateKey(row, cap.primaryLabel, cap.shiftLabel, cap.altGrLabel, cap.kanaLabel, w, 0, 0);
-            boolean letter = cap.primaryLabel.length() == 1 && Character.isLetter(cap.primaryLabel.charAt(0));
             wireKeyedRepeatOrHold(
                     k,
                     binding.primaryHidCode,
-                    letter,
-                    binding.hasShiftLayer() && shiftLayerActive(),
-                    () -> previewQwertyRowKey(cap.primaryLabel, cap.shiftLabel));
+                    () -> binding.hasShiftLayer() && shiftLayerActive(),
+                    () -> previewKeyCap(cap));
         }
     }
 
@@ -1418,6 +1433,9 @@ public class BasicPhysicalKeyboardView extends LinearLayout {
             wireTap(
                     capsKey,
                     () -> {
+                        // Caps Lock is a host latch: send the real key so the host toggles its own state.
+                        tapKey(0x39, false);
+                        // Local estimate only drives the highlight while the LED state is unknown.
                         tapModifierToggle("caps");
                         refreshModifierVisuals();
                     },
@@ -1436,9 +1454,8 @@ public class BasicPhysicalKeyboardView extends LinearLayout {
             wireKeyedRepeatOrHold(
                     k,
                     binding.primaryHidCode,
-                    true,
-                    binding.hasShiftLayer() && shiftLayerActive(),
-                    () -> previewQwertyRowKey(cap.primaryLabel, cap.shiftLabel));
+                    () -> binding.hasShiftLayer() && shiftLayerActive(),
+                    () -> previewKeyCap(cap));
         }
     }
 
@@ -1471,9 +1488,8 @@ public class BasicPhysicalKeyboardView extends LinearLayout {
                 wireKeyedRepeatOrHold(
                         k,
                         binding.primaryHidCode,
-                        true,
-                        binding.hasShiftLayer() && shiftLayerActive(),
-                        () -> previewQwertyRowKey(cap.primaryLabel, cap.shiftLabel));
+                        () -> binding.hasShiftLayer() && shiftLayerActive(),
+                        () -> previewKeyCap(cap));
             }
         }
     }
@@ -1509,8 +1525,8 @@ public class BasicPhysicalKeyboardView extends LinearLayout {
         row2Layout.addView(bottomEnter);
 
         // Wire up both keys to send Enter, capturing the listeners
-        View.OnTouchListener origTopListener = wireKeyedRepeatOrHold(topEnter, 0x28, false, false, () -> "Enter");
-        View.OnTouchListener origBottomListener = wireKeyedRepeatOrHold(bottomEnter, 0x28, false, false, () -> "Enter");
+        View.OnTouchListener origTopListener = wireKeyedRepeatOrHold(topEnter, 0x28, () -> false, () -> "Enter");
+        View.OnTouchListener origBottomListener = wireKeyedRepeatOrHold(bottomEnter, 0x28, () -> false, () -> "Enter");
 
         // Wrap the listeners to sync pressed state between the two Enter parts
         topEnter.setOnTouchListener((v, event) -> {
@@ -1606,20 +1622,20 @@ public class BasicPhysicalKeyboardView extends LinearLayout {
 
         // 無変換
         View k3 = inflateKey(row, "無変換", null, null, null, 1f, 0, 0);
-        wireKeyedRepeatOrHold(k3, 0x8B, false, false, () -> "無変換");
+        wireKeyedRepeatOrHold(k3, 0x8B, () -> false, () -> "無変換");
 
         // Space
         View k4 = inflateKey(row, "", null, null, null, 2f, R.drawable.ic_openterface_wordmark, R.string.Space_Button);
         applySpaceBarBrandIconLayout(k4);
-        wireKeyedRepeatOrHold(k4, 0x2C, false, false, () -> "Space");
+        wireKeyedRepeatOrHold(k4, 0x2C, () -> false, () -> "Space");
 
         // 変換
         View k5 = inflateKey(row, "変換", null, null, null, 1f, 0, 0);
-        wireKeyedRepeatOrHold(k5, 0x8A, false, false, () -> "変換");
+        wireKeyedRepeatOrHold(k5, 0x8A, () -> false, () -> "変換");
 
         // カタカナ
         View k6 = inflateKey(row, "カナ", null, null, null, 1f, 0, 0);
-        wireKeyedRepeatOrHold(k6, 0x88, false, false, () -> "カナ");
+        wireKeyedRepeatOrHold(k6, 0x88, () -> false, () -> "カナ");
 
         // AltGr → Alt
         View k7 = inflateKey(row, "Alt", null, null, null, 1f, 0, 0);
@@ -1629,7 +1645,7 @@ public class BasicPhysicalKeyboardView extends LinearLayout {
         View k8 = isWindows
                 ? inflateKey(row, "", null, null, null, 1f, R.drawable.ic_list_alt_24, R.string.km_basic_cd_application_key)
                 : inflateKey(row, "Menu", null, null, null, 1f, 0, 0);
-        wireKeyedRepeatOrHold(k8, 0x65, false, false, () -> "Menu");
+        wireKeyedRepeatOrHold(k8, 0x65, () -> false, () -> "Menu");
 
         // Ctrl
         View k9 = inflateKey(row, "Ctrl", null, null, null, 1f, 0, 0);
@@ -1660,19 +1676,19 @@ public class BasicPhysicalKeyboardView extends LinearLayout {
         // Left column: left arrow spans both rows.
         LinearLayout leftCol = newVerticalColumn(1f);
         View left = inflateArrowKey(leftCol, R.drawable.keyboard_arrow_left_24, R.string.Left_arrow, 1f);
-        wireKeyedRepeatOrHold(left, 0x50, false, false, () -> "\u2190");
+        wireKeyedRepeatOrHold(left, 0x50, () -> false, () -> "\u2190");
 
         // Middle column: up on top, down on bottom (fill full column width).
         LinearLayout middleCol = newVerticalColumn(1f);
         View up = inflateArrowKey(middleCol, R.drawable.keyboard_arrow_up_24, R.string.Up_arrow, 1f);
-        wireKeyedRepeatOrHold(up, 0x52, false, false, () -> "\u2191");
+        wireKeyedRepeatOrHold(up, 0x52, () -> false, () -> "\u2191");
         View down = inflateArrowKey(middleCol, R.drawable.keyboard_arrow_down_24, R.string.Down_arrow, 1f);
-        wireKeyedRepeatOrHold(down, 0x51, false, false, () -> "\u2193");
+        wireKeyedRepeatOrHold(down, 0x51, () -> false, () -> "\u2193");
 
         // Right column: right arrow spans both rows.
         LinearLayout rightCol = newVerticalColumn(1f);
         View right = inflateArrowKey(rightCol, R.drawable.keyboard_arrow_right_24, R.string.Right_arrow, 1f);
-        wireKeyedRepeatOrHold(right, 0x4F, false, false, () -> "\u2192");
+        wireKeyedRepeatOrHold(right, 0x4F, () -> false, () -> "\u2192");
 
         cluster.addView(leftCol);
         cluster.addView(middleCol);
@@ -1708,7 +1724,7 @@ public class BasicPhysicalKeyboardView extends LinearLayout {
                         R.drawable.ic_openterface_wordmark,
                         R.string.Space_Button);
         applySpaceBarBrandIconLayout(k3);
-        wireKeyedRepeatOrHold(k3, 0x2C, false, false, () -> labels[3]);
+        wireKeyedRepeatOrHold(k3, 0x2C, () -> false, () -> labels[3]);
         View k4 = inflateKey(row, labels[4], null, w[4]);
         wireBottomModifier(k4, "win", HID_EXT_RGUI, parseMod("WinR"), parseMod("WinR"), () -> labels[4]);
         View k5 = inflateKey(row, labels[5], null, w[5]);
@@ -1759,7 +1775,7 @@ public class BasicPhysicalKeyboardView extends LinearLayout {
                         R.drawable.ic_openterface_wordmark,
                         R.string.Space_Button);
         applySpaceBarBrandIconLayout(k3);
-        wireKeyedRepeatOrHold(k3, 0x2C, false, false, () -> labels[3]);
+        wireKeyedRepeatOrHold(k3, 0x2C, () -> false, () -> labels[3]);
         View k4 = inflateKey(row, labels[4], null, w[4]);
         wireBottomModifier(k4, "alt", HID_EXT_RALT, parseMod("AltR"), parseMod("AltR"), () -> labels[4]);
         View k5 =
@@ -1772,7 +1788,7 @@ public class BasicPhysicalKeyboardView extends LinearLayout {
                                 R.drawable.ic_list_alt_24,
                                 R.string.km_basic_cd_application_key)
                         : inflateKey(row, labels[5], null, w[5]);
-        wireKeyedRepeatOrHold(k5, 0x65, false, false, () -> labels[5]);
+        wireKeyedRepeatOrHold(k5, 0x65, () -> false, () -> labels[5]);
         View k6 = inflateKey(row, labels[6], null, w[6]);
         wireBottomModifier(
                 k6, "ctrl", HID_EXT_RCTRL, parseMod("CtrlR"), parseMod("CtrlR"), () -> labels[6]);

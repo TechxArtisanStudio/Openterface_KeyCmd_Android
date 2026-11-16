@@ -103,6 +103,9 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
 
 import io.reactivex.disposables.Disposable;
@@ -130,6 +133,19 @@ public class MainActivity extends AppCompatActivity
     private final Ch9329InboundParser hostLockInboundParser = new Ch9329InboundParser();
     private final Handler hostLockPollHandler = new Handler(Looper.getMainLooper());
     private volatile boolean hostLockPollScheduled;
+    /**
+     * True only between onStart() and onStop(). The lock poll exists purely to refresh an on-screen
+     * indicator, so keeping it alive in the background would spend radio time (and wakeups) on a
+     * state nobody can see.
+     */
+    private boolean hostLockVisible;
+    /** Serial writes block, so they are handed off the main looper; at most one in flight. */
+    private final ExecutorService hostLockPollWriter = Executors.newSingleThreadExecutor(r -> {
+        Thread thread = new Thread(r, "HostLockPollWriter");
+        thread.setDaemon(true);
+        return thread;
+    });
+    private final AtomicBoolean hostLockUsbWriteInFlight = new AtomicBoolean();
     private final Runnable hostLockPollRunnable =
             new Runnable() {
                 @Override
@@ -139,13 +155,12 @@ public class MainActivity extends AppCompatActivity
                     }
                     try {
                         if (port != null && isReading) {
-                            synchronized (port) {
-                                port.write(Ch9329HostLockQuery.GET_INFO_PACKET, WRITE_WAIT_MILLIS_HOST_LOCK);
-                            }
+                            queueHostLockUsbWrite(port);
                         } else if (isServiceBound
                                 && bluetoothService != null
                                 && bluetoothService.isConnected()) {
-                            bluetoothService.sendData(Ch9329HostLockQuery.GET_INFO_PACKET);
+                            // Lightweight path: cached characteristic, no per-packet logging.
+                            bluetoothService.sendPollPacket(Ch9329HostLockQuery.GET_INFO_PACKET);
                         }
                     } catch (Exception e) {
                         Log.w(TAG, "Host keyboard lock poll: " + e.getMessage());
@@ -262,6 +277,11 @@ public class MainActivity extends AppCompatActivity
                                 && state == ConnectionManager.ConnectionState.CONNECTED) {
                             isUsbConnected = false;
                             isBluetoothConnected = true;
+                            // BLE has no read loop, so the host LED poll has to be started here.
+                            // onBluetoothConnectionChanged() only fires while the BLE sheet is bound
+                            // and never when the service auto-reconnects, which left the poll stopped
+                            // and Caps/Num/Scroll never synced over BLE.
+                            startHostLockPolling();
                             if (port != null) {
                                 try {
                                     port.close();
@@ -541,6 +561,20 @@ public class MainActivity extends AppCompatActivity
     }
 
     @Override
+    protected void onStart() {
+        super.onStart();
+        hostLockVisible = true;
+        updateHostLockPolling();
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        hostLockVisible = false;
+        stopHostLockPolling();
+    }
+
+    @Override
     protected void onResume() {
         super.onResume();
         int selectedThemeResId = ThemeManager.getSelectedThemeResId(this);
@@ -641,8 +675,9 @@ public class MainActivity extends AppCompatActivity
     @Override
     protected void onDestroy() {
         getSupportFragmentManager().unregisterFragmentLifecycleCallbacks(chromeFragmentCallbacks);
-        modeGuideHandler.removeCallbacksAndMessages(null);
+modeGuideHandler.removeCallbacksAndMessages(null);
         stopHostLockPolling();
+        hostLockPollWriter.shutdownNow();
         if (connectionManager != null) {
             connectionManager.removeConnectionStateListener(connectionStateListener);
         }
@@ -1898,6 +1933,7 @@ public class MainActivity extends AppCompatActivity
     }
 
     private void updateNavSelection() {
+        updateHostLockPolling();
         if (navKeyboardMouse != null) {
             navKeyboardMouse.setSelected(
                     LaunchPanelActivity.MODE_KEYBOARD_MOUSE.equals(currentNavMode));
@@ -2393,8 +2429,47 @@ public class MainActivity extends AppCompatActivity
         }).start();
     }
 
-    private void startHostLockPolling() {
-        if (hostLockPollScheduled) {
+    private void queueHostLockUsbWrite(UsbSerialPort pollPort) {
+        // write() blocks for up to WRITE_WAIT_MILLIS_HOST_LOCK, so on the main looper a slow or
+        // half-detached port would stall the UI once per poll interval. Dropping overlapping ticks
+        // is harmless: the next one is 450 ms away and the query is idempotent.
+        if (!hostLockUsbWriteInFlight.compareAndSet(false, true)) {
+            return;
+        }
+        hostLockPollWriter.execute(() -> {
+            try {
+                synchronized (pollPort) {
+                    pollPort.write(Ch9329HostLockQuery.GET_INFO_PACKET, WRITE_WAIT_MILLIS_HOST_LOCK);
+                }
+            } catch (Exception e) {
+                Log.w(TAG, "Host keyboard lock poll: " + e.getMessage());
+            } finally {
+                hostLockUsbWriteInFlight.set(false);
+            }
+        });
+    }
+
+    /**
+     * The host lock indicator only exists on the Basic keyboard, so polling is only worth doing in
+     * that mode: Gamepad / Terminal / KM Pro and the rest have nothing to draw from it.
+     */
+    private boolean hostLockNeeded() {
+        return hostLockVisible && LaunchPanelActivity.MODE_KEYBOARD_MOUSE.equals(currentNavMode);
+    }
+
+    /** Re-arm or stand down the poll after a lifecycle or mode change; safe to call repeatedly. */
+    private void updateHostLockPolling() {
+        if (hostLockNeeded()) {
+            startHostLockPolling();
+        } else {
+            stopHostLockPolling();
+        }
+    }
+
+private void startHostLockPolling() {
+        // Callers include connection callbacks, which can fire while the activity is stopped or in
+        // another mode; the guard keeps those from re-arming the poll behind the UI's back.
+        if (hostLockPollScheduled || !hostLockNeeded()) {
             return;
         }
         hostLockPollScheduled = true;
