@@ -969,9 +969,11 @@ public enum BasicKeyboardLayout {
                 kbKana(0x24, "7", "'", "や"),
                 kbKana(0x25, "8", "(", "ゆ"),
                 kbKana(0x26, "9", ")", "よ"),
-                kbKana(0x27, "0", "~", "わ"),
+                // The JIS zero key has no upper half; Shift+0 types nothing on a real board.
+                kbKana(0x27, "0", null, "わ"),
                 kbKana(0x2D, "-", "=", "ほ"),
-                kbKana(0x2E, "^", "¯", "へ"),
+                // Shift+^ is the tilde position on JIS, not a macron.
+                kbKana(0x2E, "^", "~", "へ"),
                 // ¥ | with kana _
                 kbKana(0x89, "¥", "|", "_"),
                 kbMod(0x2A, "⌫")
@@ -992,8 +994,8 @@ public enum BasicKeyboardLayout {
                 kbLetterKana(0x0C, "I", "に"),
                 kbLetterKana(0x12, "O", "ら"),
                 kbLetterKana(0x13, "P", "せ"),
-                // @ . with kana 、
-                kbKana(0x2F, "@", ".", "、"),
+                // @ ` with kana 、
+                kbKana(0x2F, "@", "`", "、"),
                 // [ { with kana 。
                 kbKana(0x30, "[", "{", "。"),
                 kbMod(0x28, "Enter")
@@ -1012,10 +1014,10 @@ public enum BasicKeyboardLayout {
                 kbLetterKana(0x0D, "J", "ま"),
                 kbLetterKana(0x0E, "K", "の"),
                 kbLetterKana(0x0F, "L", "り"),
-                // + ; with kana れ
-                kbKana(0x33, "+", ";", "れ"),
-                // * : with kana け
-                kbKana(0x34, "*", ":", "け"),
+                // ; + with kana れ - the kana sits on the unshifted half, so ; must be base.
+                kbKana(0x33, ";", "+", "れ"),
+                // : * with kana け - same; the kana proves which level is which.
+                kbKana(0x34, ":", "*", "け"),
                 // ] } with kana む
                 kbKana(0x32, "]", "}", "む"),
                 kbMod(0x28, "Enter")
