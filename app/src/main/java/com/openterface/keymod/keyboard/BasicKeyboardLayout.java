@@ -155,7 +155,8 @@ public enum BasicKeyboardLayout {
                 kbMod(0x2B, "Tab"),
                 kbLetter(0x14, "Q"),
                 kbLetter(0x1A, "W"),
-                kbLetter(0x08, "E"),
+                // UK: AltGr+E = é
+                kbAltGrLetter(0x08, "E", "é"),
                 kbLetter(0x15, "R"),
                 kbLetter(0x17, "T"),
                 kbLetter(0x1C, "Y"),
