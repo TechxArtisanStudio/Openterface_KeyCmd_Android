@@ -4,6 +4,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
+import com.openterface.keymod.keyboard.Modifier;
 import com.openterface.keymod.keymap.tables.LayoutTableUS;
 
 import org.junit.Test;
@@ -33,8 +34,8 @@ public class KeyReportTranslatorTest {
     public void shiftLevelsComeFromTheTable() {
         KeyPlan plan = KeyReportTranslator.translate("A!", us, TargetOs.WINDOWS, true);
         assertEquals(2, plan.units());
-        assertEquals(new KeyStroke(KeyStroke.MOD_SHIFT, 0x04), plan.actions().get(0).stroke);
-        assertEquals(new KeyStroke(KeyStroke.MOD_SHIFT, 0x1E), plan.actions().get(1).stroke);
+        assertEquals(new KeyStroke(Modifier.LEFT_SHIFT.mask, 0x04), plan.actions().get(0).stroke);
+        assertEquals(new KeyStroke(Modifier.LEFT_SHIFT.mask, 0x1E), plan.actions().get(1).stroke);
     }
 
     @Test
@@ -57,14 +58,14 @@ public class KeyReportTranslatorTest {
     public void modifierTagAppliesToTheFollowingKey() {
         KeyPlan plan = KeyReportTranslator.translate("<CTRL>c", us, TargetOs.MACOS, true);
         assertEquals(1, plan.units());
-        assertEquals(new KeyStroke(KeyStroke.MOD_CTRL, 0x06), firstStroke(plan));
+        assertEquals(new KeyStroke(Modifier.LEFT_CTRL.mask, 0x06), firstStroke(plan));
     }
 
     @Test
     public void closingTagReleasesTheModifier() {
         KeyPlan plan = KeyReportTranslator.translate("<CTRL>c</CTRL>d", us, TargetOs.MACOS, true);
         assertEquals(2, plan.units());
-        assertEquals(new KeyStroke(KeyStroke.MOD_CTRL, 0x06), plan.actions().get(0).stroke);
+        assertEquals(new KeyStroke(Modifier.LEFT_CTRL.mask, 0x06), plan.actions().get(0).stroke);
         assertEquals(new KeyStroke(0, 0x07), plan.actions().get(1).stroke);
     }
 
@@ -126,11 +127,11 @@ public class KeyReportTranslatorTest {
         List<KeyStroke> strokes = strokesOf(plan);
         // Option + "00e9"
         assertEquals(5, strokes.size());
-        assertEquals(new KeyStroke(KeyStroke.MOD_ALT, 0), strokes.get(0));
-        assertEquals(new KeyStroke(KeyStroke.MOD_ALT, 0x27), strokes.get(1)); // '0'
-        assertEquals(new KeyStroke(KeyStroke.MOD_ALT, 0x27), strokes.get(2)); // '0'
-        assertEquals(new KeyStroke(KeyStroke.MOD_ALT, 0x08), strokes.get(3)); // 'e'
-        assertEquals(new KeyStroke(KeyStroke.MOD_ALT, 0x26), strokes.get(4)); // '9'
+        assertEquals(new KeyStroke(Modifier.LEFT_ALT.mask, 0), strokes.get(0));
+        assertEquals(new KeyStroke(Modifier.LEFT_ALT.mask, 0x27), strokes.get(1)); // '0'
+        assertEquals(new KeyStroke(Modifier.LEFT_ALT.mask, 0x27), strokes.get(2)); // '0'
+        assertEquals(new KeyStroke(Modifier.LEFT_ALT.mask, 0x08), strokes.get(3)); // 'e'
+        assertEquals(new KeyStroke(Modifier.LEFT_ALT.mask, 0x26), strokes.get(4)); // '9'
         assertTrue("Option must stay held across the digits", plan.actions().get(4).keepModifiers);
     }
 
@@ -139,7 +140,7 @@ public class KeyReportTranslatorTest {
         KeyPlan plan = KeyReportTranslator.translate("é", us, TargetOs.LINUX, true);
         List<KeyStroke> strokes = strokesOf(plan);
         assertEquals(6, strokes.size());
-        assertEquals(new KeyStroke(KeyStroke.MOD_CTRL | KeyStroke.MOD_SHIFT, 0x18),
+        assertEquals(new KeyStroke(Modifier.LEFT_CTRL.mask | Modifier.LEFT_SHIFT.mask, 0x18),
                 strokes.get(0));
         assertEquals(new KeyStroke(0, 0x08), strokes.get(3)); // 'e'
         assertEquals(new KeyStroke(0, KeyReportTranslator.HID_ENTER), strokes.get(5));
@@ -152,10 +153,10 @@ public class KeyReportTranslatorTest {
         List<KeyStroke> strokes = strokesOf(plan);
         // Alt held + "0233"
         assertEquals(4, strokes.size());
-        assertEquals(new KeyStroke(KeyStroke.MOD_ALT, 0x62), strokes.get(0)); // '0'
-        assertEquals(new KeyStroke(KeyStroke.MOD_ALT, 0x5A), strokes.get(1)); // '2'
-        assertEquals(new KeyStroke(KeyStroke.MOD_ALT, 0x5B), strokes.get(2)); // '3'
-        assertEquals(new KeyStroke(KeyStroke.MOD_ALT, 0x5B), strokes.get(3)); // '3'
+        assertEquals(new KeyStroke(Modifier.LEFT_ALT.mask, 0x62), strokes.get(0)); // '0'
+        assertEquals(new KeyStroke(Modifier.LEFT_ALT.mask, 0x5A), strokes.get(1)); // '2'
+        assertEquals(new KeyStroke(Modifier.LEFT_ALT.mask, 0x5B), strokes.get(2)); // '3'
+        assertEquals(new KeyStroke(Modifier.LEFT_ALT.mask, 0x5B), strokes.get(3)); // '3'
         assertEquals(1, plan.units());
     }
 

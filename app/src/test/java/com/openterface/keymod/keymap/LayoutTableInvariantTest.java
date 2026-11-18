@@ -8,6 +8,8 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
+import com.openterface.keymod.keyboard.Modifier;
+
 import org.junit.Test;
 
 /**
@@ -76,7 +78,7 @@ public class LayoutTableInvariantTest {
     public void directLevelsUseTheDocumentedModifierBytes() {
         LayoutTable table = base().build();
         assertStrokes(table.directStrokes('a'), new KeyStroke(0, 0x04));
-        assertStrokes(table.directStrokes('A'), new KeyStroke(KeyStroke.MOD_SHIFT, 0x04));
+        assertStrokes(table.directStrokes('A'), new KeyStroke(Modifier.LEFT_SHIFT.mask, 0x04));
     }
 
     @Test
@@ -105,7 +107,7 @@ public class LayoutTableInvariantTest {
         assertNotNull(strokes);
         assertEquals(2, strokes.length);
         assertEquals(new KeyStroke(0, 0x2F), strokes[0]);
-        assertEquals(new KeyStroke(KeyStroke.MOD_SHIFT, 0x04), strokes[1]);
+        assertEquals(new KeyStroke(Modifier.LEFT_SHIFT.mask, 0x04), strokes[1]);
     }
 
     @Test
@@ -128,7 +130,7 @@ public class LayoutTableInvariantTest {
     public void tablesAreImmutableAfterBuild() {
         LayoutTable table = base().build();
         KeyStroke[] first = table.directStrokes('a');
-        first[0] = new KeyStroke(KeyStroke.MOD_CTRL, 0x99);
+        first[0] = new KeyStroke(Modifier.LEFT_CTRL.mask, 0x99);
         assertStrokes(table.directStrokes('a'), new KeyStroke(0, 0x04));
         assertEquals(5, table.cellCount());
     }

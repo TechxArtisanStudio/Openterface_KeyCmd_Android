@@ -8,6 +8,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
+import com.openterface.keymod.keyboard.Modifier;
 import com.openterface.keymod.keymap.KeyStroke;
 import com.openterface.keymod.keymap.LayoutCell;
 import com.openterface.keymod.keymap.LayoutTable;
@@ -44,31 +45,31 @@ public class LayoutTableBEGoldenTest {
     @Test
     public void symbolsStayOnBaseAndDigitsOnShift() {
         assertStrokes(be, '&', new KeyStroke(0, 0x1E));
-        assertStrokes(be, '1', new KeyStroke(KeyStroke.MOD_SHIFT, 0x1E));
+        assertStrokes(be, '1', new KeyStroke(Modifier.LEFT_SHIFT.mask, 0x1E));
         assertStrokes(be, 'é', new KeyStroke(0, 0x1F));
-        assertStrokes(be, '2', new KeyStroke(KeyStroke.MOD_SHIFT, 0x1F));
+        assertStrokes(be, '2', new KeyStroke(Modifier.LEFT_SHIFT.mask, 0x1F));
         assertStrokes(be, 'ù', new KeyStroke(0, 0x34));
         assertStrokes(be, '²', new KeyStroke(0, 0x35));
-        assertStrokes(be, '³', new KeyStroke(KeyStroke.MOD_SHIFT, 0x35));
+        assertStrokes(be, '³', new KeyStroke(Modifier.LEFT_SHIFT.mask, 0x35));
     }
 
     @Test
     public void altGrCarriesTheSymbolsAndTheEuro() {
-        assertStrokes(be, '@', new KeyStroke(KeyStroke.MOD_ALTGR, 0x1F));
-        assertStrokes(be, '#', new KeyStroke(KeyStroke.MOD_ALTGR, 0x20));
-        assertStrokes(be, '{', new KeyStroke(KeyStroke.MOD_ALTGR, 0x26));
-        assertStrokes(be, '}', new KeyStroke(KeyStroke.MOD_ALTGR, 0x27));
-        assertStrokes(be, '[', new KeyStroke(KeyStroke.MOD_ALTGR, 0x2F));
-        assertStrokes(be, ']', new KeyStroke(KeyStroke.MOD_ALTGR, 0x30));
-        assertStrokes(be, '\\', new KeyStroke(KeyStroke.MOD_ALTGR, 0x64));
-        assertStrokes(be, '€', new KeyStroke(KeyStroke.MOD_ALTGR, 0x08));
+        assertStrokes(be, '@', new KeyStroke(Modifier.RIGHT_ALT.mask, 0x1F));
+        assertStrokes(be, '#', new KeyStroke(Modifier.RIGHT_ALT.mask, 0x20));
+        assertStrokes(be, '{', new KeyStroke(Modifier.RIGHT_ALT.mask, 0x26));
+        assertStrokes(be, '}', new KeyStroke(Modifier.RIGHT_ALT.mask, 0x27));
+        assertStrokes(be, '[', new KeyStroke(Modifier.RIGHT_ALT.mask, 0x2F));
+        assertStrokes(be, ']', new KeyStroke(Modifier.RIGHT_ALT.mask, 0x30));
+        assertStrokes(be, '\\', new KeyStroke(Modifier.RIGHT_ALT.mask, 0x64));
+        assertStrokes(be, '€', new KeyStroke(Modifier.RIGHT_ALT.mask, 0x08));
     }
 
     @Test
     public void theFrenchDeadKeyPairComposesTheAccents() {
         assertEquals(2, be.deadKeyAccents().size());
         assertStrokes(be, 'â', new KeyStroke(0, 0x2F), new KeyStroke(0, 0x14));
-        assertStrokes(be, 'ë', new KeyStroke(KeyStroke.MOD_SHIFT, 0x2F),
+        assertStrokes(be, 'ë', new KeyStroke(Modifier.LEFT_SHIFT.mask, 0x2F),
                 new KeyStroke(0, 0x08));
         assertStrokes(be, '^', new KeyStroke(0, 0x2F),
                 new KeyStroke(0, LayoutTable.HID_SPACE));

@@ -5,6 +5,7 @@ import static com.openterface.keymod.keymap.tables.LayoutGoldenSupport.assertRes
 import static com.openterface.keymod.keymap.tables.LayoutGoldenSupport.assertStrokes;
 import static org.junit.Assert.assertEquals;
 
+import com.openterface.keymod.keyboard.Modifier;
 import com.openterface.keymod.keymap.KeyStroke;
 import com.openterface.keymod.keymap.LayoutTable;
 
@@ -22,30 +23,30 @@ public class LayoutTableITGoldenTest {
     public void theAccentedVowelsHaveTheirOwnKeys() {
         assertStrokes(it, 'à', new KeyStroke(0, 0x34));
         assertStrokes(it, 'è', new KeyStroke(0, 0x2F));
-        assertStrokes(it, 'é', new KeyStroke(KeyStroke.MOD_SHIFT, 0x2F));
+        assertStrokes(it, 'é', new KeyStroke(Modifier.LEFT_SHIFT.mask, 0x2F));
         assertStrokes(it, 'ì', new KeyStroke(0, 0x2E));
         assertStrokes(it, 'ò', new KeyStroke(0, 0x33));
         assertStrokes(it, 'ù', new KeyStroke(0, 0x32));
-        assertStrokes(it, 'ç', new KeyStroke(KeyStroke.MOD_SHIFT, 0x33));
+        assertStrokes(it, 'ç', new KeyStroke(Modifier.LEFT_SHIFT.mask, 0x33));
     }
 
     @Test
     public void bracketsAndTheAtSignAreAltGrCharacters() {
-        assertStrokes(it, '[', new KeyStroke(KeyStroke.MOD_ALTGR, 0x2F));
-        assertStrokes(it, '{', new KeyStroke(KeyStroke.MOD_ALTGR | KeyStroke.MOD_SHIFT, 0x2F));
-        assertStrokes(it, ']', new KeyStroke(KeyStroke.MOD_ALTGR, 0x30));
-        assertStrokes(it, '}', new KeyStroke(KeyStroke.MOD_ALTGR | KeyStroke.MOD_SHIFT, 0x30));
-        assertStrokes(it, '@', new KeyStroke(KeyStroke.MOD_ALTGR, 0x33));
-        assertStrokes(it, '#', new KeyStroke(KeyStroke.MOD_ALTGR, 0x34));
-        assertStrokes(it, '€', new KeyStroke(KeyStroke.MOD_ALTGR, 0x08));
+        assertStrokes(it, '[', new KeyStroke(Modifier.RIGHT_ALT.mask, 0x2F));
+        assertStrokes(it, '{', new KeyStroke(Modifier.RIGHT_ALT.mask | Modifier.LEFT_SHIFT.mask, 0x2F));
+        assertStrokes(it, ']', new KeyStroke(Modifier.RIGHT_ALT.mask, 0x30));
+        assertStrokes(it, '}', new KeyStroke(Modifier.RIGHT_ALT.mask | Modifier.LEFT_SHIFT.mask, 0x30));
+        assertStrokes(it, '@', new KeyStroke(Modifier.RIGHT_ALT.mask, 0x33));
+        assertStrokes(it, '#', new KeyStroke(Modifier.RIGHT_ALT.mask, 0x34));
+        assertStrokes(it, '€', new KeyStroke(Modifier.RIGHT_ALT.mask, 0x08));
         assertStrokes(it, '\\', new KeyStroke(0, 0x35));
-        assertStrokes(it, '|', new KeyStroke(KeyStroke.MOD_SHIFT, 0x35));
+        assertStrokes(it, '|', new KeyStroke(Modifier.LEFT_SHIFT.mask, 0x35));
     }
 
     @Test
     public void thereAreNoDeadKeysToArm() {
         assertEquals(0, it.deadKeyAccents().size());
-        assertStrokes(it, '^', new KeyStroke(KeyStroke.MOD_SHIFT, 0x2E));
+        assertStrokes(it, '^', new KeyStroke(Modifier.LEFT_SHIFT.mask, 0x2E));
     }
 
     @Test

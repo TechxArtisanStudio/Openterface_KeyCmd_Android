@@ -4,6 +4,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
+import com.openterface.keymod.keyboard.Modifier;
 import com.openterface.keymod.keymap.KeyPlan;
 import com.openterface.keymod.keymap.KeyReportTranslator;
 import com.openterface.keymod.keymap.KeyStroke;
@@ -66,11 +67,11 @@ public class ReportPlayerTest {
     public void heldModifierSurvivesTheStrokeAndIsNeverReleasedMidSequence() throws Exception {
         // The macOS Unicode-hex shape: Option down, four digits, Option still down at the end.
         KeyPlan plan = KeyPlan.builder()
-                .chord(new KeyStroke(KeyStroke.MOD_ALT, 0))
-                .chord(new KeyStroke(KeyStroke.MOD_ALT, 0x27))
-                .chord(new KeyStroke(KeyStroke.MOD_ALT, 0x27))
-                .chord(new KeyStroke(KeyStroke.MOD_ALT, 0x08))
-                .endUnitHeld(new KeyStroke(KeyStroke.MOD_ALT, 0x26))
+                .chord(new KeyStroke(Modifier.LEFT_ALT.mask, 0))
+                .chord(new KeyStroke(Modifier.LEFT_ALT.mask, 0x27))
+                .chord(new KeyStroke(Modifier.LEFT_ALT.mask, 0x27))
+                .chord(new KeyStroke(Modifier.LEFT_ALT.mask, 0x08))
+                .endUnitHeld(new KeyStroke(Modifier.LEFT_ALT.mask, 0x26))
                 .build();
 
         player.play(plan, null, recorder);
@@ -112,7 +113,7 @@ public class ReportPlayerTest {
     @Test
     public void releaseAllDropsAHeldModifier() throws Exception {
         KeyPlan plan = KeyPlan.builder()
-                .endUnitHeld(new KeyStroke(KeyStroke.MOD_ALT, 0x27))
+                .endUnitHeld(new KeyStroke(Modifier.LEFT_ALT.mask, 0x27))
                 .releaseAll()
                 .build();
 

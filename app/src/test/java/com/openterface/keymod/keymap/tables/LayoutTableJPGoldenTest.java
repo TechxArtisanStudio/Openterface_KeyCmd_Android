@@ -5,6 +5,7 @@ import static com.openterface.keymod.keymap.tables.LayoutGoldenSupport.assertRes
 import static com.openterface.keymod.keymap.tables.LayoutGoldenSupport.assertStrokes;
 import static org.junit.Assert.assertEquals;
 
+import com.openterface.keymod.keyboard.Modifier;
 import com.openterface.keymod.keymap.KeyStroke;
 import com.openterface.keymod.keymap.LayoutTable;
 
@@ -23,40 +24,40 @@ public class LayoutTableJPGoldenTest {
     public void theLetterBlockIsAnsi() {
         assertStrokes(jp, 'a', new KeyStroke(0, 0x04));
         assertStrokes(jp, 'm', new KeyStroke(0, 0x10));
-        assertStrokes(jp, 'A', new KeyStroke(KeyStroke.MOD_SHIFT, 0x04));
+        assertStrokes(jp, 'A', new KeyStroke(Modifier.LEFT_SHIFT.mask, 0x04));
     }
 
     @Test
     public void thePunctuationRowIsRearranged() {
         assertStrokes(jp, '-', new KeyStroke(0, 0x2D));
-        assertStrokes(jp, '=', new KeyStroke(KeyStroke.MOD_SHIFT, 0x2D));
+        assertStrokes(jp, '=', new KeyStroke(Modifier.LEFT_SHIFT.mask, 0x2D));
         assertStrokes(jp, '^', new KeyStroke(0, 0x2E));
-        assertStrokes(jp, '~', new KeyStroke(KeyStroke.MOD_SHIFT, 0x2E));
+        assertStrokes(jp, '~', new KeyStroke(Modifier.LEFT_SHIFT.mask, 0x2E));
         assertStrokes(jp, '@', new KeyStroke(0, 0x2F));
-        assertStrokes(jp, '`', new KeyStroke(KeyStroke.MOD_SHIFT, 0x2F));
+        assertStrokes(jp, '`', new KeyStroke(Modifier.LEFT_SHIFT.mask, 0x2F));
         assertStrokes(jp, '[', new KeyStroke(0, 0x30));
-        assertStrokes(jp, '{', new KeyStroke(KeyStroke.MOD_SHIFT, 0x30));
+        assertStrokes(jp, '{', new KeyStroke(Modifier.LEFT_SHIFT.mask, 0x30));
         assertStrokes(jp, ']', new KeyStroke(0, 0x32));
-        assertStrokes(jp, '}', new KeyStroke(KeyStroke.MOD_SHIFT, 0x32));
+        assertStrokes(jp, '}', new KeyStroke(Modifier.LEFT_SHIFT.mask, 0x32));
         assertStrokes(jp, ';', new KeyStroke(0, 0x33));
-        assertStrokes(jp, '+', new KeyStroke(KeyStroke.MOD_SHIFT, 0x33));
+        assertStrokes(jp, '+', new KeyStroke(Modifier.LEFT_SHIFT.mask, 0x33));
         assertStrokes(jp, ':', new KeyStroke(0, 0x34));
-        assertStrokes(jp, '*', new KeyStroke(KeyStroke.MOD_SHIFT, 0x34));
+        assertStrokes(jp, '*', new KeyStroke(Modifier.LEFT_SHIFT.mask, 0x34));
     }
 
     @Test
     public void parenthesesSitOneKeyLeftOfTheUsPositions() {
-        assertStrokes(jp, '(', new KeyStroke(KeyStroke.MOD_SHIFT, 0x25));
-        assertStrokes(jp, ')', new KeyStroke(KeyStroke.MOD_SHIFT, 0x26));
+        assertStrokes(jp, '(', new KeyStroke(Modifier.LEFT_SHIFT.mask, 0x25));
+        assertStrokes(jp, ')', new KeyStroke(Modifier.LEFT_SHIFT.mask, 0x26));
         assertStrokes(jp, '0', new KeyStroke(0, 0x27));
     }
 
     @Test
     public void theJisOnlyUsagesAreDeclared() {
         assertStrokes(jp, '¥', new KeyStroke(0, 0x89));
-        assertStrokes(jp, '|', new KeyStroke(KeyStroke.MOD_SHIFT, 0x89));
+        assertStrokes(jp, '|', new KeyStroke(Modifier.LEFT_SHIFT.mask, 0x89));
         assertStrokes(jp, '\\', new KeyStroke(0, 0x87));
-        assertStrokes(jp, '_', new KeyStroke(KeyStroke.MOD_SHIFT, 0x87));
+        assertStrokes(jp, '_', new KeyStroke(Modifier.LEFT_SHIFT.mask, 0x87));
     }
 
     @Test

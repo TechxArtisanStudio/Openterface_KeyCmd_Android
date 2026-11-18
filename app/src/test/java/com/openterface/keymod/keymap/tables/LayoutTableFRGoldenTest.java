@@ -5,6 +5,7 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
+import com.openterface.keymod.keyboard.Modifier;
 import com.openterface.keymod.keymap.KeyStroke;
 import com.openterface.keymod.keymap.LayoutCell;
 import com.openterface.keymod.keymap.LayoutTable;
@@ -73,7 +74,7 @@ public class LayoutTableFRGoldenTest {
         KeyStroke[] upper = fr.resolve('Â');
         assertNotNull(upper);
         assertEquals(new KeyStroke(0, 0x2F), upper[0]);
-        assertEquals(new KeyStroke(KeyStroke.MOD_SHIFT, 0x14), upper[1]);
+        assertEquals(new KeyStroke(Modifier.LEFT_SHIFT.mask, 0x14), upper[1]);
     }
 
     @Test
@@ -81,7 +82,7 @@ public class LayoutTableFRGoldenTest {
         KeyStroke[] strokes = fr.resolve('ü');
         assertNotNull(strokes);
         assertEquals(2, strokes.length);
-        assertEquals(new KeyStroke(KeyStroke.MOD_SHIFT, 0x2F), strokes[0]);
+        assertEquals(new KeyStroke(Modifier.LEFT_SHIFT.mask, 0x2F), strokes[0]);
         assertEquals(new KeyStroke(0, 0x18), strokes[1]);
     }
 
@@ -89,12 +90,12 @@ public class LayoutTableFRGoldenTest {
     public void aLoneAccentIsCommittedWithSpace() {
         KeyStroke[] tilde = fr.resolve('~');
         assertNotNull(tilde);
-        assertEquals(new KeyStroke(KeyStroke.MOD_ALTGR, 0x1F), tilde[0]);
+        assertEquals(new KeyStroke(Modifier.RIGHT_ALT.mask, 0x1F), tilde[0]);
         assertEquals(new KeyStroke(0, LayoutTable.HID_SPACE), tilde[1]);
 
         KeyStroke[] diaeresis = fr.resolve('¨');
         assertNotNull(diaeresis);
-        assertEquals(new KeyStroke(KeyStroke.MOD_SHIFT, 0x2F), diaeresis[0]);
+        assertEquals(new KeyStroke(Modifier.LEFT_SHIFT.mask, 0x2F), diaeresis[0]);
         assertEquals(new KeyStroke(0, LayoutTable.HID_SPACE), diaeresis[1]);
     }
 

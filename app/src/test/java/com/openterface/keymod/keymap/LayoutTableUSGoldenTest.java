@@ -7,6 +7,7 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
+import com.openterface.keymod.keyboard.Modifier;
 import com.openterface.keymod.keymap.tables.LayoutTableUS;
 
 import org.junit.Test;
@@ -31,7 +32,7 @@ public class LayoutTableUSGoldenTest {
             char lower = (char) ('a' + i);
             char upper = (char) ('A' + i);
             assertStrokes(table.resolve(lower), new KeyStroke(0, 0x04 + i));
-            assertStrokes(table.resolve(upper), new KeyStroke(KeyStroke.MOD_SHIFT, 0x04 + i));
+            assertStrokes(table.resolve(upper), new KeyStroke(Modifier.LEFT_SHIFT.mask, 0x04 + i));
         }
     }
 
@@ -41,34 +42,34 @@ public class LayoutTableUSGoldenTest {
         char[] shift = {'!', '@', '#', '$', '%', '^', '&', '*', '(', ')'};
         for (int i = 0; i < base.length; i++) {
             assertStrokes(table.resolve(base[i]), new KeyStroke(0, 0x1E + i));
-            assertStrokes(table.resolve(shift[i]), new KeyStroke(KeyStroke.MOD_SHIFT, 0x1E + i));
+            assertStrokes(table.resolve(shift[i]), new KeyStroke(Modifier.LEFT_SHIFT.mask, 0x1E + i));
         }
     }
 
     @Test
     public void punctuationRow() {
         assertStrokes(table.resolve('-'), new KeyStroke(0, 0x2D));
-        assertStrokes(table.resolve('_'), new KeyStroke(KeyStroke.MOD_SHIFT, 0x2D));
+        assertStrokes(table.resolve('_'), new KeyStroke(Modifier.LEFT_SHIFT.mask, 0x2D));
         assertStrokes(table.resolve('='), new KeyStroke(0, 0x2E));
-        assertStrokes(table.resolve('+'), new KeyStroke(KeyStroke.MOD_SHIFT, 0x2E));
+        assertStrokes(table.resolve('+'), new KeyStroke(Modifier.LEFT_SHIFT.mask, 0x2E));
         assertStrokes(table.resolve('['), new KeyStroke(0, 0x2F));
-        assertStrokes(table.resolve('{'), new KeyStroke(KeyStroke.MOD_SHIFT, 0x2F));
+        assertStrokes(table.resolve('{'), new KeyStroke(Modifier.LEFT_SHIFT.mask, 0x2F));
         assertStrokes(table.resolve(']'), new KeyStroke(0, 0x30));
-        assertStrokes(table.resolve('}'), new KeyStroke(KeyStroke.MOD_SHIFT, 0x30));
+        assertStrokes(table.resolve('}'), new KeyStroke(Modifier.LEFT_SHIFT.mask, 0x30));
         assertStrokes(table.resolve('\\'), new KeyStroke(0, 0x31));
-        assertStrokes(table.resolve('|'), new KeyStroke(KeyStroke.MOD_SHIFT, 0x31));
+        assertStrokes(table.resolve('|'), new KeyStroke(Modifier.LEFT_SHIFT.mask, 0x31));
         assertStrokes(table.resolve(';'), new KeyStroke(0, 0x33));
-        assertStrokes(table.resolve(':'), new KeyStroke(KeyStroke.MOD_SHIFT, 0x33));
+        assertStrokes(table.resolve(':'), new KeyStroke(Modifier.LEFT_SHIFT.mask, 0x33));
         assertStrokes(table.resolve('\''), new KeyStroke(0, 0x34));
-        assertStrokes(table.resolve('"'), new KeyStroke(KeyStroke.MOD_SHIFT, 0x34));
+        assertStrokes(table.resolve('"'), new KeyStroke(Modifier.LEFT_SHIFT.mask, 0x34));
         assertStrokes(table.resolve('`'), new KeyStroke(0, 0x35));
-        assertStrokes(table.resolve('~'), new KeyStroke(KeyStroke.MOD_SHIFT, 0x35));
+        assertStrokes(table.resolve('~'), new KeyStroke(Modifier.LEFT_SHIFT.mask, 0x35));
         assertStrokes(table.resolve(','), new KeyStroke(0, 0x36));
-        assertStrokes(table.resolve('<'), new KeyStroke(KeyStroke.MOD_SHIFT, 0x36));
+        assertStrokes(table.resolve('<'), new KeyStroke(Modifier.LEFT_SHIFT.mask, 0x36));
         assertStrokes(table.resolve('.'), new KeyStroke(0, 0x37));
-        assertStrokes(table.resolve('>'), new KeyStroke(KeyStroke.MOD_SHIFT, 0x37));
+        assertStrokes(table.resolve('>'), new KeyStroke(Modifier.LEFT_SHIFT.mask, 0x37));
         assertStrokes(table.resolve('/'), new KeyStroke(0, 0x38));
-        assertStrokes(table.resolve('?'), new KeyStroke(KeyStroke.MOD_SHIFT, 0x38));
+        assertStrokes(table.resolve('?'), new KeyStroke(Modifier.LEFT_SHIFT.mask, 0x38));
     }
 
     @Test
