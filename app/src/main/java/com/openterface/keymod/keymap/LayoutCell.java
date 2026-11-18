@@ -2,6 +2,11 @@ package com.openterface.keymod.keymap;
 
 import androidx.annotation.Nullable;
 
+import com.openterface.keymod.keyboard.Modifier;
+
+// KM Basic and KM Pro both build their keys through this one enum, so a modifier is defined
+// once for both product lines; CH9329MSKBMap is only the raw CH9329 frame table.
+
 /**
  * One physical key position inside a {@link LayoutTable}.
  *
@@ -67,11 +72,11 @@ public final class LayoutCell {
     public static int modifiersForLevel(int level) {
         switch (level) {
             case LEVEL_SHIFT:
-                return KeyStroke.MOD_SHIFT;
+                return Modifier.LEFT_SHIFT.mask;
             case LEVEL_ALTGR:
-                return KeyStroke.MOD_ALTGR;
+                return Modifier.RIGHT_ALT.mask;
             case LEVEL_ALTGR_SHIFT:
-                return KeyStroke.MOD_SHIFT | KeyStroke.MOD_ALTGR;
+                return Modifier.LEFT_SHIFT.mask | Modifier.RIGHT_ALT.mask;
             case LEVEL_BASE:
             default:
                 return 0;

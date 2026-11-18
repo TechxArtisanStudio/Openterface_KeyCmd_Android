@@ -2,21 +2,22 @@ package com.openterface.keymod.keymap;
 
 import androidx.annotation.NonNull;
 
+import com.openterface.keymod.keyboard.Modifier;
+
+// KM Basic and KM Pro both build their keys through this one enum, so a modifier is defined
+// once for both product lines; CH9329MSKBMap is only the raw CH9329 frame table.
+
 /**
  * One physical key press: HID usage plus the modifier byte held while pressing it.
  *
  * <p>This is the only thing the sender layer understands. Layout knowledge, dead-key
  * composition and OS-specific Unicode entry all collapse into an ordered list of strokes
  * before anything touches the transport.
+ *
+ * <p>No modifier bit is defined here: {@link Modifier} is the single place where a modifier
+ * becomes a HID bit, and a stroke only carries the resulting mask next to a usage id.
  */
 public final class KeyStroke {
-
-    public static final int MOD_CTRL = 0x01;
-    public static final int MOD_SHIFT = 0x02;
-    public static final int MOD_ALT = 0x04;
-    public static final int MOD_GUI = 0x08;
-    /** Right Alt, i.e. AltGr on Windows/Linux and Option on macOS. */
-    public static final int MOD_ALTGR = 0x40;
 
     public final int modifiers;
     public final int hid;
@@ -24,6 +25,10 @@ public final class KeyStroke {
     public KeyStroke(int modifiers, int hid) {
         this.modifiers = modifiers;
         this.hid = hid;
+    }
+
+    public KeyStroke(@NonNull Modifier modifier, int hid) {
+        this(modifier.mask, hid);
     }
 
     @NonNull

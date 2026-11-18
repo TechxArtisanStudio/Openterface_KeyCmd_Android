@@ -14,7 +14,7 @@ public interface KeySink {
     /**
      * Sends one report.
      *
-     * @param modifierMask modifier byte, built from {@code KeyStroke.MOD_*}
+     * @param modifierMask modifier byte, taken from {@code Modifier.mask}
      * @param hid          HID usage id, or {@code 0} for "modifiers only, no key"
      */
     void sendKey(int modifierMask, int hid);

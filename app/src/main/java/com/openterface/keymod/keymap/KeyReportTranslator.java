@@ -3,6 +3,11 @@ package com.openterface.keymod.keymap;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
+import com.openterface.keymod.keyboard.Modifier;
+
+// KM Basic and KM Pro both build their keys through this one enum, so a modifier is defined
+// once for both product lines; CH9329MSKBMap is only the raw CH9329 frame table.
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -209,14 +214,14 @@ public final class KeyReportTranslator {
         }
         switch (token.substring(1, token.length() - 1).toUpperCase(Locale.ROOT)) {
             case "CTRL":
-                return KeyStroke.MOD_CTRL;
+                return Modifier.LEFT_CTRL.mask;
             case "SHIFT":
-                return KeyStroke.MOD_SHIFT;
+                return Modifier.LEFT_SHIFT.mask;
             case "ALT":
-                return KeyStroke.MOD_ALT;
+                return Modifier.LEFT_ALT.mask;
             case "CMD":
             case "WIN":
-                return KeyStroke.MOD_GUI;
+                return Modifier.LEFT_GUI.mask;
             default:
                 return null;
         }

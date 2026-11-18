@@ -3,6 +3,11 @@ package com.openterface.keymod.keymap;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
+import com.openterface.keymod.keyboard.Modifier;
+
+// KM Basic and KM Pro both build their keys through this one enum, so a modifier is defined
+// once for both product lines; CH9329MSKBMap is only the raw CH9329 frame table.
+
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -114,13 +119,13 @@ public final class UnicodeEntry {
         List<KeyStroke> strokes = new ArrayList<>();
         // Option is asserted from the first digit onwards and only released at the end, which
         // is how Unicode Hex Input recognises the sequence.
-        strokes.add(new KeyStroke(KeyStroke.MOD_ALT, 0));
+        strokes.add(new KeyStroke(Modifier.LEFT_ALT, 0));
         for (char digit : hexDigits(codePoint)) {
             int hid = hexCharToHidCode(digit);
             if (hid < 0) {
                 return null;
             }
-            strokes.add(new KeyStroke(KeyStroke.MOD_ALT, hid));
+            strokes.add(new KeyStroke(Modifier.LEFT_ALT, hid));
         }
         return new Sequence(strokes, true, true, 0);
     }
@@ -130,7 +135,7 @@ public final class UnicodeEntry {
             return null;
         }
         List<KeyStroke> strokes = new ArrayList<>();
-        strokes.add(new KeyStroke(KeyStroke.MOD_CTRL | KeyStroke.MOD_SHIFT, HID_U));
+        strokes.add(new KeyStroke(Modifier.LEFT_CTRL.mask | Modifier.LEFT_SHIFT.mask, HID_U));
         for (char digit : hexDigits(codePoint)) {
             int hid = hexCharToHidCode(digit);
             if (hid < 0) {
@@ -157,7 +162,7 @@ public final class UnicodeEntry {
             if (hid < 0) {
                 return null;
             }
-            strokes.add(new KeyStroke(KeyStroke.MOD_ALT, hid));
+            strokes.add(new KeyStroke(Modifier.LEFT_ALT, hid));
         }
         return new Sequence(strokes, true, true, 120);
     }
