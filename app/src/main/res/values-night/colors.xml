@@ -64,4 +64,7 @@
     <color name="km_basic_numpad_pattern_soft_light">@color/km_basic_touchpad_pattern_soft_light</color>
     <color name="km_basic_numpad_pattern_soft_shadow">@color/km_basic_touchpad_pattern_soft_shadow</color>
 
+    <!-- Pairing & Security: lighter red keeps 4.5:1 contrast on #121212 surfaces. -->
+    <color name="pairing_destructive">#FFFFB4AB</color>
+
 </resources>

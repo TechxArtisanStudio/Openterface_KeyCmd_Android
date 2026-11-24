@@ -254,7 +254,11 @@ public class ConnectionDialogFragment extends DialogFragment {
         if (ecmNetworkRow != null) {
             ecmNetworkRow.setOnClickListener(v -> showEcmNetworkDialog());
         }
-        // Pairing & Security is a UI placeholder only: no handler is bound yet.
+        // Pairing & Security uses CH9329 0x22, which the firmware answers over USB and over
+        // an encrypted BLE link.
+        if (pairingSecurityRow != null) {
+            pairingSecurityRow.setOnClickListener(v -> showPairingSecurityDialog());
+        }
 
         // Observe connection state without replacing activity listeners.
         if (connectionManager != null) {
@@ -452,8 +456,12 @@ public class ConnectionDialogFragment extends DialogFragment {
         // firmware regardless of whether the bytes arrive over USB serial or BLE.
         ecmNetworkRow.setVisibility((isBleConnected || isUsbConnected) ? View.VISIBLE : View.GONE);
 
-        // Pairing & Security is BLE-only and currently a UI placeholder (no handler wired).
-        pairingSecurityRow.setVisibility(isBleConnected ? View.VISIBLE : View.GONE);
+        // Pairing & Security follows the same rule as ECM: 0x22 is handled on both
+        // transports (BLE requires an encrypted link, which a paired phone has).
+        if (pairingSecurityRow != null) {
+            pairingSecurityRow.setVisibility((isBleConnected || isUsbConnected)
+                    ? View.VISIBLE : View.GONE);
+        }
     }
 
     private void updateUsbStatus() {
@@ -740,6 +748,31 @@ public class ConnectionDialogFragment extends DialogFragment {
                 renameDialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE).setEnabled(true);
                 renameDialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_NEGATIVE).setEnabled(true);
             }
+        }
+    }
+
+    // ---------- Pairing & Security Dialog ----------
+
+    private void showPairingSecurityDialog() {
+        if (connectionManager == null || !connectionManager.isConnected()) {
+            UiToastLimiter.show(requireContext(), "pairing_not_connected",
+                    getString(R.string.pairing_error_not_connected),
+                    android.widget.Toast.LENGTH_SHORT, 1800);
+            return;
+        }
+
+        try {
+            PairingSecurityDialogFragment dialog = PairingSecurityDialogFragment.newInstance();
+            dialog.setBluetoothService(bluetoothService);
+            dialog.setConnectionManager(connectionManager);
+            dialog.show(getParentFragmentManager(), "PairingSecurityDialog");
+        } catch (Exception e) {
+            Log.e(TAG, "Error showing pairing security dialog: " + e.getMessage(), e);
+            String detail = e.getMessage() != null
+                    ? e.getMessage() : e.getClass().getSimpleName();
+            UiToastLimiter.show(requireContext(), "pairing_dialog_error",
+                    getString(R.string.pairing_dialog_open_error, detail),
+                    android.widget.Toast.LENGTH_LONG, 2500);
         }
     }
 

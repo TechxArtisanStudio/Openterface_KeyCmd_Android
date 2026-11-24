@@ -6,6 +6,10 @@ The format is inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 
 ## Unreleased
 
+### Connection & Security
+
+- **Pairing & Security panel**: The connection sheet's **Pairing & Security** row is now functional over **USB serial** and an **encrypted BLE link** (firmware CH9329 command `0x22`). The panel mirrors the iOS screen: **paired phones** count with a slot-full warning (sub `0x03`), the current **6-digit pairing PIN** with hide / copy / share (sub `0x07`), **Change Pairing PIN** with a masked confirmation flow (sub `0x04`), **Forget Pairing on This Phone** (clears the app-side record and disconnects; BLE sessions only), and **Reset Pairing and Restart** behind a confirmation dialog (sub `0x02` — erases all bonds, restores the default PIN **666666**, keeps one pairing slot, then reboots the device). Success and error responses (`0xA2` / `0xE2`) are routed through `Ch9329InboundParser` to `PairingCodeManager`, which is covered by golden-frame unit tests. Unencrypted BLE links are dropped by the firmware, so the panel reports a timeout with a hint to pair first.
+
 ### Documentation
 
 - **USER_GUIDE:** Settings entry point (navigation drawer **Settings** row), **Connection** steps (USB/BLE from the header connection sheet, not removed General buttons), **General** settings list (auto-connect, display, theme — not connection type pickers), build JDK note (**17+**), technical **version** row (points at `app/build.gradle` instead of a stale `1.0`), product intro link (**openterface.com** + repo). **video_script:** in-app name **KeyCmd** (replaces **KeyMod**). Older changelog entries may still say **KeyMod** where that matched the release at the time.

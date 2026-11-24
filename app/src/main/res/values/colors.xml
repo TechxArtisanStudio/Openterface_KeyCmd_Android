@@ -162,4 +162,7 @@
     <!-- Terminal Compose mode colors -->
     <color name="terminal_compose_bg">#FF1E1E1E</color>
     <color name="terminal_compose_button_bar_bg">#FF252525</color>
+
+    <!-- Pairing & Security destructive actions and error text -->
+    <color name="pairing_destructive">#FFD32F2F</color>
 </resources>

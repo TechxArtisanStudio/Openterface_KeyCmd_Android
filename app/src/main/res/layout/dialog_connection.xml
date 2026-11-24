@@ -292,7 +292,7 @@
                 android:contentDescription="@null" />
         </LinearLayout>
 
-        <!-- Pairing &amp; Security Row (UI placeholder: no click handler yet) -->
+        <!-- Pairing &amp; Security Row (CH9329 0x22 over USB or encrypted BLE) -->
         <LinearLayout
             android:id="@+id/pairing_security_row"
             android:layout_width="match_parent"

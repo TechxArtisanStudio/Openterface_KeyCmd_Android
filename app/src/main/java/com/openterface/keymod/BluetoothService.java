@@ -406,6 +406,22 @@ public class BluetoothService extends Service {
         }
     }
 
+    /** Register a BLE security / pairing response listener. Safe to call from multiple Fragments. */
+    public void addPairingResponseListener(Ch9329InboundParser.PairingResponseListener listener) {
+        Ch9329InboundParser parser = hostLockInboundParser;
+        if (parser != null) {
+            parser.addPairingResponseListener(listener);
+        }
+    }
+
+    /** Unregister a BLE security / pairing response listener. */
+    public void removePairingResponseListener(Ch9329InboundParser.PairingResponseListener listener) {
+        Ch9329InboundParser parser = hostLockInboundParser;
+        if (parser != null) {
+            parser.removePairingResponseListener(listener);
+        }
+    }
+
     private void startHostLockBleNotifications(@NonNull RxBleConnection connection) {
         stopHostLockBleNotifications();
         // Always set up the shared notification subscription on BLE connect.

@@ -266,6 +266,15 @@ public class UsbModeManager {
      */
     public static void sendCommand(UsbSerialPort usbPort, BluetoothService bluetoothService,
                                    byte[] data, String description) {
+        sendCommand(usbPort, bluetoothService, data, description, false);
+    }
+
+    /**
+     * Send a raw CH9329 frame, optionally keeping the payload out of logcat. Security
+     * operations (e.g. setting the pairing PIN) must pass {@code redactPayload = true}.
+     */
+    public static void sendCommand(UsbSerialPort usbPort, BluetoothService bluetoothService,
+                                   byte[] data, String description, boolean redactPayload) {
         // USB path
         if (usbPort != null) {
             try {
@@ -278,7 +287,8 @@ public class UsbModeManager {
                     Thread.sleep(10);
                     offset += chunkSize;
                 }
-                Log.v(TAG, "Sent " + description + " via USB: " + toHexString(data));
+                Log.v(TAG, "Sent " + description + " via USB: "
+                        + describeFrame(data, redactPayload));
             } catch (Exception e) {
                 Log.e(TAG, "Error sending USB command: " + e.getMessage());
             }
@@ -286,10 +296,22 @@ public class UsbModeManager {
         // BLE path
         else if (bluetoothService != null && bluetoothService.isConnected()) {
             bluetoothService.sendData(data);
-            Log.v(TAG, "Sent " + description + " via BLE: " + toHexString(data));
+            Log.v(TAG, "Sent " + description + " via BLE: "
+                    + describeFrame(data, redactPayload));
         } else {
             Log.w(TAG, "No connection available for sending " + description);
         }
+    }
+
+    /** Hex dump of a frame, or a length-only summary when the payload carries a secret. */
+    private static String describeFrame(byte[] data, boolean redactPayload) {
+        if (data == null) {
+            return "null";
+        }
+        if (redactPayload) {
+            return "len=" + data.length + " (payload redacted)";
+        }
+        return toHexString(data);
     }
 
     /**

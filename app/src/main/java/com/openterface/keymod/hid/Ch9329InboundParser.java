@@ -19,6 +19,8 @@ import java.util.concurrent.CopyOnWriteArrayList;
  * {@link BleNameResponseListener}.
  * When an ECM IP response ({@code CMD == 0xA6}, {@code 0xA7}, {@code 0xE6} or {@code 0xE7}) is seen,
  * forwards to {@link EcmIpResponseListener}.
+ * When a BLE security response ({@code CMD == 0xA2} or {@code 0xE2}, command 0x22) is seen,
+ * forwards to {@link PairingResponseListener}.
  *
  * <p>ECM configuration uses the CH9329 extension command bytes 0x26/0x27 on both USB
  * serial and BLE, so its responses never collide with the BLE name command (0x23).
@@ -37,6 +39,8 @@ public final class Ch9329InboundParser {
     private static final int CMD_GET_ECM_IP_RESPONSE = 0xA7;  // 0x27 | 0x80
     private static final int CMD_ECM_SET_ERROR = 0xE6;        // 0x26 | 0xC0
     private static final int CMD_ECM_GET_ERROR = 0xE7;        // 0x27 | 0xC0
+    private static final int CMD_SECURITY_RESPONSE = 0xA2;    // 0x22 | 0x80
+    private static final int CMD_SECURITY_ERROR = 0xE2;       // 0x22 | 0xC0
 
     private final ArrayDeque<Byte> buf = new ArrayDeque<>();
 
@@ -55,6 +59,11 @@ public final class Ch9329InboundParser {
         void onEcmIpResponse(byte[] frame);
     }
 
+    /** Listener for BLE security / pairing responses (CMD 0xA2 success, 0xE2 error). */
+    public interface PairingResponseListener {
+        void onPairingResponse(byte[] frame);
+    }
+
     @Nullable
     private UsbModeResponseListener usbModeListener;
 
@@ -63,6 +72,9 @@ public final class Ch9329InboundParser {
 
     /** Multiple ECM IP listeners — avoids cross-Fragment overwrite. */
     private final List<EcmIpResponseListener> ecmIpListeners = new CopyOnWriteArrayList<>();
+
+    /** Multiple pairing listeners — avoids cross-Fragment overwrite. */
+    private final List<PairingResponseListener> pairingListeners = new CopyOnWriteArrayList<>();
 
     public void setUsbModeResponseListener(@Nullable UsbModeResponseListener listener) {
         usbModeListener = listener;
@@ -86,6 +98,16 @@ public final class Ch9329InboundParser {
 
     public void removeEcmIpResponseListener(EcmIpResponseListener listener) {
         ecmIpListeners.remove(listener);
+    }
+
+    public void addPairingResponseListener(PairingResponseListener listener) {
+        if (listener != null && !pairingListeners.contains(listener)) {
+            pairingListeners.add(listener);
+        }
+    }
+
+    public void removePairingResponseListener(PairingResponseListener listener) {
+        pairingListeners.remove(listener);
     }
 
     public synchronized void append(byte[] data, int len) {
@@ -150,6 +172,13 @@ public final class Ch9329InboundParser {
                     listener.onEcmIpResponse(frame.clone());
                 }
             }
+            // BLE security / pairing responses (0x22): 0xA2 success, 0xE2 error.
+            // 0xA2/0xE2 are distinct from the BLE name codes (0xA3/0xE3).
+            if (cmd == CMD_SECURITY_RESPONSE || cmd == CMD_SECURITY_ERROR) {
+                for (PairingResponseListener listener : pairingListeners) {
+                    listener.onPairingResponse(frame.clone());
+                }
+            }
             // Catch-all: log any unhandled response for debugging
             if (cmd != CMD_GET_INFO_ACK
                     && cmd != CMD_USB_MODE_RESPONSE
@@ -158,7 +187,9 @@ public final class Ch9329InboundParser {
                     && cmd != CMD_SET_ECM_IP_RESPONSE
                     && cmd != CMD_GET_ECM_IP_RESPONSE
                     && cmd != CMD_ECM_SET_ERROR
-                    && cmd != CMD_ECM_GET_ERROR) {
+                    && cmd != CMD_ECM_GET_ERROR
+                    && cmd != CMD_SECURITY_RESPONSE
+                    && cmd != CMD_SECURITY_ERROR) {
                 Log.w(TAG, "Unhandled response CMD=0x" + String.format("%02X", cmd)
                         + " LEN=" + len + " frame=" + frameToHex(frame));
             }

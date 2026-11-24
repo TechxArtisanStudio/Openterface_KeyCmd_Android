@@ -182,6 +182,22 @@ public class ConnectionManager {
         }
     }
 
+    /**
+     * Register a BLE security / pairing response listener on the shared inbound parser.
+     * Same fallback as ECM: USB-only sessions receive 0x22 responses through this parser.
+     */
+    public void addPairingResponseListener(Ch9329InboundParser.PairingResponseListener listener) {
+        if (usbInboundParser != null) {
+            usbInboundParser.addPairingResponseListener(listener);
+        }
+    }
+
+    public void removePairingResponseListener(Ch9329InboundParser.PairingResponseListener listener) {
+        if (usbInboundParser != null) {
+            usbInboundParser.removePairingResponseListener(listener);
+        }
+    }
+
     public boolean isConnected() {
         // Validate the actual connection matches the claimed type
         if (currentConnectionState != ConnectionState.CONNECTED) {
