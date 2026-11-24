@@ -198,6 +198,23 @@ public class ConnectionManager {
         }
     }
 
+    /**
+     * Register a BLE name response listener (0xA3/0xE3 and factory-reset 0xB1/0xF1) on the
+     * shared inbound parser. Same fallback as ECM: USB-only sessions receive these responses
+     * through this parser.
+     */
+    public void addBleNameResponseListener(Ch9329InboundParser.BleNameResponseListener listener) {
+        if (usbInboundParser != null) {
+            usbInboundParser.addBleNameResponseListener(listener);
+        }
+    }
+
+    public void removeBleNameResponseListener(Ch9329InboundParser.BleNameResponseListener listener) {
+        if (usbInboundParser != null) {
+            usbInboundParser.removeBleNameResponseListener(listener);
+        }
+    }
+
     public boolean isConnected() {
         // Validate the actual connection matches the claimed type
         if (currentConnectionState != ConnectionState.CONNECTED) {

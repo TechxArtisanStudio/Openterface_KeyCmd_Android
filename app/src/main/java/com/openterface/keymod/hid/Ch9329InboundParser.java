@@ -15,8 +15,8 @@ import java.util.concurrent.CopyOnWriteArrayList;
  * forwards {@code DATA[2]} to {@link HostKeyboardLockLeds}.
  * When a USB mode response ({@code CMD == 0xB0}) is seen, forwards the raw frame to
  * {@link UsbModeResponseListener}.
- * When a BLE name response ({@code CMD == 0xA3} or {@code 0xE3}) is seen, forwards to
- * {@link BleNameResponseListener}.
+ * When a BLE name response ({@code CMD == 0xA3} or {@code 0xE3}) or a factory-reset response
+ * ({@code CMD == 0xB1} or {@code 0xF1}) is seen, forwards to {@link BleNameResponseListener}.
  * When an ECM IP response ({@code CMD == 0xA6}, {@code 0xA7}, {@code 0xE6} or {@code 0xE7}) is seen,
  * forwards to {@link EcmIpResponseListener}.
  * When a BLE security response ({@code CMD == 0xA2} or {@code 0xE2}, command 0x22) is seen,
@@ -35,6 +35,8 @@ public final class Ch9329InboundParser {
     private static final int CMD_USB_MODE_RESPONSE = 0xB0;
     private static final int CMD_BLE_NAME_RESPONSE = 0xA3;
     private static final int CMD_BLE_NAME_ERROR = 0xE3;
+    private static final int CMD_SYSTEM_RESET_RESPONSE = 0xB1; // 0x31 | 0x80
+    private static final int CMD_SYSTEM_RESET_ERROR = 0xF1;    // 0x31 | 0xC0
     private static final int CMD_SET_ECM_IP_RESPONSE = 0xA6;  // 0x26 | 0x80
     private static final int CMD_GET_ECM_IP_RESPONSE = 0xA7;  // 0x27 | 0x80
     private static final int CMD_ECM_SET_ERROR = 0xE6;        // 0x26 | 0xC0
@@ -49,7 +51,7 @@ public final class Ch9329InboundParser {
         void onUsbModeResponse(byte[] frame);
     }
 
-    /** Listener for BLE name responses (CMD 0xA3 success or 0xE3 error). */
+    /** Listener for BLE name responses (CMD 0xA3/0xE3) and factory-reset responses (0xB1/0xF1). */
     public interface BleNameResponseListener {
         void onBleNameResponse(byte[] frame);
     }
@@ -81,7 +83,7 @@ public final class Ch9329InboundParser {
     }
 
     public void addBleNameResponseListener(BleNameResponseListener listener) {
-        if (listener != null) {
+        if (listener != null && !bleNameListeners.contains(listener)) {
             bleNameListeners.add(listener);
         }
     }
@@ -157,7 +159,10 @@ public final class Ch9329InboundParser {
                     listener.onUsbModeResponse(frame.clone());
                 }
             }
-            if (cmd == CMD_BLE_NAME_RESPONSE || cmd == CMD_BLE_NAME_ERROR) {
+            if (cmd == CMD_BLE_NAME_RESPONSE
+                    || cmd == CMD_BLE_NAME_ERROR
+                    || cmd == CMD_SYSTEM_RESET_RESPONSE
+                    || cmd == CMD_SYSTEM_RESET_ERROR) {
                 for (BleNameResponseListener listener : bleNameListeners) {
                     listener.onBleNameResponse(frame.clone());
                 }
@@ -184,6 +189,8 @@ public final class Ch9329InboundParser {
                     && cmd != CMD_USB_MODE_RESPONSE
                     && cmd != CMD_BLE_NAME_RESPONSE
                     && cmd != CMD_BLE_NAME_ERROR
+                    && cmd != CMD_SYSTEM_RESET_RESPONSE
+                    && cmd != CMD_SYSTEM_RESET_ERROR
                     && cmd != CMD_SET_ECM_IP_RESPONSE
                     && cmd != CMD_GET_ECM_IP_RESPONSE
                     && cmd != CMD_ECM_SET_ERROR

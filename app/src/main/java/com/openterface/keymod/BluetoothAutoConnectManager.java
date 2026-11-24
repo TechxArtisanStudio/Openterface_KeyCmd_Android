@@ -282,7 +282,15 @@ public class BluetoothAutoConnectManager {
                                     RxBleDevice device = scanResult.getBleDevice();
                                     String name = sanitizeDeviceName(device.getName());
                                     String deviceMac = device.getMacAddress();
-                                    if (!OpenterfaceBleDeviceNames.matchesAdvertisedName(name)) {
+                                    // Accept by name or by the Openterface service UUID, so a renamed
+                                    // device is still found after it reconnects. The UUID rule is
+                                    // temporary; see OpenterfaceBleDeviceNames.SERVICE_UUIDS.
+                                    boolean nameMatch =
+                                            OpenterfaceBleDeviceNames.matchesAdvertisedName(name);
+                                    boolean serviceUuidMatch = scanResult.getScanRecord() != null
+                                            && OpenterfaceBleDeviceNames.matchesServiceUuids(
+                                                    scanResult.getScanRecord().getServiceUuids());
+                                    if (!nameMatch && !serviceUuidMatch) {
                                         return;
                                     }
                                     if (!pairedMacs.contains(deviceMac.toUpperCase(Locale.US))) {

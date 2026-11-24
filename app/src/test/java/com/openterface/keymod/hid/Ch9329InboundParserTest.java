@@ -1,6 +1,8 @@
 package com.openterface.keymod.hid;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
 import org.junit.Before;
@@ -75,6 +77,33 @@ public class Ch9329InboundParserTest {
         ShadowLooper.idleMainLooper();
 
         assertFalse(HostKeyboardLockLeds.get().hasReceivedLedFromHost());
+    }
+
+    @Test
+    public void append_factoryResetResponse_reachesBleNameListener() {
+        Ch9329InboundParser p = new Ch9329InboundParser();
+        final byte[][] received = new byte[1][];
+        p.addBleNameResponseListener(frame -> received[0] = frame);
+
+        byte[] frame = hexToBytes("57AB00B10100B4");
+        p.append(frame, frame.length);
+
+        assertNotNull(received[0]);
+        assertEquals(0xB1, received[0][3] & 0xFF);
+    }
+
+    @Test
+    public void addBleNameResponseListener_isIdempotent() {
+        Ch9329InboundParser p = new Ch9329InboundParser();
+        final int[] calls = new int[1];
+        Ch9329InboundParser.BleNameResponseListener listener = frame -> calls[0]++;
+        p.addBleNameResponseListener(listener);
+        p.addBleNameResponseListener(listener);
+
+        byte[] frame = hexToBytes("57AB00A30100A6");
+        p.append(frame, frame.length);
+
+        assertEquals(1, calls[0]);
     }
 
     private static byte[] hexToBytes(String hex) {

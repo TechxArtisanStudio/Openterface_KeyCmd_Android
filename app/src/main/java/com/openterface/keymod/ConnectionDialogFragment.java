@@ -10,11 +10,7 @@ import android.content.ServiceConnection;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.os.Bundle;
-import android.os.Handler;
 import android.os.IBinder;
-import android.os.Looper;
-import android.text.Editable;
-import android.text.TextWatcher;
 import android.util.Log;
 import android.graphics.PorterDuff;
 import android.graphics.drawable.ColorDrawable;
@@ -34,11 +30,7 @@ import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 import androidx.fragment.app.DialogFragment;
 
-import com.google.android.material.textfield.TextInputEditText;
-import com.openterface.keymod.hid.Ch9329InboundParser;
 import com.polidea.rxandroidble2.RxBleClient;
-
-import java.nio.charset.StandardCharsets;
 
 /**
  * Dialog Fragment for managing device connections (USB and Bluetooth)
@@ -70,22 +62,6 @@ public class ConnectionDialogFragment extends DialogFragment {
     private View ecmNetworkRow;
     private View pairingSecurityRow;
 
-    // BLE Rename state
-    private View renameDialogView;
-    private TextInputEditText renameNameEdit;
-    private TextView renameCharCount;
-    private TextView renameErrorText;
-    private boolean waitingForBleNameResponse = false;
-    private String pendingBleName;
-    private static final long BLE_RENAME_TIMEOUT_MS = 5000L;
-    private final Handler renameHandler = new Handler(android.os.Looper.getMainLooper());
-    private final Runnable renameTimeoutRunnable = this::onBleRenameTimeout;
-    private final Ch9329InboundParser.BleNameResponseListener bleNameResponseListener =
-            frame -> {
-                if (getActivity() != null) {
-                    getActivity().runOnUiThread(() -> handleBleNameResponse(frame));
-                }
-            };
     private final ConnectionManager.ConnectionStateListener connectionStateListener =
             new ConnectionManager.ConnectionStateListener() {
                 @Override
@@ -449,8 +425,8 @@ public class ConnectionDialogFragment extends DialogFragment {
         // Show section when either BLE or USB is connected
         deviceConfigSection.setVisibility((isBleConnected || isUsbConnected) ? View.VISIBLE : View.GONE);
 
-        // Rename Device is BLE-only (uses BLE name command)
-        renameDeviceRow.setVisibility(isBleConnected ? View.VISIBLE : View.GONE);
+        // Rename Device runs over USB serial or BLE; command 0x23 is routed on both.
+        renameDeviceRow.setVisibility((isBleConnected || isUsbConnected) ? View.VISIBLE : View.GONE);
 
         // ECM Network works on both transports: commands 0x26/0x27 are handled by the
         // firmware regardless of whether the bytes arrive over USB serial or BLE.
@@ -576,178 +552,22 @@ public class ConnectionDialogFragment extends DialogFragment {
     // ---------- Rename Device Dialog ----------
 
     private void showRenameDeviceDialog() {
-        if (connectionManager == null || !isServiceBound || bluetoothService == null) {
+        if (connectionManager == null || !connectionManager.isConnected()) {
             UiToastLimiter.show(requireContext(), "rename_not_connected",
-                    getString(R.string.ecm_error_not_connected), android.widget.Toast.LENGTH_SHORT, 1800);
+                    getString(R.string.bt_rename_error_not_connected),
+                    android.widget.Toast.LENGTH_SHORT, 1800);
             return;
         }
-
-        // Inflate the rename dialog layout
-        renameDialogView = getLayoutInflater().inflate(R.layout.dialog_ble_name_input, null);
-        renameNameEdit = renameDialogView.findViewById(R.id.ble_name_input);
-        renameCharCount = renameDialogView.findViewById(R.id.ble_name_char_count);
-        TextView renameHint = renameDialogView.findViewById(R.id.ble_name_hint);
-
-        // Pre-fill with current device name
-        String currentName = connectionManager.getLastBleDeviceName();
-        if (currentName != null && !currentName.isEmpty()) {
-            renameNameEdit.setText(currentName);
-            renameNameEdit.setSelection(currentName.length());
-        }
-
-        // Update hint and char count
-        renameHint.setText(R.string.bt_rename_hint);
-        updateCharCount();
-
-        // Add text watcher for char count
-        renameNameEdit.addTextChangedListener(new TextWatcher() {
-            @Override
-            public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
-
-            @Override
-            public void onTextChanged(CharSequence s, int start, int before, int count) {}
-
-            @Override
-            public void afterTextChanged(Editable s) {
-                updateCharCount();
-            }
-        });
-
-        androidx.appcompat.app.AlertDialog dialog = new androidx.appcompat.app.AlertDialog.Builder(requireContext())
-                .setTitle(R.string.bt_rename_title)
-                .setView(renameDialogView)
-                .setPositiveButton(R.string.bt_rename_save, null) // Set to null to handle later
-                .setNegativeButton(android.R.string.cancel, null)
-                .create();
-
-        dialog.setOnShowListener(d -> {
-            android.widget.Button saveButton = dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE);
-            saveButton.setOnClickListener(v -> {
-                String newName = renameNameEdit.getText() != null
-                        ? renameNameEdit.getText().toString().trim() : "";
-                if (newName.isEmpty()) {
-                    showErrorInRenameDialog(getString(R.string.bt_rename_error_empty));
-                    return;
-                }
-                // Validate length in bytes (UTF-8)
-                byte[] nameBytes = newName.getBytes(java.nio.charset.StandardCharsets.UTF_8);
-                if (nameBytes.length > BleNameManager.MAX_NAME_LENGTH) {
-                    showErrorInRenameDialog(getString(R.string.bt_rename_error_too_long));
-                    return;
-                }
-                // Send the rename command
-                sendBleNameCommand(dialog, newName);
-            });
-        });
-
-        dialog.show();
-    }
-
-    private void updateCharCount() {
-        if (renameCharCount != null && renameNameEdit != null) {
-            String text = renameNameEdit.getText() != null ? renameNameEdit.getText().toString() : "";
-            int byteLength = text.getBytes(java.nio.charset.StandardCharsets.UTF_8).length;
-            renameCharCount.setText(getString(R.string.bt_rename_char_count, byteLength));
-        }
-    }
-
-    private void onBleRenameTimeout() {
-        if (!waitingForBleNameResponse) {
-            return;
-        }
-        waitingForBleNameResponse = false;
-        pendingBleName = null;
-        unregisterBleNameListener();
-        if (renameDialog != null && renameDialog.isShowing()) {
-            renameDialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE).setEnabled(true);
-            renameDialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_NEGATIVE).setEnabled(true);
-        }
-        showErrorInRenameDialog(getString(R.string.ecm_error_no_response));
-    }
-
-    private void unregisterBleNameListener() {
-        if (bluetoothService != null) {
-            bluetoothService.removeBleNameResponseListener(bleNameResponseListener);
-        }
-    }
-
-    private void showErrorInRenameDialog(String error) {
-        if (renameDialogView != null) {
-            TextView errorText = renameDialogView.findViewById(R.id.ble_name_hint);
-            if (errorText != null) {
-                errorText.setText(error);
-                errorText.setTextColor(0xFFD32F2F); // Red color for error
-            }
-        }
-    }
-
-    private void sendBleNameCommand(androidx.appcompat.app.AlertDialog dialog, String name) {
-        if (connectionManager == null || bluetoothService == null) return;
-
-        waitingForBleNameResponse = true;
-        pendingBleName = name;
-
-        // Register listener for response plus a timeout so the dialog cannot stay locked.
-        bluetoothService.addBleNameResponseListener(bleNameResponseListener);
-        renameHandler.removeCallbacks(renameTimeoutRunnable);
-        renameHandler.postDelayed(renameTimeoutRunnable, BLE_RENAME_TIMEOUT_MS);
-
-        // Send the command
-        BleNameManager.setName(connectionManager.getUsbPort(), bluetoothService, name);
-
-        // Show progress
-        dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE).setEnabled(false);
-        dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_NEGATIVE).setEnabled(false);
-        if (renameDialogView != null) {
-            TextView hint = renameDialogView.findViewById(R.id.ble_name_hint);
-            if (hint != null) {
-                hint.setText(R.string.bt_rename_sending);
-                hint.setTextColor(ContextCompat.getColor(requireContext(), R.color.text_secondary));
-            }
-        }
-
-        // Store dialog reference for later dismissal
-        this.renameDialog = dialog;
-    }
-
-    private androidx.appcompat.app.AlertDialog renameDialog;
-
-    private void handleBleNameResponse(byte[] frame) {
-        if (!waitingForBleNameResponse) return;
-        waitingForBleNameResponse = false;
-        renameHandler.removeCallbacks(renameTimeoutRunnable);
-
-        // Unregister listener
-        unregisterBleNameListener();
-
-        int status = BleNameManager.parseSetNameResponse(frame);
-        String renamedTo = pendingBleName;
-        pendingBleName = null;
-
-        if (status == BleNameManager.STATUS_SUCCESS) {
-            // Keep the stored name in sync so the next dialog pre-fills the new value.
-            if (connectionManager != null && renamedTo != null
-                    && connectionManager.getBleDevice() != null) {
-                connectionManager.renamePairedDevice(
-                        connectionManager.getBleDevice().getMacAddress(), renamedTo);
-            }
-            // Success - dismiss dialog and show message
-            if (renameDialog != null && renameDialog.isShowing()) {
-                renameDialog.dismiss();
-            }
-            UiToastLimiter.show(requireContext(), "ble_rename_success",
-                    getString(R.string.bt_rename_success), android.widget.Toast.LENGTH_SHORT, 2000);
-            // The device will reboot and reconnect automatically
-        } else {
-            // Error
-            String errorMsg = BleNameManager.getErrorMessage(status);
-            if (renameDialogView != null) {
-                showErrorInRenameDialog(getString(R.string.bt_rename_error, errorMsg));
-            }
-            if (renameDialog != null) {
-                renameDialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE).setEnabled(true);
-                renameDialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_NEGATIVE).setEnabled(true);
-            }
+        try {
+            RenameDeviceDialogFragment dialog = RenameDeviceDialogFragment.newInstance();
+            dialog.setBluetoothService(bluetoothService);
+            dialog.setConnectionManager(connectionManager);
+            dialog.show(getParentFragmentManager(), "RenameDeviceDialog");
+        } catch (Exception e) {
+            Log.e(TAG, "Error showing rename dialog: " + e.getMessage(), e);
+            UiToastLimiter.show(requireContext(), "rename_dialog_error",
+                    getString(R.string.bt_rename_error, String.valueOf(e.getMessage())),
+                    android.widget.Toast.LENGTH_LONG, 2500);
         }
     }
 
@@ -805,12 +625,6 @@ public class ConnectionDialogFragment extends DialogFragment {
         if (connectionManager != null) {
             connectionManager.removeConnectionStateListener(connectionStateListener);
         }
-        renameHandler.removeCallbacks(renameTimeoutRunnable);
-        waitingForBleNameResponse = false;
-        pendingBleName = null;
-        unregisterBleNameListener();
-        renameDialog = null;
-        renameDialogView = null;
         super.onDestroyView();
         if (isServiceBound) {
             requireContext().unbindService(serviceConnection);

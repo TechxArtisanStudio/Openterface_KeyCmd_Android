@@ -74,6 +74,9 @@ public class BluetoothDialogFragment extends DialogFragment {
     /** MAC upper case -> RSSI from current scan session */
     private final Map<String, Integer> rssiByMac = new HashMap<>();
 
+    /** MAC upper case -> true when this scan session saw the Openterface service UUID. */
+    private final Map<String, Boolean> serviceUuidByMac = new HashMap<>();
+
     private final ArrayList<RxBleDevice> scannedDevices = new ArrayList<>();
     private Runnable scanEndRunnable;
     private boolean btReceiverRegistered;
@@ -94,6 +97,7 @@ public class BluetoothDialogFragment extends DialogFragment {
                     stopScan();
                     scannedDevices.clear();
                     rssiByMac.clear();
+                    serviceUuidByMac.clear();
                     if (connectionListener != null) {
                         connectionListener.onBluetoothConnectionChanged(false);
                     }
@@ -482,8 +486,11 @@ public class BluetoothDialogFragment extends DialogFragment {
                     } else if (row.type == TYPE_ROW_SCANNED && row.scannedDevice != null) {
                         String n = sanitizeDeviceName(row.scannedDevice.getName());
                         String mac = row.scannedDevice.getMacAddress();
-                        if (OpenterfaceBleDeviceNames.matchesAdvertisedName(n)
-                                || OpenterfaceBleDeviceNames.matchesKnownOui(mac)) {
+                        // A renamed device keeps the service UUID but loses the name pattern.
+                        boolean supported = OpenterfaceBleDeviceNames.matchesAdvertisedName(n)
+                                || Boolean.TRUE.equals(
+                                        serviceUuidByMac.get(mac.toUpperCase(Locale.US)));
+                        if (supported) {
                             connectToMac(mac, n);
                         } else {
                             showToast(getString(R.string.bt_toast_select_supported_device));
@@ -778,6 +785,7 @@ public class BluetoothDialogFragment extends DialogFragment {
         showToast(getString(R.string.bt_toast_scanning_started));
 
         rssiByMac.clear();
+        serviceUuidByMac.clear();
         scannedDevices.clear();
         rebuildDeviceList();
 
@@ -804,19 +812,25 @@ public class BluetoothDialogFragment extends DialogFragment {
                                         RxBleDevice device = scanResult.getBleDevice();
                                         String deviceName = sanitizeDeviceName(device.getName());
                                         String deviceAddress = device.getMacAddress();
-                                        // Accept devices matching:
+                                        // Accept devices matching any of:
                                         // 1. Known advertised name pattern (openterface|kvm|keymod|keycmd)
-                                        // 2. Already-paired/known MAC address
-                                        // 3. Known OUI prefix (catches renamed devices)
-                                        boolean nameMatch = OpenterfaceBleDeviceNames.matchesAdvertisedName(deviceName);
+                                        // 2. Openterface service UUID (0xFFF0), which survives a rename
+                                        //    (temporary rule, see OpenterfaceBleDeviceNames.SERVICE_UUIDS)
+                                        // 3. Already-paired/known MAC address
+                                        boolean nameMatch =
+                                                OpenterfaceBleDeviceNames.matchesAdvertisedName(deviceName);
+                                        boolean serviceUuidMatch = scanResult.getScanRecord() != null
+                                                && OpenterfaceBleDeviceNames.matchesServiceUuids(
+                                                        scanResult.getScanRecord().getServiceUuids());
                                         boolean knownMac = getCm().isKnownBleMac(deviceAddress);
-                                        boolean ouiMatch = OpenterfaceBleDeviceNames.matchesKnownOui(deviceAddress);
-                                        if (!nameMatch && !knownMac && !ouiMatch) {
+                                        if (!nameMatch && !serviceUuidMatch && !knownMac) {
                                             return;
                                         }
                                         int rssi = scanResult.getRssi();
+                                        String macKey = deviceAddress.toUpperCase(Locale.US);
                                         synchronized (scanLock) {
-                                            rssiByMac.put(deviceAddress.toUpperCase(Locale.US), rssi);
+                                            rssiByMac.put(macKey, rssi);
+                                            serviceUuidByMac.put(macKey, serviceUuidMatch);
                                             if (getCm().isKnownBleMac(deviceAddress)) {
                                                 mainHandler.post(this::rebuildDeviceList);
                                                 return;

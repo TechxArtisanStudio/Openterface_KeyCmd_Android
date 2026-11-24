@@ -38,7 +38,8 @@ import io.reactivex.disposables.Disposable;
 public class BluetoothService extends Service {
     private static final String TAG = "BluetoothService";
     private static final String LOG_PREFIX = "[Bluetooth] ";
-    private static final UUID SERVICE_UUID = UUID.fromString("0000ffe0-0000-1000-8000-00805f9b34fb");
+    // The device exposes service 0xFFF0 with 0xFFF1 (notify) and 0xFFF2 (write); the service
+    // UUID itself is only needed for advertisement filtering (OpenterfaceBleDeviceNames).
     private static final UUID WRITE_CHARACTERISTIC_UUID = UUID.fromString("0000fff2-0000-1000-8000-00805f9b34fb");
     private static final UUID NOTIFY_CHARACTERISTIC_UUID = UUID.fromString("0000fff1-0000-1000-8000-00805f9b34fb");
     private static final long RECONNECT_DELAY_MS = 5000; // Reconnect delay: 5 seconds
