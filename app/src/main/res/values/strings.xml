@@ -1837,4 +1837,51 @@ by TechxArtisan</string>
     <string name="edit_plan_hint_command">Command (e.g. ls -la)</string>
     <string name="edit_plan_hint_keys">Keys (e.g. &lt;CMD&gt;s&lt;/CMD&gt;)</string>
     <string name="edit_plan_hint_macro">Macro ID or name</string>
+
+    <!-- Connection Dialog Entry Rows -->
+    <string name="connection_rename_device">Rename Device</string>
+    <string name="connection_ecm_network">ECM Network</string>
+    <string name="connection_pairing_security">Pairing &amp; Security</string>
+
+    <!-- BLE Rename -->
+    <string name="bt_rename_title">Rename Device</string>
+    <string name="bt_rename_hint">Device name (1–20 chars)</string>
+    <string name="bt_rename_save">Save</string>
+    <string name="bt_rename_cancel">Cancel</string>
+    <string name="bt_rename_reset">Reset to Factory Name</string>
+    <string name="bt_rename_char_count">%1$d/20</string>
+    <string name="bt_rename_reboot_hint">The device will restart and reconnect automatically.</string>
+    <string name="bt_rename_sending">Renaming…</string>
+    <string name="bt_rename_waiting_reboot">Waiting for device to restart…</string>
+    <string name="bt_rename_success">Device renamed successfully</string>
+    <string name="bt_rename_error">Failed to rename: %1$s</string>
+    <string name="bt_rename_error_empty">Name cannot be empty</string>
+    <string name="bt_rename_error_too_long">Name too long (max 20 bytes)</string>
+
+    <!-- BLE Name Settings (for dialog_ble_name_input.xml) -->
+    <string name="settings_ble_name_dialog_field_hint">Device name</string>
+    <string name="settings_ble_name_dialog_hint">Enter a name (1–20 characters)</string>
+
+    <!-- ECM IP Configuration -->
+    <string name="ecm_network_title">ECM Network</string>
+    <string name="ecm_ip_hint">Changes take effect immediately. The network reconnects briefly.</string>
+    <string name="ecm_host_ip_label">Host IP</string>
+    <string name="ecm_host_ip_hint">IP address of the host (Mac/PC)</string>
+    <string name="ecm_dev_ip_label">Device Host IP</string>
+    <string name="ecm_dev_ip_hint">IP address of the device on the host side</string>
+    <string name="ecm_subnet_label">Subnet Mask</string>
+    <string name="ecm_target_ip_label">Target IP</string>
+    <string name="ecm_target_ip_hint">IP address of the target PC</string>
+    <string name="ecm_target_dev_ip_label">Device Target IP</string>
+    <string name="ecm_save">Save</string>
+    <string name="ecm_reset_defaults">Reset to Defaults</string>
+    <string name="ecm_reset_confirm_title">Reset to Defaults?</string>
+    <string name="ecm_reset_confirm_message">All ECM IP addresses will be reset to factory defaults.</string>
+    <string name="ecm_saving">Saving…</string>
+    <string name="ecm_fetching">Fetching…</string>
+    <string name="ecm_error_invalid_ip">Invalid IP address format</string>
+    <string name="ecm_error_save_failed">Failed to save: %1$s</string>
+    <string name="ecm_error_fetch_failed">Failed to read: %1$s</string>
+    <string name="ecm_error_not_connected">Not connected</string>
+    <string name="ecm_error_no_response">No response from device</string>
 </resources>

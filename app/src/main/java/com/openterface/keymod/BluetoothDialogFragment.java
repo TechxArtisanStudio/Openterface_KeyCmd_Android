@@ -481,8 +481,10 @@ public class BluetoothDialogFragment extends DialogFragment {
                         }
                     } else if (row.type == TYPE_ROW_SCANNED && row.scannedDevice != null) {
                         String n = sanitizeDeviceName(row.scannedDevice.getName());
-                        if (OpenterfaceBleDeviceNames.matchesAdvertisedName(n)) {
-                            connectToMac(row.scannedDevice.getMacAddress(), n);
+                        String mac = row.scannedDevice.getMacAddress();
+                        if (OpenterfaceBleDeviceNames.matchesAdvertisedName(n)
+                                || OpenterfaceBleDeviceNames.matchesKnownOui(mac)) {
+                            connectToMac(mac, n);
                         } else {
                             showToast(getString(R.string.bt_toast_select_supported_device));
                         }
@@ -802,13 +804,20 @@ public class BluetoothDialogFragment extends DialogFragment {
                                         RxBleDevice device = scanResult.getBleDevice();
                                         String deviceName = sanitizeDeviceName(device.getName());
                                         String deviceAddress = device.getMacAddress();
-                                        if (!OpenterfaceBleDeviceNames.matchesAdvertisedName(deviceName)) {
+                                        // Accept devices matching:
+                                        // 1. Known advertised name pattern (openterface|kvm|keymod|keycmd)
+                                        // 2. Already-paired/known MAC address
+                                        // 3. Known OUI prefix (catches renamed devices)
+                                        boolean nameMatch = OpenterfaceBleDeviceNames.matchesAdvertisedName(deviceName);
+                                        boolean knownMac = getCm().isKnownBleMac(deviceAddress);
+                                        boolean ouiMatch = OpenterfaceBleDeviceNames.matchesKnownOui(deviceAddress);
+                                        if (!nameMatch && !knownMac && !ouiMatch) {
                                             return;
                                         }
                                         int rssi = scanResult.getRssi();
                                         synchronized (scanLock) {
                                             rssiByMac.put(deviceAddress.toUpperCase(Locale.US), rssi);
-                                            if (getCm().isPairedBleMac(deviceAddress)) {
+                                            if (getCm().isKnownBleMac(deviceAddress)) {
                                                 mainHandler.post(this::rebuildDeviceList);
                                                 return;
                                             }

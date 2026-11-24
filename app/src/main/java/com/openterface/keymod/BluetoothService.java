@@ -374,6 +374,38 @@ public class BluetoothService extends Service {
         }
     }
 
+    /** Register a BLE name response listener. Safe to call from multiple Fragments. */
+    public void addBleNameResponseListener(Ch9329InboundParser.BleNameResponseListener listener) {
+        Ch9329InboundParser parser = hostLockInboundParser;
+        if (parser != null) {
+            parser.addBleNameResponseListener(listener);
+        }
+    }
+
+    /** Unregister a BLE name response listener. */
+    public void removeBleNameResponseListener(Ch9329InboundParser.BleNameResponseListener listener) {
+        Ch9329InboundParser parser = hostLockInboundParser;
+        if (parser != null) {
+            parser.removeBleNameResponseListener(listener);
+        }
+    }
+
+    /** Register an ECM IP response listener. Safe to call from multiple Fragments. */
+    public void addEcmIpResponseListener(Ch9329InboundParser.EcmIpResponseListener listener) {
+        Ch9329InboundParser parser = hostLockInboundParser;
+        if (parser != null) {
+            parser.addEcmIpResponseListener(listener);
+        }
+    }
+
+    /** Unregister an ECM IP response listener. */
+    public void removeEcmIpResponseListener(Ch9329InboundParser.EcmIpResponseListener listener) {
+        Ch9329InboundParser parser = hostLockInboundParser;
+        if (parser != null) {
+            parser.removeEcmIpResponseListener(listener);
+        }
+    }
+
     private void startHostLockBleNotifications(@NonNull RxBleConnection connection) {
         stopHostLockBleNotifications();
         // Always set up the shared notification subscription on BLE connect.

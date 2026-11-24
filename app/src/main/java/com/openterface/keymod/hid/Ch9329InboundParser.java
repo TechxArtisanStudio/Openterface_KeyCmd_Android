@@ -1,9 +1,13 @@
 package com.openterface.keymod.hid;
 
+import android.util.Log;
+
 import androidx.annotation.Nullable;
 
 import java.util.ArrayDeque;
 import java.util.Iterator;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * Incrementally parses CH9329 UART frames (0x57 0xAB …) from inbound serial/BLE bytes.
@@ -11,14 +15,28 @@ import java.util.Iterator;
  * forwards {@code DATA[2]} to {@link HostKeyboardLockLeds}.
  * When a USB mode response ({@code CMD == 0xB0}) is seen, forwards the raw frame to
  * {@link UsbModeResponseListener}.
+ * When a BLE name response ({@code CMD == 0xA3} or {@code 0xE3}) is seen, forwards to
+ * {@link BleNameResponseListener}.
+ * When an ECM IP response ({@code CMD == 0xA6}, {@code 0xA7}, {@code 0xE6} or {@code 0xE7}) is seen,
+ * forwards to {@link EcmIpResponseListener}.
+ *
+ * <p>ECM configuration uses the CH9329 extension command bytes 0x26/0x27 on both USB
+ * serial and BLE, so its responses never collide with the BLE name command (0x23).
  *
  * <p>Checksum: sum of all bytes except the final checksum byte, modulo 256, equals the final byte.
  */
 public final class Ch9329InboundParser {
 
+    private static final String TAG = "Ch9329Parser";
     private static final int MAX_BUFFER = 512;
     private static final int CMD_GET_INFO_ACK = 0x81;
     private static final int CMD_USB_MODE_RESPONSE = 0xB0;
+    private static final int CMD_BLE_NAME_RESPONSE = 0xA3;
+    private static final int CMD_BLE_NAME_ERROR = 0xE3;
+    private static final int CMD_SET_ECM_IP_RESPONSE = 0xA6;  // 0x26 | 0x80
+    private static final int CMD_GET_ECM_IP_RESPONSE = 0xA7;  // 0x27 | 0x80
+    private static final int CMD_ECM_SET_ERROR = 0xE6;        // 0x26 | 0xC0
+    private static final int CMD_ECM_GET_ERROR = 0xE7;        // 0x27 | 0xC0
 
     private final ArrayDeque<Byte> buf = new ArrayDeque<>();
 
@@ -27,11 +45,47 @@ public final class Ch9329InboundParser {
         void onUsbModeResponse(byte[] frame);
     }
 
+    /** Listener for BLE name responses (CMD 0xA3 success or 0xE3 error). */
+    public interface BleNameResponseListener {
+        void onBleNameResponse(byte[] frame);
+    }
+
+    /** Listener for ECM IP responses (CMD 0xA6 for SET, 0xA7 for GET). */
+    public interface EcmIpResponseListener {
+        void onEcmIpResponse(byte[] frame);
+    }
+
     @Nullable
     private UsbModeResponseListener usbModeListener;
 
+    /** Multiple BLE name listeners — avoids cross-Fragment overwrite. */
+    private final List<BleNameResponseListener> bleNameListeners = new CopyOnWriteArrayList<>();
+
+    /** Multiple ECM IP listeners — avoids cross-Fragment overwrite. */
+    private final List<EcmIpResponseListener> ecmIpListeners = new CopyOnWriteArrayList<>();
+
     public void setUsbModeResponseListener(@Nullable UsbModeResponseListener listener) {
         usbModeListener = listener;
+    }
+
+    public void addBleNameResponseListener(BleNameResponseListener listener) {
+        if (listener != null) {
+            bleNameListeners.add(listener);
+        }
+    }
+
+    public void removeBleNameResponseListener(BleNameResponseListener listener) {
+        bleNameListeners.remove(listener);
+    }
+
+    public void addEcmIpResponseListener(EcmIpResponseListener listener) {
+        if (listener != null) {
+            ecmIpListeners.add(listener);
+        }
+    }
+
+    public void removeEcmIpResponseListener(EcmIpResponseListener listener) {
+        ecmIpListeners.remove(listener);
     }
 
     public synchronized void append(byte[] data, int len) {
@@ -81,6 +135,33 @@ public final class Ch9329InboundParser {
                     listener.onUsbModeResponse(frame.clone());
                 }
             }
+            if (cmd == CMD_BLE_NAME_RESPONSE || cmd == CMD_BLE_NAME_ERROR) {
+                for (BleNameResponseListener listener : bleNameListeners) {
+                    listener.onBleNameResponse(frame.clone());
+                }
+            }
+            // ECM IP responses: 0xA6 (SET ok), 0xA7 (GET ok), 0xE6/0xE7 (errors).
+            // 0xA3/0xE3 are BLE name responses only — ECM no longer shares those codes.
+            if (cmd == CMD_SET_ECM_IP_RESPONSE
+                    || cmd == CMD_GET_ECM_IP_RESPONSE
+                    || cmd == CMD_ECM_SET_ERROR
+                    || cmd == CMD_ECM_GET_ERROR) {
+                for (EcmIpResponseListener listener : ecmIpListeners) {
+                    listener.onEcmIpResponse(frame.clone());
+                }
+            }
+            // Catch-all: log any unhandled response for debugging
+            if (cmd != CMD_GET_INFO_ACK
+                    && cmd != CMD_USB_MODE_RESPONSE
+                    && cmd != CMD_BLE_NAME_RESPONSE
+                    && cmd != CMD_BLE_NAME_ERROR
+                    && cmd != CMD_SET_ECM_IP_RESPONSE
+                    && cmd != CMD_GET_ECM_IP_RESPONSE
+                    && cmd != CMD_ECM_SET_ERROR
+                    && cmd != CMD_ECM_GET_ERROR) {
+                Log.w(TAG, "Unhandled response CMD=0x" + String.format("%02X", cmd)
+                        + " LEN=" + len + " frame=" + frameToHex(frame));
+            }
         }
     }
 
@@ -115,5 +196,18 @@ public final class Ch9329InboundParser {
         }
         int chk = frame[frame.length - 1] & 0xFF;
         return sum == chk;
+    }
+
+    private static String bytesToHex(byte[] data, int len) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < len; i++) {
+            if (i > 0) sb.append(" ");
+            sb.append(String.format("%02X", data[i] & 0xFF));
+        }
+        return sb.toString();
+    }
+
+    private static String frameToHex(byte[] frame) {
+        return bytesToHex(frame, frame.length);
     }
 }
