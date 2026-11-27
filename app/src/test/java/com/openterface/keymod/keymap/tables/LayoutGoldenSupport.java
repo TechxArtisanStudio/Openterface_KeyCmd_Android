@@ -78,20 +78,12 @@ public final class LayoutGoldenSupport {
     public static void assertEveryAlternateIsSendable(LayoutTable table) {
         StringBuilder bad = new StringBuilder();
         for (LayoutCell cell : table.cells()) {
-            String declared = cell.alternates;
-            if (declared == null) {
-                continue;
-            }
-            for (String token : declared.split(",")) {
-                String trimmed = token.trim();
-                if (trimmed.isEmpty()) {
-                    continue;
-                }
-                if (trimmed.length() != 1 || table.resolve(trimmed.charAt(0)) == null) {
+            for (String token : cell.alternates) {
+                if (token.length() != 1 || table.resolve(token.charAt(0)) == null) {
                     if (bad.length() > 0) {
                         bad.append(' ');
                     }
-                    bad.append(trimmed);
+                    bad.append(token);
                 }
             }
         }
@@ -139,12 +131,11 @@ public final class LayoutGoldenSupport {
                 || cell.altGr == wanted || cell.altGrShift == wanted) {
             return true;
         }
-        if (cell.alternates == null) {
+        if (cell.alternates.isEmpty()) {
             return false;
         }
-        for (String token : cell.alternates.split(",")) {
-            String trimmed = token.trim();
-            if (trimmed.length() == 1 && trimmed.charAt(0) == wanted) {
+        for (String token : cell.alternates) {
+            if (token.length() == 1 && token.charAt(0) == wanted) {
                 return true;
             }
         }

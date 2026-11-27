@@ -50,10 +50,14 @@ import com.openterface.keymod.prefs.KmProEmbeddedComposeDraftHolder;
 import com.openterface.keymod.util.ComposeSendPreviewDialog;
 import com.openterface.keymod.util.ComposeSendWarningDialog;
 import com.openterface.keymod.util.HidTextKeystrokeSender;
+import com.openterface.keymod.util.KmProTextSender;
 import com.openterface.keymod.util.LayoutProbeHelper;
 import com.openterface.keymod.util.MacUnicodeHexAuditFlow;
 import com.openterface.keymod.util.ImeComposeSendGate;
 import com.openterface.keymod.util.NonAsciiTextHighlighter;
+import com.openterface.keymod.keymap.LayoutId;
+import com.openterface.keymod.keymap.UnicodePolicy;
+import com.openterface.keymod.prefs.LayoutSettings;
 import com.hoho.android.usbserial.driver.UsbSerialPort;
 
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -187,12 +191,41 @@ public class BasicComposeFragment extends Fragment implements ImeSavedTextFragme
         long now = System.currentTimeMillis();
 
         if (lastResult == null || lastTime == 0 || (now - lastTime) > PROBE_VALIDITY_MS) {
-            BasicKeyboardLayout currentLayout = BasicKeyboardLayoutManager.get(requireContext()).getCurrentLayout();
-            layoutProbeText.setText(getString(R.string.layout_probe_status_prefix) + " " + getLayoutDisplayName(currentLayout));
+            String layoutDisplayName;
+            if (isEmbeddedInKmPro()) {
+                // KM Pro embedded: read from LayoutSettings (km_pro_keyboard_layout)
+                LayoutId currentLayout = LayoutSettings.layout(requireContext());
+                layoutDisplayName = getLayoutDisplayNameForKmPro(currentLayout);
+            } else {
+                // KM Basic standalone: read from BasicKeyboardLayoutManager
+                BasicKeyboardLayout currentLayout = BasicKeyboardLayoutManager.get(requireContext()).getCurrentLayout();
+                layoutDisplayName = getLayoutDisplayName(currentLayout);
+            }
+            layoutProbeText.setText(getString(R.string.layout_probe_status_prefix) + " " + layoutDisplayName);
             layoutProbeStatus.setVisibility(View.VISIBLE);
         } else {
             layoutProbeText.setText(getString(R.string.layout_probe_status_prefix) + " " + lastResult + " ✓");
             layoutProbeStatus.setVisibility(View.VISIBLE);
+        }
+    }
+
+    /**
+     * Returns the display name for a KM Pro {@link LayoutId}.
+     * Mirrors the layout names used in the KM Pro settings UI.
+     */
+    private String getLayoutDisplayNameForKmPro(@NonNull LayoutId id) {
+        switch (id) {
+            case US: return getString(R.string.km_pro_layout_us);
+            case UK: return getString(R.string.km_pro_layout_uk);
+            case IT: return getString(R.string.km_pro_layout_it);
+            case ES_LATAM: return getString(R.string.km_pro_layout_es_latam);
+            case ES_SPAIN: return getString(R.string.km_pro_layout_es_spain);
+            case DE: return getString(R.string.km_pro_layout_de);
+            case FR: return getString(R.string.km_pro_layout_fr);
+            case BE: return getString(R.string.km_pro_layout_be);
+            case JP: return getString(R.string.km_pro_layout_jp);
+            case DK: return getString(R.string.km_pro_layout_dk);
+            default: return id.displayName();
         }
     }
 
@@ -665,18 +698,42 @@ public class BasicComposeFragment extends Fragment implements ImeSavedTextFragme
                 BasicKeyboardLayout.JP_JIS,
                 BasicKeyboardLayout.DK_QWERTY
         };
+        // Mirrors layoutOrder 1:1 so the KM Pro preference can be updated in lockstep.
+        final LayoutId[] kmProLayoutIds = {
+                LayoutId.US,
+                LayoutId.UK,
+                LayoutId.IT,
+                LayoutId.ES_LATAM,
+                LayoutId.ES_SPAIN,
+                LayoutId.DE,
+                LayoutId.FR,
+                LayoutId.BE,
+                LayoutId.JP,
+                LayoutId.DK
+        };
 
         final String[] displayNames = new String[layoutOrder.length];
         for (int i = 0; i < displayNames.length; i++) {
             displayNames[i] = getLayoutDisplayName(layoutOrder[i]);
         }
 
-        BasicKeyboardLayout currentLayout = layoutManager.getCurrentLayout();
+        final boolean embedded = isEmbeddedInKmPro();
         int checkedIndex = -1;
-        for (int i = 0; i < layoutOrder.length; i++) {
-            if (layoutOrder[i] == currentLayout) {
-                checkedIndex = i;
-                break;
+        if (embedded) {
+            LayoutId current = LayoutSettings.layout(requireContext());
+            for (int i = 0; i < kmProLayoutIds.length; i++) {
+                if (kmProLayoutIds[i] == current) {
+                    checkedIndex = i;
+                    break;
+                }
+            }
+        } else {
+            BasicKeyboardLayout currentLayout = layoutManager.getCurrentLayout();
+            for (int i = 0; i < layoutOrder.length; i++) {
+                if (layoutOrder[i] == currentLayout) {
+                    checkedIndex = i;
+                    break;
+                }
             }
         }
 
@@ -685,6 +742,13 @@ public class BasicComposeFragment extends Fragment implements ImeSavedTextFragme
                 .setSingleChoiceItems(displayNames, checkedIndex, (dialog, which) -> {
                     if (which >= 0 && which < layoutOrder.length) {
                         layoutManager.setLayout(layoutOrder[which]);
+                        if (embedded) {
+                            LayoutSettings.setLayout(requireContext(), kmProLayoutIds[which]);
+                        }
+                        // Clear the cached probe result so the status row reflects the
+                        // manually-picked layout instead of a stale auto-detected value.
+                        SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(requireContext());
+                        prefs.edit().remove(PREF_LAST_PROBE_RESULT).remove(PREF_LAST_PROBE_TIME).apply();
                         refreshLayoutProbeStatus();
                         Toast.makeText(requireContext(),
                                 getString(R.string.layout_probe_auto_switched, displayNames[which]),
@@ -1220,7 +1284,20 @@ public class BasicComposeFragment extends Fragment implements ImeSavedTextFragme
 
         final String targetOs = ma.getTargetOs();
         final int sentLen = text.length();
-        final int totalUnits = HidTextKeystrokeSender.countSendUnits(text, allowUnicode, targetOs);
+        final boolean embeddedInKmPro = isEmbeddedInKmPro();
+
+        // KM Pro embedded uses KmProTextSender (layout-aware), KM Basic standalone uses HidTextKeystrokeSender
+        final int totalUnits;
+        if (embeddedInKmPro) {
+            android.content.Context ctx = requireContext();
+            com.openterface.keymod.keymap.sender.TextSender sender = null;
+            totalUnits = com.openterface.keymod.keymap.sender.TextSender.countUnits(text,
+                    com.openterface.keymod.prefs.LayoutSettings.resolve(ctx).table,
+                    com.openterface.keymod.keymap.TargetOs.fromPref(targetOs),
+                    allowUnicode ? UnicodePolicy.ON : UnicodePolicy.OFF);
+        } else {
+            totalUnits = HidTextKeystrokeSender.countSendUnits(text, allowUnicode, targetOs);
+        }
         final boolean showSendProgress = totalUnits >= COMPOSE_SEND_PROGRESS_MIN_UNITS;
         sendProgressUiActive = showSendProgress;
         lastComposeSendRemainingForA11y = showSendProgress ? totalUnits : -1;
@@ -1256,26 +1333,48 @@ public class BasicComposeFragment extends Fragment implements ImeSavedTextFragme
                     });
         }
 
-        final HidTextKeystrokeSender.SendProgressListener progressListener =
-                showSendProgress
-                        ? (completed, total) -> {
-                            if (getActivity() == null || !isAdded()) {
-                                return;
-                            }
-                            postThrottledSendProgress(completed, total);
-                        }
-                        : null;
-
         new Thread(
                         () -> {
-                            HidTextKeystrokeSender.Result result;
+                            boolean cancelled = false;
                             try {
-                                result =
-                                        HidTextKeystrokeSender.send(
-                                                text, cm, targetOs, allowUnicode, cancelSend, progressListener);
+                                if (embeddedInKmPro) {
+                                    // KM Pro embedded: use layout-aware KmProTextSender
+                                    android.content.Context ctx = requireContext();
+                                    final int finalTotal = totalUnits;
+                                    com.openterface.keymod.keymap.sender.ReportPlayer.ProgressListener kmProProgress =
+                                            showSendProgress
+                                                    ? (completed, total) -> {
+                                                        if (getActivity() == null || !isAdded()) {
+                                                            return;
+                                                        }
+                                                        postThrottledSendProgress(completed, finalTotal);
+                                                    }
+                                                    : null;
+                                    KmProTextSender.send(text, cm, ctx,
+                                            allowUnicode ? UnicodePolicy.ON : UnicodePolicy.OFF,
+                                            cancelSend, kmProProgress);
+                                    if (cancelSend.get()) {
+                                        cancelled = true;
+                                    }
+                                } else {
+                                    // KM Basic standalone: use HidTextKeystrokeSender
+                                    final HidTextKeystrokeSender.SendProgressListener progressListener =
+                                            showSendProgress
+                                                    ? (completed, total) -> {
+                                                        if (getActivity() == null || !isAdded()) {
+                                                            return;
+                                                        }
+                                                        postThrottledSendProgress(completed, total);
+                                                    }
+                                                    : null;
+                                    HidTextKeystrokeSender.Result result =
+                                            HidTextKeystrokeSender.send(
+                                                    text, cm, targetOs, allowUnicode, cancelSend, progressListener);
+                                    cancelled = (result == HidTextKeystrokeSender.Result.CANCELLED);
+                                }
                             } catch (InterruptedException e) {
                                 Thread.currentThread().interrupt();
-                                result = HidTextKeystrokeSender.Result.CANCELLED;
+                                cancelled = true;
                             } catch (Exception e) {
                                 postSendFinished(
                                         () -> {
@@ -1292,7 +1391,7 @@ public class BasicComposeFragment extends Fragment implements ImeSavedTextFragme
                                         });
                                 return;
                             }
-                            HidTextKeystrokeSender.Result finalResult = result;
+                            final boolean finalCancelled = cancelled;
                             postSendFinished(
                                     () -> {
                                         sending = false;
@@ -1300,7 +1399,7 @@ public class BasicComposeFragment extends Fragment implements ImeSavedTextFragme
                                             editor.setEnabled(true);
                                         }
                                         refreshToolbarState();
-                                        if (finalResult == HidTextKeystrokeSender.Result.CANCELLED) {
+                                        if (finalCancelled) {
                                             Toast.makeText(
                                                             requireContext(),
                                                             R.string.compose_cancelled,

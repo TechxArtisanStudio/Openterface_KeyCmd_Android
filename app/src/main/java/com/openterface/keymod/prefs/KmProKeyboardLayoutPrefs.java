@@ -1,106 +1,68 @@
 package com.openterface.keymod.prefs;
 
 import android.content.Context;
-import android.content.SharedPreferences;
 
 import androidx.annotation.NonNull;
 
+import com.openterface.keymod.keymap.LayoutId;
+
+import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collections;
-import java.util.LinkedHashSet;
-import java.util.Set;
+import java.util.List;
 
 /**
- * Shared preferences for KM Pro keyboard layout selection.
- * Supports 10 keyboard layouts: US, UK, IT, ES (LatAm), ES (Spain), DE, FR, BE, JP, DK.
+ * KM Pro keyboard layout selection, expressed in terms of {@link LayoutId}.
+ *
+ * <p>This class deliberately does not repeat the layout identifiers: {@link LayoutId#prefId()}
+ * and {@link LayoutId#displayNameResId()} are the single source of truth, so a layout added to
+ * the enum shows up in the picker without touching this file. The persisted key and its fallback
+ * live in {@link LayoutSettings}, which is also what the input pipeline reads.
+ *
+ * <p>Localized names are resolved here rather than on {@link LayoutId}, so the {@code keymap}
+ * package keeps zero Android dependencies.
  */
 public final class KmProKeyboardLayoutPrefs {
 
-    private static final String PREFS = "AppPrefs";
-    private static final String KEY_LAYOUT = "km_pro_keyboard_layout";
-
-    /** Available keyboard layout identifiers */
-    public static final String LAYOUT_US = "us";
-    public static final String LAYOUT_UK = "uk";
-    public static final String LAYOUT_IT = "it";
-    public static final String LAYOUT_ES_LATAM = "es_latam";
-    public static final String LAYOUT_ES_SPAIN = "es_spain";
-    public static final String LAYOUT_DE = "de";
-    public static final String LAYOUT_FR = "fr";
-    public static final String LAYOUT_BE = "be";
-    public static final String LAYOUT_JP = "jp";
-    public static final String LAYOUT_DK = "dk";
-
-    private static final String DEFAULT_LAYOUT = LAYOUT_US;
-
-    /** All valid layout identifiers (insertion-ordered) */
-    public static final Set<String> VALID_LAYOUTS = Collections.unmodifiableSet(new LinkedHashSet<>(Arrays.asList(
-            LAYOUT_US, LAYOUT_UK, LAYOUT_IT, LAYOUT_ES_LATAM, LAYOUT_ES_SPAIN,
-            LAYOUT_DE, LAYOUT_FR, LAYOUT_BE, LAYOUT_JP, LAYOUT_DK
-    )));
-
-    private KmProKeyboardLayoutPrefs() {}
-
-    private static SharedPreferences prefs(@NonNull Context ctx) {
-        return ctx.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+    private KmProKeyboardLayoutPrefs() {
     }
 
     /**
      * Get the current keyboard layout identifier.
-     * @return layout ID (e.g., "us", "uk")
+     * @return layout ID (e.g. {@code "us"}, {@code "de"})
      */
     @NonNull
     public static String getLayout(@NonNull Context ctx) {
-        return prefs(ctx).getString(KEY_LAYOUT, DEFAULT_LAYOUT);
+        return LayoutSettings.layoutPref(ctx);
     }
 
     /**
      * Set the keyboard layout.
-     * @param layout layout ID (must be a valid layout constant)
+     * @param layout layout ID (must be one of {@link LayoutId#prefId()})
      */
     public static void setLayout(@NonNull Context ctx, @NonNull String layout) {
-        if (!VALID_LAYOUTS.contains(layout)) {
-            throw new IllegalArgumentException("Invalid keyboard layout: " + layout);
+        String wanted = layout.trim();
+        for (LayoutId id : LayoutId.ordered()) {
+            if (id.prefId().equals(wanted)) {
+                LayoutSettings.setLayout(ctx, id);
+                return;
+            }
         }
-        prefs(ctx).edit().putString(KEY_LAYOUT, layout).apply();
+        throw new IllegalArgumentException("Invalid keyboard layout: " + layout);
     }
 
     /**
      * Check if the current layout is UK.
      */
     public static boolean isUkLayout(@NonNull Context ctx) {
-        return LAYOUT_UK.equals(getLayout(ctx));
+        return LayoutId.fromPref(getLayout(ctx)) == LayoutId.UK;
     }
 
     /**
-     * Get the display name for a layout.
+     * Get the localized display name for a layout.
      */
     @NonNull
-    public static String getLayoutDisplayName(@NonNull String layout) {
-        switch (layout) {
-            case LAYOUT_US:
-                return "US (ANSI)";
-            case LAYOUT_UK:
-                return "UK (ISO)";
-            case LAYOUT_IT:
-                return "IT QWERTY";
-            case LAYOUT_ES_LATAM:
-                return "ES (Latin America)";
-            case LAYOUT_ES_SPAIN:
-                return "ES (Spain)";
-            case LAYOUT_DE:
-                return "DE QWERTZ";
-            case LAYOUT_FR:
-                return "FR AZERTY";
-            case LAYOUT_BE:
-                return "BE AZERTY";
-            case LAYOUT_JP:
-                return "JP JIS";
-            case LAYOUT_DK:
-                return "DK QWERTY";
-            default:
-                return "US (ANSI)";
-        }
+    public static String getLayoutDisplayName(@NonNull Context ctx, @NonNull String layout) {
+        return ctx.getString(LayoutId.fromPref(layout).displayNameResId());
     }
 
     /**
@@ -108,6 +70,19 @@ public final class KmProKeyboardLayoutPrefs {
      */
     @NonNull
     public static String[] getLayoutOrder() {
-        return VALID_LAYOUTS.toArray(new String[0]);
+        LayoutId[] ids = LayoutId.ordered();
+        List<String> out = new ArrayList<>(ids.length);
+        for (LayoutId id : ids) {
+            out.add(id.prefId());
+        }
+        return out.toArray(new String[0]);
+    }
+
+    /**
+     * Kept for callers that used to iterate the old constant set.
+     */
+    @NonNull
+    public static List<String> validLayouts() {
+        return Arrays.asList(getLayoutOrder());
     }
 }

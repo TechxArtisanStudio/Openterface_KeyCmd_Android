@@ -1,6 +1,9 @@
 package com.openterface.keymod.keymap;
 
 import androidx.annotation.NonNull;
+import androidx.annotation.StringRes;
+
+import com.openterface.keymod.R;
 
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -19,24 +22,27 @@ import java.util.Map;
  */
 public enum LayoutId {
 
-    US("us", "US (ANSI)", false),
-    UK("uk", "UK (ISO)", true),
-    IT("it", "IT QWERTY", true),
-    ES_LATAM("es_latam", "ES (Latin America)", false),
-    ES_SPAIN("es_spain", "ES (Spain)", true),
-    DE("de", "DE QWERTZ", true),
-    FR("fr", "FR AZERTY", true),
-    BE("be", "BE AZERTY", true),
-    JP("jp", "JP JIS", true),
-    DK("dk", "DK QWERTY", true);
+    US("us", "US (ANSI)", R.string.km_pro_layout_us, false),
+    UK("uk", "UK (ISO)", R.string.km_pro_layout_uk, true),
+    IT("it", "IT QWERTY", R.string.km_pro_layout_it, true),
+    ES_LATAM("es_latam", "ES (Latin America)", R.string.km_pro_layout_es_latam, false),
+    ES_SPAIN("es_spain", "ES (Spain)", R.string.km_pro_layout_es_spain, true),
+    DE("de", "DE QWERTZ", R.string.km_pro_layout_de, true),
+    FR("fr", "FR AZERTY", R.string.km_pro_layout_fr, true),
+    BE("be", "BE AZERTY", R.string.km_pro_layout_be, true),
+    JP("jp", "JP JIS", R.string.km_pro_layout_jp, true),
+    DK("dk", "DK QWERTY", R.string.km_pro_layout_dk, true);
 
     private final String prefId;
     private final String displayName;
+    @StringRes
+    private final int displayNameResId;
     private final boolean iso;
 
-    LayoutId(String prefId, String displayName, boolean iso) {
+    LayoutId(String prefId, String displayName, @StringRes int displayNameResId, boolean iso) {
         this.prefId = prefId;
         this.displayName = displayName;
+        this.displayNameResId = displayNameResId;
         this.iso = iso;
     }
 
@@ -50,6 +56,12 @@ public enum LayoutId {
     @NonNull
     public String displayName() {
         return displayName;
+    }
+
+    /** String resource id for the localized display name; resolved by the {@code prefs} layer. */
+    @StringRes
+    public int displayNameResId() {
+        return displayNameResId;
     }
 
     /** True when the physical keyboard family has the extra ISO key (HID usage 0x64). */

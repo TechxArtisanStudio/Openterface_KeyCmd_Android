@@ -5,13 +5,14 @@ import androidx.annotation.Nullable;
 
 import java.text.Normalizer;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 /**
- * Turns one {@link LayoutTable} row into the four strings an on-screen key cap needs.
+ * What one on-screen key cap shows for a physical position.
  *
- * <p>This is the display half of the pipeline: {@code LayoutTable} says what a physical position
- * produces, and the overlay paints it. Keeping the two in one place is what stops the old
+ * <p>This is the display half of the pipeline: {@link LayoutTable} says what the host receives,
+ * and the model says what the cap prints. Keeping the two in one place is what stops the old
  * failure mode where the cap showed {@code z} while the host received {@code w}.
  *
  * <p>Long-press candidates are derived rather than hand-written:
@@ -25,7 +26,7 @@ import java.util.List;
  * A character only becomes a candidate when {@link LayoutTable#resolve(char)} can actually
  * produce it, which keeps the promise that everything visible is sendable.
  */
-public final class LayoutOverlay {
+public final class KeyCapModel {
 
     /**
      * Candidates the long-press grid can show (see {@code AlternatePopupGeometry.SLOT_COUNT}).
@@ -33,53 +34,87 @@ public final class LayoutOverlay {
      */
     public static final int MAX_CANDIDATES = 19;
 
-    /** What the key cap should display; {@code null} means "leave the frame's value alone". */
-    public static final class Presentation {
-        @Nullable public final String label;
-        @Nullable public final String symbolLabel;
-        @Nullable public final String alternates;
-        @Nullable public final String cornerHint;
+    /**
+     * Accented letters outside Latin-1 ({@code ĝ}, {@code ŝ}, {@code ẑ}) are technically
+     * composable through a dead key, but no supported layout uses them, and on a one-row popup
+     * they push {@code é}, {@code ü}, {@code ç} out of the six visible slots. Derivation stops at
+     * Latin-1; those curiosities stay reachable through the two-key dead-key sequence.
+     */
+    private static final char LAST_COMMON_ACCENT = '\u00FF';
 
-        Presentation(@Nullable String label, @Nullable String symbolLabel,
-                     @Nullable String alternates, @Nullable String cornerHint) {
-            this.label = label;
-            this.symbolLabel = symbolLabel;
-            this.alternates = alternates;
-            this.cornerHint = cornerHint;
-        }
+    /** Base level character; {@code null} means "leave the frame's value alone". */
+    @Nullable public final String label;
 
-        @NonNull
-        @Override
-        public String toString() {
-            return "label=" + label + " symbol=" + symbolLabel
-                    + " alternates=" + alternates + " corner=" + cornerHint;
-        }
-    }
+    /** Shift level character, printed on the upper half of the cap. */
+    @Nullable public final String shiftLabel;
 
-    private LayoutOverlay() {
+    /** AltGr level character, the only level without a second way in on a touch screen. */
+    @Nullable public final String altGrHint;
+
+    /**
+     * Kana glyph shown while the Japanese table is in kana mode. Kana is host state rather than
+     * table data, so it is passed in by the interaction layer and stays {@code null} elsewhere.
+     */
+    @Nullable public final String kanaLabel;
+
+    /** Small corner glyph shown on the cap. */
+    @Nullable public final String cornerHint;
+
+    /** Long-press candidates in grid order; never {@code null}, possibly empty. */
+    @NonNull public final List<String> candidates;
+
+    private KeyCapModel(@Nullable String label, @Nullable String shiftLabel,
+                        @Nullable String altGrHint, @Nullable String kanaLabel,
+                        @Nullable String cornerHint, @NonNull List<String> candidates) {
+        this.label = label;
+        this.shiftLabel = shiftLabel;
+        this.altGrHint = altGrHint;
+        this.kanaLabel = kanaLabel;
+        this.cornerHint = cornerHint;
+        this.candidates = candidates;
     }
 
     /**
-     * @return the presentation for {@code hid}, or {@code null} when the table has no cell there
+     * @return the model for {@code hid}, or {@code null} when the table has no cell there
      *         (a function key, a modifier, or a position this layout does not use)
      */
     @Nullable
-    public static Presentation forHid(@NonNull LayoutTable table, int hid) {
+    public static KeyCapModel forHid(@NonNull LayoutTable table, int hid) {
+        return forHid(table, hid, null);
+    }
+
+    /**
+     * Same as {@link #forHid(LayoutTable, int)}, with the kana glyph supplied by the caller for
+     * tables whose kana layer lives in host state instead of table data.
+     */
+    @Nullable
+    public static KeyCapModel forHid(@NonNull LayoutTable table, int hid,
+                                     @Nullable String kanaLabel) {
         LayoutCell cell = table.cell(hid);
         if (cell == null) {
             return null;
         }
-        String alternates = deriveAlternates(table, cell);
-        String corner = cell.cornerHint != null ? cell.cornerHint : firstToken(alternates);
-        return new Presentation(single(cell.base), single(cell.shift), alternates, corner);
+        List<String> candidates = deriveCandidates(table, cell);
+        String corner = cell.cornerHint;
+        if (corner == null) {
+            // The cap already prints the base and Shift characters, so a badge repeating them is
+            // noise. Advertise the first candidate that adds something instead, or nothing at all
+            // when the only candidate is the Shift level.
+            for (String candidate : candidates) {
+                if (!candidate.equalsIgnoreCase(String.valueOf(cell.base))
+                        && !candidate.equalsIgnoreCase(String.valueOf(cell.shift))) {
+                    corner = candidate;
+                    break;
+                }
+            }
+        }
+        return new KeyCapModel(single(cell.base), single(cell.shift), single(cell.altGr),
+                kanaLabel, corner, Collections.unmodifiableList(candidates));
     }
 
-    /**
-     * Long-press candidates for one cell, comma separated in the format
-     * {@code custom:keyAlternates} already uses.
-     */
+    /** Long-press candidates for one cell, in the order the grid fills its slots. */
     @NonNull
-    static String deriveAlternates(@NonNull LayoutTable table, @NonNull LayoutCell cell) {
+    static List<String> deriveCandidates(@NonNull LayoutTable table, @NonNull LayoutCell cell) {
         List<String> out = new ArrayList<>();
         // The table's declared candidates come first: they carry the phone frame's folded number
         // row and convenience symbols, which no derivation rule could guess.
@@ -92,7 +127,9 @@ public final class LayoutOverlay {
         // 2 key) or can compose them through a dead key (â from ^ + a).
         addDirectVariants(table, cell, out);
         for (char composed : table.compositionsForBase(cell.base)) {
-            addIfSendable(table, cell, out, composed);
+            if (composed <= LAST_COMMON_ACCENT) {
+                addIfSendable(table, cell, out, composed);
+            }
         }
         // A key that is itself a dead key offers what it composes, so `^` can produce `â` and
         // `¨` (its Shift level) can produce `ü`. Lowercase goes first: capitals only fill the
@@ -102,42 +139,26 @@ public final class LayoutOverlay {
             composed.addAll(table.compositionsForDeadKeyAt(cell.hid, level));
         }
         for (char c : composed) {
-            if (!Character.isUpperCase(c)) {
+            if (!Character.isUpperCase(c) && c <= LAST_COMMON_ACCENT) {
                 addIfSendable(table, cell, out, c);
             }
         }
         for (char c : composed) {
-            if (Character.isUpperCase(c)) {
+            if (Character.isUpperCase(c) && c <= LAST_COMMON_ACCENT) {
                 addIfSendable(table, cell, out, c);
             }
         }
-        StringBuilder sb = new StringBuilder();
-        for (String token : out) {
-            if (sb.length() > 0) {
-                sb.append(',');
-            }
-            sb.append(token);
-        }
-        return sb.toString();
+        return out;
     }
 
     /**
-     * Copies the cell's own candidate list, dropping the empty placeholders the XML format used
-     * for slot alignment. The grid fills slots in order, so a compact list reads the same.
+     * Copies the cell's declared candidate list. Empty slots were already dropped when the cell
+     * was parsed: the grid fills slots in order, so a compact list reads the same.
      */
     private static void addDeclared(@NonNull LayoutCell cell, @NonNull List<String> out) {
-        String declared = cell.alternates;
-        if (declared == null || declared.isEmpty()) {
-            return;
-        }
-        int start = 0;
-        for (int i = 0; i <= declared.length(); i++) {
-            if (i == declared.length() || declared.charAt(i) == ',') {
-                String token = declared.substring(start, i).trim();
-                if (!token.isEmpty() && !out.contains(token) && out.size() < MAX_CANDIDATES) {
-                    out.add(token);
-                }
-                start = i + 1;
+        for (String token : cell.alternates) {
+            if (!out.contains(token) && out.size() < MAX_CANDIDATES) {
+                out.add(token);
             }
         }
     }
@@ -169,7 +190,7 @@ public final class LayoutOverlay {
             if (out.size() >= MAX_CANDIDATES) {
                 return;
             }
-            if (c == base || !isAccentedVariantOf(c, base)) {
+            if (c == base || c > LAST_COMMON_ACCENT || !isAccentedVariantOf(c, base)) {
                 continue;
             }
             addIfSendable(table, cell, out, c);
@@ -189,14 +210,10 @@ public final class LayoutOverlay {
         return c == 0 ? null : String.valueOf(c);
     }
 
-    @Nullable
-    private static String firstToken(@Nullable String alternates) {
-        if (alternates == null || alternates.isEmpty()) {
-            return null;
-        }
-        int comma = alternates.indexOf(',');
-        String head = comma < 0 ? alternates : alternates.substring(0, comma);
-        head = head.trim();
-        return head.isEmpty() ? null : head;
+    @NonNull
+    @Override
+    public String toString() {
+        return "label=" + label + " shift=" + shiftLabel + " altGr=" + altGrHint
+                + " kana=" + kanaLabel + " corner=" + cornerHint + " candidates=" + candidates;
     }
 }

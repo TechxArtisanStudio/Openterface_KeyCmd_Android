@@ -570,7 +570,7 @@ public class KmProSettingsFragment extends Fragment {
 
         layoutLabels.clear();
         for (String layout : layoutValues) {
-            layoutLabels.add(KmProKeyboardLayoutPrefs.getLayoutDisplayName(layout));
+            layoutLabels.add(KmProKeyboardLayoutPrefs.getLayoutDisplayName(requireContext(), layout));
         }
 
         ArrayAdapter<String> adapter = new ArrayAdapter<>(

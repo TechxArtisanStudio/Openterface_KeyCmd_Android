@@ -78,9 +78,17 @@
 
     <!-- KM Pro keyboard layout -->
     <string name="km_pro_settings_section_keyboard_layout">Keyboard layout</string>
-    <string name="km_pro_settings_section_keyboard_layout_summary">Choose between US (ANSI) and UK (ISO) keyboard layouts. UK layout adds the #~ key, shorter Shift, and L-shaped Enter key per ISO standard.</string>
+    <string name="km_pro_settings_section_keyboard_layout_summary">Select the keyboard layout that matches your physical keyboard. The layout controls which characters each key produces and how accented characters are entered.</string>
     <string name="km_pro_layout_us">US (ANSI)</string>
     <string name="km_pro_layout_uk">UK (ISO)</string>
+    <string name="km_pro_layout_it">IT QWERTY</string>
+    <string name="km_pro_layout_es_latam">ES (Latin America)</string>
+    <string name="km_pro_layout_es_spain">ES (Spain)</string>
+    <string name="km_pro_layout_de">DE QWERTZ</string>
+    <string name="km_pro_layout_fr">FR AZERTY</string>
+    <string name="km_pro_layout_be">BE AZERTY</string>
+    <string name="km_pro_layout_jp">JP JIS</string>
+    <string name="km_pro_layout_dk">DK QWERTY</string>
 
     <!-- Layout probe (shared by Compose & Send and Settings) -->
     <string name="layout_probe_title">Layout probe</string>

@@ -14,7 +14,9 @@ import com.openterface.keymod.agent.core.AgentPlan;
 import com.openterface.keymod.agent.core.AgentToolExecutor;
 import com.openterface.keymod.agent.core.CommandValidator;
 import com.openterface.keymod.agent.util.PathHelper;
-import com.openterface.keymod.util.HidTextKeystrokeSender;
+import com.openterface.keymod.keymap.UnicodePolicy;
+import com.openterface.keymod.keymap.sender.TextSender;
+import com.openterface.keymod.util.KmProTextSender;
 import com.openterface.terminal.BleEthSocketFactory;
 import com.openterface.terminal.BleEthTransport;
 import com.openterface.terminal.CredentialProfile;
@@ -325,12 +327,12 @@ public final class TerminalToolExecutor implements AgentToolExecutor {
                 callback.onProgress(-1, -1);
 
                 AtomicBoolean cancelFlag = new AtomicBoolean(false);
-                HidTextKeystrokeSender.Result result = HidTextKeystrokeSender.send(
-                        payload, cm, targetOs, true, cancelFlag, null);
+                TextSender.Result result = KmProTextSender.send(
+                        payload, cm, context, targetOs, UnicodePolicy.ON, cancelFlag, null);
 
                 currentThread = null;
 
-                if (result == HidTextKeystrokeSender.Result.CANCELLED) {
+                if (result.outcome == TextSender.Outcome.CANCELLED) {
                     callback.onFailure("Error: HID fallback cancelled");
                 } else {
                     Log.i(TAG, "HID fallback: command typed successfully: " + command);

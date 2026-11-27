@@ -81,6 +81,7 @@ import com.openterface.keymod.agent.ui.AgentSettingsBottomSheet;
 import com.openterface.keymod.agent.ui.TargetSettingsSheet;
 import com.openterface.keymod.prefs.KmBasicSubmodePrefs;
 import com.openterface.keymod.prefs.KmProSubmodePrefs;
+import com.openterface.keymod.prefs.LayoutSettings;
 import com.openterface.keymod.BuildConfig;
 import com.openterface.keymod.help.HelpImageConfig;
 import com.openterface.keymod.help.HelpImageConfigManager;
@@ -335,8 +336,8 @@ public class MainActivity extends AppCompatActivity
                 }
             };
 
-    /** Global target OS preference key */
-    private static final String PREF_TARGET_OS = "target_os";
+    /** Global target OS preference key, owned by {@link LayoutSettings}. */
+    private static final String PREF_TARGET_OS = LayoutSettings.KEY_TARGET_OS;
 
     /** Callback notified when target OS changes */
     public interface OnTargetOsChangeListener {
@@ -351,10 +352,10 @@ public class MainActivity extends AppCompatActivity
         osChangeListeners.remove(listener);
     }
     public String getTargetOs() {
-        return getSharedPreferences("AppPrefs", MODE_PRIVATE).getString(PREF_TARGET_OS, "macos");
+        return LayoutSettings.targetOsPref(this);
     }
     public void setTargetOs(String os) {
-        getSharedPreferences("AppPrefs", MODE_PRIVATE).edit().putString(PREF_TARGET_OS, os).apply();
+        LayoutSettings.setTargetOs(this, os);
         for (OnTargetOsChangeListener listener : osChangeListeners) {
             listener.onTargetOsChanged(os);
         }

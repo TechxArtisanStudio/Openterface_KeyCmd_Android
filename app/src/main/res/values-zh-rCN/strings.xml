@@ -1585,4 +1585,18 @@
     <string name="settings_km_basic_layout_dk_desc">丹麦语 ISO 布局，带 æ/ø/å 键和 AltGr 层</string>
     <string name="settings_km_basic_layout_be">比利时语 AZERTY</string>
     <string name="settings_km_basic_layout_be_desc">比利时语 AZERTY ISO 布局，带重音键和 AltGr 层</string>
+
+    <!-- KM Pro keyboard layout names -->
+    <string name="km_pro_settings_section_keyboard_layout">键盘布局</string>
+    <string name="km_pro_settings_section_keyboard_layout_summary">选择与物理键盘匹配的布局。布局决定每个按键产生的字符以及重音字符的输入方式。</string>
+    <string name="km_pro_layout_us">美式 (ANSI)</string>
+    <string name="km_pro_layout_uk">英式 (ISO)</string>
+    <string name="km_pro_layout_it">意大利语 QWERTY</string>
+    <string name="km_pro_layout_es_latam">西班牙语（拉丁美洲）</string>
+    <string name="km_pro_layout_es_spain">西班牙语（西班牙）</string>
+    <string name="km_pro_layout_de">德语 QWERTZ</string>
+    <string name="km_pro_layout_fr">法语 AZERTY</string>
+    <string name="km_pro_layout_be">比利时语 AZERTY</string>
+    <string name="km_pro_layout_jp">日语 JIS</string>
+    <string name="km_pro_layout_dk">丹麦语 QWERTY</string>
 </resources>

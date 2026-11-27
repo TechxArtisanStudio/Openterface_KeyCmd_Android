@@ -17,9 +17,10 @@ import com.openterface.keymod.keymap.LayoutTable;
  *
  * <p>The {@code alternates} strings are the phone frame's folded layout: the portrait keyboard
  * has no number row and only three punctuation positions, so digits and the AltGr symbols live
- * on the letter keys. They are listed in the order the table declares them, so the folds and
- * the real layers cannot disagree. Accented variants are not listed here - {@code LayoutOverlay}
- * derives them from the dead-key declarations below.
+ * on the letter keys. The folded digit always leads the list, then the accented forms, so the
+ * visible slots follow one rule from key to key. Anything not written out is still appended
+ * by {@link KeyCapModel} from the dead-key declarations below, which means the handwritten
+ * tokens only decide the order - never whether a character is reachable.
  */
 public final class LayoutTableFR {
 
@@ -37,38 +38,45 @@ public final class LayoutTableFR {
         LayoutTable.Builder b = LayoutTable.builder(LayoutId.FR);
 
         // Letters. AZERTY moves a/q, z/w and m/; around; the rest keeps its ANSI position.
-        // The folded candidates follow the real layers instead of a hand-written list: row 1
-        // carries the number row (a=1 ... p=0), row 2 the AltGr symbols in order (@ # € { [ |
-        // \ ^ ] }) because a touch user has no AltGr key, row 3 what the symbol row can also type.
+        // One rule orders every candidate list here: the folded digit first, because the phone
+        // frame has no number row and the corner hint already promises it, then the accents with
+        // the ones French actually uses ahead of the borrowed ones (hold `a` for 1 à â ä ã).
+        // KeyCapModel still appends whatever else the key can produce, so these tokens only
+        // decide the order - every reachable character stays reachable without being listed.
         b.cell(0x04, 'q', 'Q', "@", "@")
                 .cell(0x05, 'b', 'B', ";", ";")
-                .cell(0x06, 'c', 'C', "'", "'")
+                .cell(0x06, 'c', 'C', "ç,'", "'")
                 .cell(0x07, 'd', 'D', "€", "€")
-                .cell(0x08, 'e', 'E', '€', (char) 0, "3", "3")
+                .cell(0x08, 'e', 'E', '€', (char) 0, "3,é,è,ê,ë", "3")
                 .cell(0x09, 'f', 'F', "{", "{")
                 .cell(0x0A, 'g', 'G', "[", "[")
                 .cell(0x0B, 'h', 'H', "|", "|")
-                .cell(0x0C, 'i', 'I', "8", "8")
+                .cell(0x0C, 'i', 'I', "8,î,ï", "8")
                 .cell(0x0D, 'j', 'J', "\\", "\\")
                 .cell(0x0E, 'k', 'K', "^", "^")
                 // An AZERTY keyboard has ten home-row keys (q…m); the phone frame only has the
                 // nine ANSI ones before Backspace, so `m` - which a fr-FR host produces at 0x33 -
-                // has no cap of its own. It is folded onto the cell it sits next to, the same way
-                // the number row is folded onto the letters.
-                .cell(0x0F, 'l', 'L', "],m", "]")
-                .cell(0x10, ',', '?', ".,/,_,+,-,(,),%,§,°,²,µ,&,¤,~,`", ".")
-                .cell(0x11, 'n', 'N', "!", "!")
-                .cell(0x12, 'o', 'O', "9", "9")
+                // has no cap of its own. It leads the l candidates so it is one short slide away
+                // instead of the last slot. `M` rides along for the same reason: the centre cell
+                // derives from the label `l`, so without it the capital would only be reachable
+                // by locking Shift first.
+                .cell(0x0F, 'l', 'L', "m,M,]", "]")
+                // The comma key carries the symbols the phone frame has no cap for. Its popup wraps
+                // over two rows, so every token below is drawable; `,` `.` `/` are left out because
+                // they are already the base or shift glyph of the `;` and `:` keys.
+                .cell(0x10, ',', '?', "_,+,-,(,),%,°,²,µ,&,¤,~", ".")
+                .cell(0x11, 'n', 'N', "!,ñ", "!")
+                .cell(0x12, 'o', 'O', "9,ô,ö", "9")
                 .cell(0x13, 'p', 'P', "0", "0")
-                .cell(0x14, 'a', 'A', "1", "1")
+                .cell(0x14, 'a', 'A', "1,à,â,ä,ã", "1")
                 .cell(0x15, 'r', 'R', "4", "4")
                 .cell(0x16, 's', 'S', "#", "#")
                 .cell(0x17, 't', 'T', "5", "5")
-                .cell(0x18, 'u', 'U', "7", "7")
+                .cell(0x18, 'u', 'U', "7,ù,û,ü", "7")
                 .cell(0x19, 'v', 'V', ":", ":")
                 .cell(0x1A, 'z', 'Z', "2", "2")
                 .cell(0x1B, 'x', 'X', "\"", "\"")
-                .cell(0x1C, 'y', 'Y', "6", "6")
+                .cell(0x1C, 'y', 'Y', "6,ÿ", "6")
                 .cell(0x1D, 'w', 'W', "*", "*");
 
         // Number row. The base level is the symbol, Shift gives the digit - the opposite of ANSI.
@@ -96,7 +104,9 @@ public final class LayoutTableFR {
                 .cell(0x35, '²', (char) 0)
                 .cell(0x36, ';', '.')
                 .cell(0x37, ':', '/')
-                .cell(0x38, '!', '§', "§,°", "§");
+                // The remaining no-cap symbols: `$` `£` and `¤` live on the `$` key, `=` and `}`
+                // on the `=` key, and the grave symbol on AltGr+7. None of them has a phone cap.
+                .cell(0x38, '!', '§', "$,£,=,},`", "§");
 
         // ISO-only key. Absent from the phone frames, still sendable from the text pipeline.
         b.cell(0x64, '<', '>');

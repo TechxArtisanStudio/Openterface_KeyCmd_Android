@@ -36,8 +36,8 @@ public final class LayoutTableUS {
         // letters. Currency symbols have no stroke behind them on this layout, so they are not
         // offered here - they go through the OS Unicode fallback like any other unmapped
         // character.
-        b.cell(0x04, 'a', 'A')
-                .cell(0x05, 'b', 'B', "',-", "'")
+        b.cell(0x04, 'a', 'A', "@", "@")
+                .cell(0x05, 'b', 'B', "-", "-")
                 .cell(0x06, 'c', 'C', ";,~", ";")
                 .cell(0x07, 'd', 'D', "$", "$")
                 .cell(0x08, 'e', 'E', "3", "3")
@@ -50,8 +50,8 @@ public final class LayoutTableUS {
                 .cell(0x0F, 'l', 'L', ",,[,]", "[")
                 .cell(0x10, 'm', 'M', "+,_", "+")
                 .cell(0x11, 'n', 'N', "\",'", "\"")
-                .cell(0x12, 'o', 'O', ",", ",")
-                .cell(0x13, 'p', 'P', ".", ".")
+                .cell(0x12, 'o', 'O', (char) 0, (char) 0, new String[]{"9", ","}, "9")
+                .cell(0x13, 'p', 'P', (char) 0, (char) 0, new String[]{"0", "."}, "0")
                 .cell(0x14, 'q', 'Q', "1", "1")
                 .cell(0x15, 'r', 'R', "4", "4")
                 .cell(0x16, 's', 'S', "#", "#")

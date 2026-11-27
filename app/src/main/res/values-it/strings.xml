@@ -1358,4 +1358,17 @@ di TechxArtisan</string>
     <string name="settings_km_basic_layout_dk_desc">Layout ISO danese con tasti æ/ø/å e livello AltGr</string>
     <string name="settings_km_basic_layout_be">Belga AZERTY</string>
     <string name="settings_km_basic_layout_be_desc">Layout ISO belga AZERTY con tasti accento e livello AltGr</string>
+    <!-- KM Pro keyboard layout names -->
+    <string name="km_pro_settings_section_keyboard_layout">Layout tastiera</string>
+    <string name="km_pro_settings_section_keyboard_layout_summary">Seleziona il layout corrispondente alla tastiera fisica. Il layout determina i caratteri prodotti da ciascun tasto e l\'immissione dei caratteri accentati.</string>
+    <string name="km_pro_layout_us">US (ANSI)</string>
+    <string name="km_pro_layout_uk">UK (ISO)</string>
+    <string name="km_pro_layout_it">IT QWERTY</string>
+    <string name="km_pro_layout_es_latam">ES (America Latina)</string>
+    <string name="km_pro_layout_es_spain">ES (Spagna)</string>
+    <string name="km_pro_layout_de">DE QWERTZ</string>
+    <string name="km_pro_layout_fr">FR AZERTY</string>
+    <string name="km_pro_layout_be">BE AZERTY</string>
+    <string name="km_pro_layout_jp">JP JIS</string>
+    <string name="km_pro_layout_dk">DK QWERTY</string>
 </resources>

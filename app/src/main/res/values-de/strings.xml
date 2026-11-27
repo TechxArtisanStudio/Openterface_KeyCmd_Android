@@ -1777,4 +1777,17 @@ von TechxArtisan</string>
     <string name="header_km_pro_input_compose_disabled_landscape_cd">Verfassen ist in Tastatur &amp; Maus Pro nur im Hochformat verfügbar.</string>
     <string name="shortcut_hub_cd_create_profile">Profil erstellen</string>
     <string name="shortcut_hub_cd_import_profile">Profil importieren</string>
+    <!-- KM Pro keyboard layout names -->
+    <string name="km_pro_settings_section_keyboard_layout">Tastaturbelegung</string>
+    <string name="km_pro_settings_section_keyboard_layout_summary">Wählen Sie die Belegung, die Ihrer physischen Tastatur entspricht. Die Belegung bestimmt, welche Zeichen jede Taste erzeugt und wie Akzente eingegeben werden.</string>
+    <string name="km_pro_layout_us">US (ANSI)</string>
+    <string name="km_pro_layout_uk">UK (ISO)</string>
+    <string name="km_pro_layout_it">IT QWERTY</string>
+    <string name="km_pro_layout_es_latam">ES (Lateinamerika)</string>
+    <string name="km_pro_layout_es_spain">ES (Spanien)</string>
+    <string name="km_pro_layout_de">DE QWERTZ</string>
+    <string name="km_pro_layout_fr">FR AZERTY</string>
+    <string name="km_pro_layout_be">BE AZERTY</string>
+    <string name="km_pro_layout_jp">JP JIS</string>
+    <string name="km_pro_layout_dk">DK QWERTY</string>
 </resources>

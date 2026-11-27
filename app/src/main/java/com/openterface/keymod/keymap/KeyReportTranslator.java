@@ -61,6 +61,19 @@ public final class KeyReportTranslator {
                                     @NonNull LayoutTable table,
                                     @NonNull TargetOs os,
                                     boolean allowUnicode) {
+        return translate(text, table, os, UnicodePolicy.of(allowUnicode));
+    }
+
+    /**
+     * Same as {@link #translate(String, LayoutTable, TargetOs, boolean)}, but the Unicode
+     * fallback is decided per code point by {@code policy} so every call site can share one
+     * host-default answer instead of inventing its own boolean.
+     */
+    @NonNull
+    public static KeyPlan translate(@NonNull String text,
+                                    @NonNull LayoutTable table,
+                                    @NonNull TargetOs os,
+                                    @NonNull UnicodePolicy policy) {
         KeyPlan.Builder plan = KeyPlan.builder();
         int activeMods = 0;
 
@@ -88,7 +101,7 @@ public final class KeyReportTranslator {
                 continue;
             }
 
-            appendCharacters(plan, token, table, os, allowUnicode, activeMods);
+            appendCharacters(plan, token, table, os, policy, activeMods);
         }
         return plan.build();
     }
@@ -97,12 +110,12 @@ public final class KeyReportTranslator {
                                          @NonNull String token,
                                          @NonNull LayoutTable table,
                                          @NonNull TargetOs os,
-                                         boolean allowUnicode,
+                                         @NonNull UnicodePolicy policy,
                                          int activeMods) {
         for (int ci = 0; ci < token.length(); ) {
             int codePoint = token.codePointAt(ci);
             ci += Character.charCount(codePoint);
-            appendCodePoint(plan, codePoint, table, os, allowUnicode, activeMods);
+            appendCodePoint(plan, codePoint, table, os, policy, activeMods);
         }
     }
 
@@ -110,7 +123,7 @@ public final class KeyReportTranslator {
                                         int codePoint,
                                         @NonNull LayoutTable table,
                                         @NonNull TargetOs os,
-                                        boolean allowUnicode,
+                                        @NonNull UnicodePolicy policy,
                                         int activeMods) {
         if (codePoint == '\r') {
             // Text pasted from Windows carries CRLF; the LF already produced the Enter.
@@ -142,7 +155,7 @@ public final class KeyReportTranslator {
             plan.skip(codePoint, String.valueOf((char) codePoint), KeyPlan.SkipReason.NO_MAPPING);
             return;
         }
-        if (!allowUnicode) {
+        if (!policy.allows(codePoint)) {
             plan.skip(codePoint, label(codePoint), KeyPlan.SkipReason.UNICODE_DISABLED);
             return;
         }

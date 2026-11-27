@@ -1339,4 +1339,17 @@ by TechxArtisan</string>
     <string name="terminal_connect_title">SSH 연결</string>
     <string name="terminal_transport_label">전송 방식</string>
     <string name="terminal_host_username_required">호스트 주소와 사용자 이름은 필수입니다</string>
+    <!-- KM Pro keyboard layout names -->
+    <string name="km_pro_settings_section_keyboard_layout">키보드 레이아웃</string>
+    <string name="km_pro_settings_section_keyboard_layout_summary">물리적 키보드에 맞는 레이아웃을 선택하세요. 레이아웃은 각 키가 생성하는 문자와 악센트 문자 입력 방법을 결정합니다.</string>
+    <string name="km_pro_layout_us">영어 (ANSI)</string>
+    <string name="km_pro_layout_uk">영어 (ISO)</string>
+    <string name="km_pro_layout_it">이탈리아어 QWERTY</string>
+    <string name="km_pro_layout_es_latam">스페인어 (라틴 아메리카)</string>
+    <string name="km_pro_layout_es_spain">스페인어 (스페인)</string>
+    <string name="km_pro_layout_de">독일어 QWERTZ</string>
+    <string name="km_pro_layout_fr">프랑스어 AZERTY</string>
+    <string name="km_pro_layout_be">벨기에어 AZERTY</string>
+    <string name="km_pro_layout_jp">일본어 JIS</string>
+    <string name="km_pro_layout_dk">덴마크어 QWERTY</string>
 </resources>

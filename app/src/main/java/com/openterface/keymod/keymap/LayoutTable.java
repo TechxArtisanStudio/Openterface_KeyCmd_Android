@@ -19,7 +19,7 @@ import java.util.Map;
  *
  * <p>The table is the single source of truth for both sides of the pipeline:
  * <ul>
- *   <li>display - {@code LayoutOverlay} copies the labels onto the on-screen key caps;</li>
+ *   <li>display - {@link KeyCapModel} copies the labels onto the on-screen key caps;</li>
  *   <li>sending - {@code KeyReportTranslator} uses the reverse index to turn a character
  *       into an ordered list of {@link KeyStroke}s.</li>
  * </ul>
@@ -230,18 +230,38 @@ public final class LayoutTable {
     }
 
     /**
-     * Full resolution used by the toReports layer: direct level first, then dead-key
-     * composition derived from Unicode canonical decomposition.
+     * Full resolution used by the toReports layer: a declared dead-key accent first (committed
+     * with Space so it never leaves the host armed), then dead-key composition derived from
+     * Unicode canonical decomposition, then the direct level as fallback.
+     *
+     * <p>Composition is preferred over direct strokes for accented letters because when the
+     * user has Shift (or AltGr) locked, the modifier must apply to the base letter — not to
+     * the symbol key that happens to print the accented character. For example, French `à`
+     * sits on the number-row key that produces `0` with Shift; if we sent that key with
+     * locked Shift, the host would receive `0` instead of `À`.
      *
      * @return one or two strokes, or {@code null} when this layout cannot produce the character
      */
     @Nullable
     public KeyStroke[] resolve(char c) {
+        // A printed accent is the host's dead key no matter which cell prints it. French puts
+        // `^` on AltGr+9 as well as on the dedicated key, and sending that report on its own
+        // leaves the host armed, so the next letter gets swallowed. Committing with Space first
+        // keeps the standalone accent a complete, self-contained sequence.
+        DeadKey lone = deadKeysByAccent.get(c);
+        if (lone != null) {
+            return new KeyStroke[] { lone.stroke, new KeyStroke(0, HID_SPACE) };
+        }
+        // Prefer dead-key composition so locked modifiers (Shift/AltGr) apply to the base letter.
+        KeyStroke[] composed = compose(c);
+        if (composed != null) {
+            return composed;
+        }
         KeyStroke[] direct = directStrokes(c);
         if (direct != null) {
             return direct;
         }
-        return compose(c);
+        return null;
     }
 
     /**
@@ -344,12 +364,12 @@ public final class LayoutTable {
 
         @NonNull
         public Builder cell(int hid, char base, char shift) {
-            return cell(hid, base, shift, (char) 0, (char) 0, null, null);
+            return cell(hid, base, shift, (char) 0, (char) 0, (String) null, null);
         }
 
         @NonNull
         public Builder cell(int hid, char base, char shift, char altGr, char altGrShift) {
-            return cell(hid, base, shift, altGr, altGrShift, null, null);
+            return cell(hid, base, shift, altGr, altGrShift, (String) null, null);
         }
 
         /** Two-level cell that also carries its phone convenience candidates and corner glyph. */
@@ -362,6 +382,24 @@ public final class LayoutTable {
         @NonNull
         public Builder cell(int hid, char base, char shift, char altGr, char altGrShift,
                             @Nullable String alternates, @Nullable String cornerHint) {
+            return cell(hid, base, shift, altGr, altGrShift,
+                    LayoutCell.parseAlternates(alternates), cornerHint);
+        }
+
+        /**
+         * Candidate overload for a cell whose list contains the comma separator itself
+         * (e.g. German's {@code , . ; :} cluster).
+         */
+        @NonNull
+        public Builder cell(int hid, char base, char shift, char altGr, char altGrShift,
+                            @Nullable String[] alternates, @Nullable String cornerHint) {
+            return cell(hid, base, shift, altGr, altGrShift,
+                    alternates == null ? null : java.util.Arrays.asList(alternates), cornerHint);
+        }
+
+        @NonNull
+        private Builder cell(int hid, char base, char shift, char altGr, char altGrShift,
+                            @Nullable java.util.List<String> alternates, @Nullable String cornerHint) {
             LayoutCell existing = cells.get(hid);
             if (existing != null) {
                 throw new IllegalArgumentException(

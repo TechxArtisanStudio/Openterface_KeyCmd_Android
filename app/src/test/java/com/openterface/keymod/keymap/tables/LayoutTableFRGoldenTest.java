@@ -1,11 +1,13 @@
 package com.openterface.keymod.keymap.tables;
 
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import com.openterface.keymod.keyboard.Modifier;
+import com.openterface.keymod.keymap.KeyCapModel;
 import com.openterface.keymod.keymap.KeyStroke;
 import com.openterface.keymod.keymap.LayoutCell;
 import com.openterface.keymod.keymap.LayoutTable;
@@ -99,6 +101,32 @@ public class LayoutTableFRGoldenTest {
         assertEquals(new KeyStroke(0, LayoutTable.HID_SPACE), diaeresis[1]);
     }
 
+    /** Seen on a device as G1: `^` sent as AltGr+9 leaves the host armed and eats the next key. */
+    @Test
+    public void circumflexIsCommittedWithSpaceToo() {
+        KeyStroke[] circumflex = fr.resolve('^');
+        assertNotNull(circumflex);
+        assertEquals(2, circumflex.length);
+        assertEquals(new KeyStroke(0, 0x2F), circumflex[0]);
+        assertEquals(new KeyStroke(0, LayoutTable.HID_SPACE), circumflex[1]);
+    }
+
+    /** Seen on a device as G2: `~` and `²` never showed up in the long-press row. */
+    @Test
+    public void thePunctuationCandidatesFitTheWrappedPopup() {
+        KeyCapModel comma = KeyCapModel.forHid(fr, 0x10);
+        assertNotNull(comma);
+        assertTrue("the comma key offers ~", comma.candidates.contains("~"));
+        assertTrue("the comma key offers ²", comma.candidates.contains("²"));
+        assertTrue("the popup cannot draw " + comma.candidates.size() + " candidates",
+                comma.candidates.size() <= KeyCapModel.MAX_CANDIDATES);
+
+        KeyCapModel bang = KeyCapModel.forHid(fr, 0x38);
+        assertNotNull(bang);
+        assertTrue("the ! key offers $", bang.candidates.contains("$"));
+        assertTrue("the ! key offers the grave symbol", bang.candidates.contains("`"));
+    }
+
     @Test
     public void everyCharactersTheUserNeedsResolves() {
         String required = "éèàçùâêîôûëïü€@#{}[]|\\~¨&\"'()-_+/*!§²¤<>=,;:.?0123456789"
@@ -145,15 +173,28 @@ public class LayoutTableFRGoldenTest {
                 || cell.altGr == wanted || cell.altGrShift == wanted) {
             return true;
         }
-        if (cell.alternates == null) {
+        if (cell.alternates.isEmpty()) {
             return false;
         }
-        for (String token : cell.alternates.split(",")) {
+        for (String token : cell.alternates) {
             if (token.length() == 1 && token.charAt(0) == wanted) {
                 return true;
             }
         }
         return false;
+    }
+
+    @Test
+    public void foldedCandidatesResolveToAzertyStrokes() {
+        // A candidate must never be assumed ANSI: a fr-FR host puts the digit on Shift and the
+        // symbol on AltGr, and `m` exists only at usage 0x33. These four are the cases the phone
+        // frame folds onto letter keys, so they are also the ones easiest to get wrong.
+        assertArrayEquals(new KeyStroke[] {new KeyStroke(Modifier.LEFT_SHIFT.mask, 0x1E)}, fr.resolve('1'));
+        assertArrayEquals(new KeyStroke[] {new KeyStroke(Modifier.RIGHT_ALT.mask, 0x27)}, fr.resolve('@'));
+        assertArrayEquals(new KeyStroke[] {new KeyStroke(0, 0x33)}, fr.resolve('m'));
+        assertArrayEquals(new KeyStroke[] {new KeyStroke(Modifier.LEFT_SHIFT.mask, 0x33)},
+                fr.resolve('M'));
+        assertArrayEquals(new KeyStroke[] {new KeyStroke(Modifier.LEFT_SHIFT.mask, 0x36)}, fr.resolve('.'));
     }
 
     @Test
