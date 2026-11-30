@@ -102,6 +102,7 @@ public class BluetoothService extends Service {
     });
     @Nullable
     private BluetoothGattCharacteristic bleEthWriteCharacteristic;
+    private volatile boolean pollWriteFailureLogged;
 
     /** Register for BLE-Eth tunnel data notifications. */
     public void addBleEthCallback(BleEthDataCallback callback) {
@@ -876,6 +877,50 @@ public class BluetoothService extends Service {
                         },
                         throwable -> Log.e(TAG, LOG_PREFIX + "Error retrieving characteristic for packet=" + packetHex + ": " + throwable.toString())
                 );
+    }
+
+    /**
+     * Lightweight poll write: reuses cached FFF2, skips per-packet logging, drops while
+     * disconnected. Used by host-lock polling at 450 ms cadence.
+     */
+    @SuppressLint("CheckResult")
+    public void sendPollPacket(byte[] packet) {
+        RxBleConnection connection = activeConnection;
+        if (connection == null || packet == null) {
+            return;
+        }
+        BluetoothGattCharacteristic cached = bleEthWriteCharacteristic;
+        if (cached != null) {
+            writePollPacket(connection, cached, packet);
+            return;
+        }
+        connection.discoverServices()
+                .flatMap(services -> services.getCharacteristic(WRITE_CHARACTERISTIC_UUID))
+                .subscribe(
+                        characteristic -> {
+                            bleEthWriteCharacteristic = characteristic;
+                            writePollPacket(connection, characteristic, packet);
+                        },
+                        this::logPollWriteFailure
+                );
+    }
+
+    private void writePollPacket(RxBleConnection connection,
+                                 BluetoothGattCharacteristic characteristic,
+                                 byte[] packet) {
+        connection.writeCharacteristic(characteristic, packet)
+                .subscribe(
+                        written -> pollWriteFailureLogged = false,
+                        this::logPollWriteFailure
+                );
+    }
+
+    private void logPollWriteFailure(Throwable throwable) {
+        if (pollWriteFailureLogged) {
+            return;
+        }
+        pollWriteFailureLogged = true;
+        Log.w(TAG, LOG_PREFIX + "Host-lock poll write failed: " + throwable.getMessage());
     }
 
     private String bytesToHex(byte[] data) {

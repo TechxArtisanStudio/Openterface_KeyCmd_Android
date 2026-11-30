@@ -75,7 +75,6 @@
     <string name="km_pro_settings_section_profile">Shortcut Hub profile</string>
     <string name="km_pro_settings_section_profile_summary">Catalog and favorites for row 1 use the selected profile. Manage profiles in Shortcut Hub.</string>
     <string name="km_pro_settings_profile_field_hint">Active profile</string>
-
     <string name="settings_language_section_title">Language</string>
     <string name="settings_app_language_label">App language</string>
     <string name="app_language_follow_system">Follow system language</string>
@@ -122,7 +121,6 @@
     <string name="settings_device_mode_applied">Mode change applied. Rebooting…</string>
     <string name="settings_device_config_cleared">Persistent config cleared</string>
     <string name="settings_device_reboot_sent">Reboot command sent</string>
-
     <string-array name="theme_color_family_names">
         <item>Orange</item>
         <item>Blue</item>
@@ -252,7 +250,6 @@
     <string name="settings_ai_validation_model_empty">Model name is empty</string>
     <string name="settings_ai_validation_key_not_configured">API key not configured</string>
     <string name="settings_ai_unnamed_provider">Unnamed Provider</string>
-
     <string-array name="settings_ai_role_names">
         <item>Text refinement</item>
         <item>Command assistant</item>
@@ -362,7 +359,6 @@ by TechxArtisan</string>
     <string name="main_toast_usb_serial_connection_failed">Failed to open USB device connection</string>
     <string name="main_toast_serial_port_open_success">Serial port opened successfully</string>
     <string name="main_toast_serial_port_open_failed">Failed to open serial port</string>
-
     <string name="launch_panel_remember_choice">Auto-enter selected mode</string>
     <string name="launch_panel_start">Start</string>
     <string name="launch_panel_skip">Skip for now</string>
@@ -376,7 +372,6 @@ by TechxArtisan</string>
     <string name="Delete">DEL</string>
     <string name="End">End</string>
     <string name="PgDn">PgDn</string>
-
     <string name="Function1">F1</string>
     <string name="Function2">F2</string>
     <string name="Function3">F3</string>
@@ -389,7 +384,6 @@ by TechxArtisan</string>
     <string name="Function10">F10</string>
     <string name="Function11">F11</string>
     <string name="Function12">F12</string>
-
     <string name="One_Sigh_Button">!\n1</string>
     <string name="Two_At_Button">@\n2</string>
     <string name="Three_Pound_Button">#\n3</string>
@@ -400,7 +394,6 @@ by TechxArtisan</string>
     <string name="Eight_Asterisk_Button">*\n8</string>
     <string name="Nine_Left_Parenthesis_Button">(\n9</string>
     <string name="Zero_Right_Parenthesis_Button">)\n0</string>
-
     <string name="Tilde">~\n`</string>
     <string name="Minus_Sign_Button">_\n-</string>
     <string name="Plus_Sign_Button">+\n=</string>
@@ -412,7 +405,6 @@ by TechxArtisan</string>
     <string name="Less_Sign_Button">&lt;\n,</string>
     <string name="Greater_Sign_Button">&gt;\n.</string>
     <string name="Question_Mark">\?\n/</string>
-
     <string name="Q_Button">Q</string>
     <string name="W_Button">W</string>
     <string name="E_Button">E</string>
@@ -423,7 +415,6 @@ by TechxArtisan</string>
     <string name="I_Button">I</string>
     <string name="O_Button">O</string>
     <string name="P_Button">P</string>
-
     <string name="A_Button">A</string>
     <string name="S_Button">S</string>
     <string name="D_Button">D</string>
@@ -433,7 +424,6 @@ by TechxArtisan</string>
     <string name="J_Button">J</string>
     <string name="K_Button">K</string>
     <string name="L_Button">L</string>
-
     <string name="Z_Button">Z</string>
     <string name="X_Button">X</string>
     <string name="C_Button">C</string>
@@ -441,7 +431,6 @@ by TechxArtisan</string>
     <string name="B_Button">B</string>
     <string name="N_Button">N</string>
     <string name="M_Button">M</string>
-
     <string name="q_Button">q</string>
     <string name="w_Button">w</string>
     <string name="e_Button">e</string>
@@ -452,7 +441,6 @@ by TechxArtisan</string>
     <string name="i_Button">i</string>
     <string name="o_Button">o</string>
     <string name="p_Button">p</string>
-
     <string name="a_Button">a</string>
     <string name="s_Button">s</string>
     <string name="d_Button">d</string>
@@ -462,7 +450,6 @@ by TechxArtisan</string>
     <string name="j_Button">j</string>
     <string name="k_Button">k</string>
     <string name="l_Button">l</string>
-
     <string name="z_Button">z</string>
     <string name="x_Button">x</string>
     <string name="c_Button">c</string>
@@ -470,7 +457,6 @@ by TechxArtisan</string>
     <string name="b_Button">b</string>
     <string name="n_Button">n</string>
     <string name="m_Button">m</string>
-
     <string name="Esc">Esc</string>
     <string name="TAB">TAB</string>
     <string name="Caps">Caps</string>
@@ -495,12 +481,10 @@ by TechxArtisan</string>
     <string name="DEL_Button">DEL</string>
     <string name="Space_Button">Space</string>
     <string name="Enter_Button">Enter</string>
-
     <string name="Up_arrow">Up_arrow</string>
     <string name="Down_arrow">Down_arrow</string>
     <string name="Left_arrow">Left_arrow</string>
     <string name="Right_arrow">Right_arrow</string>
-
     <string name="Q_Button_Upper">Q</string>
     <string name="W_Button_Upper">W</string>
     <string name="E_Button_Upper">E</string>
@@ -536,18 +520,15 @@ by TechxArtisan</string>
     <string name="KeyBoard_Ctrl_Add_X">Ctrl+X\nCut</string>
     <string name="KeyBoard_Ctrl_Add_Z">Ctrl+Z\nRevocation</string>
     <string name="KeyBoard_Ctrl_Add_S">Ctrl+S\nSave</string>
-
     <string name="KeyBoard_Win_Add_Tab">Win+Tab\nTask View</string>
     <string name="KeyBoard_Win_Add_S">Win+S\nSearch</string>
     <string name="KeyBoard_Win_Add_E">Win+E\nExplorer</string>
     <string name="KeyBoard_Win_Add_R">Win+R\nCommand</string>
     <string name="KeyBoard_Win_Add_D">Win+D\nDesktop</string>
     <string name="KeyBoard_Win_Add_L">Win+L\nLock PC</string>
-
     <string name="KeyBoard_Alt_Add_F4">Alt+F4\nClose Window</string>
     <string name="KeyBoard_Ctrl_Add_Alt_Add_Del">Ctrl+Alt+Del\nTask Manager</string>
     <string name="KeyBoard_Alt_Add_PrtScr">Alt+PrtScr\nWindow Screenshot</string>
-
 
     <string-array name="planets_array">
         <item>Touchpad + Keyboard</item>
@@ -561,7 +542,6 @@ by TechxArtisan</string>
     <string name="CompositeMode">Composite Mode</string>
     <string name="Instructions">Instructions</string>
     <string name="About">About</string>
-
     <string name="ShortCut">ShortCut</string>
     
     <!-- Connection Dialog Strings -->
@@ -599,7 +579,6 @@ by TechxArtisan</string>
     <string name="bt_disconnect_confirm">Disconnect</string>
     <string name="bt_device_forgotten_toast">Device forgotten: %1$s</string>
     <string name="bt_disconnected_toast">Disconnected: %1$s</string>
-
     <string name="connection_signal_strength_cd">Signal strength</string>
     <string name="connection_medium_usb">USB</string>
     <string name="connection_medium_bluetooth">Bluetooth</string>
@@ -612,7 +591,6 @@ by TechxArtisan</string>
     <string name="connection_toast_requesting_bt_permissions">Requesting Bluetooth permissions…</string>
     <string name="connection_toast_bt_permission_granted">Bluetooth permission granted</string>
     <string name="connection_toast_bt_permission_denied">Bluetooth permission is required to scan and connect. You can grant it in system Settings.</string>
-
     <string name="bt_header_paired_devices">Paired devices</string>
     <string name="bt_header_new_devices_scan">New devices (scan)</string>
     <string name="bt_signal_excellent">Excellent</string>
@@ -1467,7 +1445,6 @@ by TechxArtisan</string>
     <string name="presentation_shortcut_google_slides">⌘↵ / ESC</string>
     <string name="presentation_shortcut_word">F5 / ESC</string>
     <string name="presentation_shortcut_adobe_reader">⌘L / ESC</string>
-
     <string name="target_os_picker_title">Target OS</string>
     <string name="target_os_header_cd">Target operating system</string>
     <string name="target_os_header_cd_selected">Target OS: %1$s</string>
@@ -1745,7 +1722,6 @@ by TechxArtisan</string>
     <string name="faq_ip_prompt">Show the IP address of the target machine</string>
     <string name="faq_cpu">Check CPU load</string>
     <string name="faq_cpu_prompt">Show current CPU load on the target machine</string>
-
     <string name="agent_settings_openai">OpenAI</string>
     <string name="agent_settings_ollama">Ollama (Local)</string>
     <string name="agent_settings_deepseek">DeepSeek</string>
@@ -1933,4 +1909,109 @@ by TechxArtisan</string>
     <string name="pairing_error_save_failed">Failed to save: %1$s</string>
     <string name="pairing_error_not_connected">Not connected</string>
     <string name="pairing_dialog_open_error">Unable to open: %1$s</string>
+
+    <!-- Keyboard layout (from keyboard-base) -->
+    <string name="settings_ble_name_dialog_field_hint">Device name (1–20 bytes)</string>
+    <string name="settings_ble_name_dialog_hint">Enter a new BLE name</string>
+    <string name="layout_probe_recheck">Recheck Layout</string>
+    <string name="km_pro_settings_section_keyboard_layout">Keyboard Layout</string>
+    <string name="km_pro_settings_section_keyboard_layout_summary">Select the key mapping for your region</string>
+    <string name="settings_km_basic_keyboard_layout_title">Keyboard Layout</string>
+    <string name="settings_km_basic_keyboard_layout_desc">Choose the keyboard layout for KM Basic</string>
+
+    <string name="bt_rename">Rename</string>
+    <string name="bt_rename_confirm">Rename</string>
+    <string name="bt_rename_empty">Name cannot be empty</string>
+    <string name="bt_rename_hint">Device name</string>
+    <string name="bt_rename_message">Enter a new name (max 20 chars). The device will auto-reboot after saving.</string>
+    <string name="bt_rename_need_connected">Connect to device first to rename</string>
+    <string name="bt_rename_success_generic">Name changed successfully. Device is rebooting…</string>
+    <string name="bt_rename_too_long">Name too long (max 20 chars)</string>
+    <string name="km_pro_layout_be">BE AZERTY</string>
+    <string name="km_pro_layout_de">DE QWERTZ</string>
+    <string name="km_pro_layout_dk">DK QWERTY</string>
+    <string name="km_pro_layout_es_latam">ES (Latin America)</string>
+    <string name="km_pro_layout_es_spain">ES (Spain)</string>
+    <string name="km_pro_layout_fr">FR AZERTY</string>
+    <string name="km_pro_layout_it">IT QWERTY</string>
+    <string name="km_pro_layout_jp">JP JIS</string>
+    <string name="km_pro_layout_uk">UK (ISO)</string>
+    <string name="km_pro_layout_us">US (ANSI)</string>
+    <string name="layout_probe_auto_switched">Switched to %1$s</string>
+    <string name="layout_probe_backspaces_sent">Backspaces sent.</string>
+    <string name="layout_probe_check_message">Characters have been sent to the target device.\n\nPlease check what characters appeared in the input field.</string>
+    <string name="layout_probe_check_ok">I see the characters</string>
+    <string name="layout_probe_check_title">Please check target device</string>
+    <string name="layout_probe_complete_message">Detected layout: %1$s\n\nThe keyboard has been switched to this layout.</string>
+    <string name="layout_probe_complete_redetect">Re-detect</string>
+    <string name="layout_probe_complete_title">Detection complete</string>
+    <string name="layout_probe_detailed_hint">What do you see?</string>
+    <string name="layout_probe_detailed_message">Send additional test keys for precise layout detection.\n\nPlease keep the target device input field focused.</string>
+    <string name="layout_probe_detailed_run_full">Run Full Detailed Probe (7 groups)</string>
+    <string name="layout_probe_detailed_title">Detailed probe</string>
+    <string name="layout_probe_family_azerty">AZERTY family</string>
+    <string name="layout_probe_family_qwerty">QWERTY family</string>
+    <string name="layout_probe_family_qwertz">QWERTZ family</string>
+    <string name="layout_probe_layout_be">Belgian AZERTY</string>
+    <string name="layout_probe_layout_de">German QWERTZ</string>
+    <string name="layout_probe_layout_dk">Danish</string>
+    <string name="layout_probe_layout_es">Spanish (Spain)</string>
+    <string name="layout_probe_layout_fr">French AZERTY</string>
+    <string name="layout_probe_layout_it">Italian</string>
+    <string name="layout_probe_layout_jp">Japanese JIS</string>
+    <string name="layout_probe_layout_uk">UK QWERTY</string>
+    <string name="layout_probe_layout_us">US QWERTY</string>
+    <string name="layout_probe_need_precision">Need more precision?</string>
+    <string name="layout_probe_not_connected">Not connected to target device</string>
+    <string name="layout_probe_other">Other</string>
+    <string name="layout_probe_result_azerty">azerty</string>
+    <string name="layout_probe_result_other">Other</string>
+    <string name="layout_probe_result_qwerty">qwerty</string>
+    <string name="layout_probe_result_qwertz">qwertz</string>
+    <string name="layout_probe_run_detailed">Run detailed probe (7 more steps)</string>
+    <string name="layout_probe_select_specific">Select specific layout</string>
+    <string name="layout_probe_send_backspaces">Send backspaces</string>
+    <string name="layout_probe_send_chars">Send probe characters</string>
+    <string name="layout_probe_sent">Probe sent. Check target device.</string>
+    <string name="layout_probe_status_prefix">Layout:</string>
+    <string name="layout_probe_step_of">Step %1$d of 8</string>
+    <string name="layout_probe_title">Layout probe</string>
+    <string name="layout_probe_verify_message">Before starting, please ensure:\n\nTarget device has an input field open\n   (Notepad, text editor, browser search box, etc.)\n\nCursor is blinking in the input field\n\nAfter sending, probe characters will appear\n   in the target device\'s input field\n\nTip: Probe characters will be auto-cleared when done</string>
+    <string name="layout_probe_verify_send_probe">Start Detection</string>
+    <string name="layout_probe_verify_skip">Skip</string>
+    <string name="layout_probe_verify_title">Keyboard layout detection</string>
+    <string name="layout_probe_what_do_you_see">What do you see on target device?</string>
+    <string name="settings_ble_name_char_count">%1$d / %2$d chars</string>
+    <string name="settings_ble_name_dialog_message">Enter a new name for this device (max 20 characters). The device will auto-reboot after the name is saved.</string>
+    <string name="settings_ble_name_dialog_title">Change Bluetooth name</string>
+    <string name="settings_ble_name_edit">Edit</string>
+    <string name="settings_ble_name_empty">Name cannot be empty</string>
+    <string name="settings_ble_name_error">Failed to change name: %s</string>
+    <string name="settings_ble_name_hint">Max 20 characters. Device will auto-reboot.</string>
+    <string name="settings_ble_name_label">Bluetooth name</string>
+    <string name="settings_ble_name_read_error">Failed to read Bluetooth name</string>
+    <string name="settings_ble_name_sending">Sending to device…</string>
+    <string name="settings_ble_name_success">Name changed. Device is rebooting…</string>
+    <string name="settings_ble_name_too_long">Name too long (max 20 chars)</string>
+    <string name="settings_ble_name_unknown">Unknown (connect to read)</string>
+    <string name="settings_km_basic_layout_be">Belgian AZERTY</string>
+    <string name="settings_km_basic_layout_be_desc">Belgian AZERTY ISO layout with accent keys and AltGr layer</string>
+    <string name="settings_km_basic_layout_de">German QWERTZ</string>
+    <string name="settings_km_basic_layout_de_desc">German ISO layout with Ü/Ö/Ä/ß, Z/Y swapped, AltGr layer</string>
+    <string name="settings_km_basic_layout_dk">Danish QWERTY</string>
+    <string name="settings_km_basic_layout_dk_desc">Danish ISO layout with æ/ø/å keys and AltGr layer</string>
+    <string name="settings_km_basic_layout_es_latam">Spanish (Latin American)</string>
+    <string name="settings_km_basic_layout_es_latam_desc">Latin American Spanish layout</string>
+    <string name="settings_km_basic_layout_es_spain">Spanish (Spain)</string>
+    <string name="settings_km_basic_layout_es_spain_desc">Spain ISO layout</string>
+    <string name="settings_km_basic_layout_fr">French AZERTY</string>
+    <string name="settings_km_basic_layout_fr_desc">French AZERTY ISO layout with accent keys and AltGr layer</string>
+    <string name="settings_km_basic_layout_it">Italian QWERTY</string>
+    <string name="settings_km_basic_layout_it_desc">Italian ISO layout with accented vowels (à/è/é/ì/ò/ù) and AltGr layer</string>
+    <string name="settings_km_basic_layout_jp">Japanese JIS</string>
+    <string name="settings_km_basic_layout_jp_desc">Japanese JIS layout with kana annotations, dedicated 無変換/変換/カナ keys</string>
+    <string name="settings_km_basic_layout_uk">UK QWERTY</string>
+    <string name="settings_km_basic_layout_uk_desc">United Kingdom English layout</string>
+    <string name="settings_km_basic_layout_us">US QWERTY</string>
+    <string name="settings_km_basic_layout_us_desc">United States English layout</string>
 </resources>
