@@ -211,6 +211,16 @@ public class RenameDeviceDialogFragment extends DialogFragment
         pendingRequest = REQ_SET_NAME;
         pendingName = name;
         startTimeout();
+
+        // Prepare for the expected disconnect after rename: suppress error notification
+        // and do a fresh scan to discover the new device name
+        if (bluetoothService != null && connectionManager != null) {
+            RxBleDevice device = connectionManager.getBleDevice();
+            if (device != null) {
+                bluetoothService.prepareForRenameReconnect(device.getMacAddress());
+            }
+        }
+
         BleNameManager.setName(connectionManager.getUsbPort(), bluetoothService, name);
     }
 
@@ -232,6 +242,16 @@ public class RenameDeviceDialogFragment extends DialogFragment
         pendingRequest = REQ_RESET_NAME;
         pendingName = null;
         startTimeout();
+
+        // Prepare for the expected disconnect after reset: suppress error notification
+        // and do a fresh scan to discover the device with factory name
+        if (bluetoothService != null && connectionManager != null) {
+            RxBleDevice device = connectionManager.getBleDevice();
+            if (device != null) {
+                bluetoothService.prepareForRenameReconnect(device.getMacAddress());
+            }
+        }
+
         BleNameManager.resetName(connectionManager.getUsbPort(), bluetoothService);
     }
 
