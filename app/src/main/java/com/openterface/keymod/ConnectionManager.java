@@ -15,6 +15,7 @@ import android.widget.Toast;
 import com.hoho.android.usbserial.driver.UsbSerialDriver;
 import com.hoho.android.usbserial.driver.UsbSerialPort;
 import com.hoho.android.usbserial.driver.UsbSerialProber;
+import com.openterface.keymod.hid.Ch9329InboundParser;
 import com.polidea.rxandroidble2.RxBleClient;
 import com.polidea.rxandroidble2.RxBleDevice;
 
@@ -81,6 +82,11 @@ public class ConnectionManager {
     private BluetoothService.ConnectionStateListener bluetoothServiceStateListener;
     private final Handler timeoutHandler = new Handler(Looper.getMainLooper());
 
+    // USB serial reader thread for receiving responses from device
+    private Ch9329InboundParser usbInboundParser;
+    private Thread usbReaderThread;
+    private volatile boolean usbReaderRunning = false;
+
     public interface ConnectionStateListener {
         void onConnectionStateChanged(ConnectionType type, ConnectionState state);
         void onConnectionError(String error);
@@ -146,6 +152,67 @@ public class ConnectionManager {
             return R.drawable.signal_cellular_alt_2_bar_24px;
         }
         return R.drawable.signal_cellular_alt_24px;
+    }
+
+    /**
+     * Set the CH9329 inbound parser for USB response handling.
+     * Called from MainActivity after the parser is created.
+     */
+    public void setUsbInboundParser(Ch9329InboundParser parser) {
+        this.usbInboundParser = parser;
+        Log.d(TAG, "USB inbound parser set: " + (parser != null));
+    }
+
+    /**
+     * Register an ECM IP response listener on the shared inbound parser.
+     *
+     * <p>The same parser instance receives USB serial and BLE bytes, so ECM responses are
+     * delivered regardless of the active transport. Used as a fallback when no
+     * {@link BluetoothService} binding is available (USB-only sessions).
+     */
+    public void addEcmIpResponseListener(Ch9329InboundParser.EcmIpResponseListener listener) {
+        if (usbInboundParser != null) {
+            usbInboundParser.addEcmIpResponseListener(listener);
+        }
+    }
+
+    public void removeEcmIpResponseListener(Ch9329InboundParser.EcmIpResponseListener listener) {
+        if (usbInboundParser != null) {
+            usbInboundParser.removeEcmIpResponseListener(listener);
+        }
+    }
+
+    /**
+     * Register a BLE security / pairing response listener on the shared inbound parser.
+     * Same fallback as ECM: USB-only sessions receive 0x22 responses through this parser.
+     */
+    public void addPairingResponseListener(Ch9329InboundParser.PairingResponseListener listener) {
+        if (usbInboundParser != null) {
+            usbInboundParser.addPairingResponseListener(listener);
+        }
+    }
+
+    public void removePairingResponseListener(Ch9329InboundParser.PairingResponseListener listener) {
+        if (usbInboundParser != null) {
+            usbInboundParser.removePairingResponseListener(listener);
+        }
+    }
+
+    /**
+     * Register a BLE name response listener (0xA3/0xE3 and factory-reset 0xB1/0xF1) on the
+     * shared inbound parser. Same fallback as ECM: USB-only sessions receive these responses
+     * through this parser.
+     */
+    public void addBleNameResponseListener(Ch9329InboundParser.BleNameResponseListener listener) {
+        if (usbInboundParser != null) {
+            usbInboundParser.addBleNameResponseListener(listener);
+        }
+    }
+
+    public void removeBleNameResponseListener(Ch9329InboundParser.BleNameResponseListener listener) {
+        if (usbInboundParser != null) {
+            usbInboundParser.removeBleNameResponseListener(listener);
+        }
     }
 
     public boolean isConnected() {
@@ -271,6 +338,9 @@ public class ConnectionManager {
                 bluetoothService.disconnect();
             }
 
+            // Start USB serial reader thread for receiving responses
+            startUsbReaderThread();
+
             // Save last connection
             saveLastConnection(ConnectionType.USB, null, null);
 
@@ -308,8 +378,10 @@ public class ConnectionManager {
      */
     public void disconnect() {
         Log.v(TAG, "Disconnecting, type: " + currentConnectionType);
-        
+
         if (currentConnectionType == ConnectionType.USB && usbPort != null) {
+            // Stop USB reader thread first
+            stopUsbReaderThread();
             try {
                 usbPort.close();
                 usbPort = null;
@@ -373,17 +445,12 @@ public class ConnectionManager {
     private void saveLastConnection(ConnectionType type, String macAddress, String deviceName) {
         SharedPreferences.Editor editor = prefs.edit();
         editor.putString(KEY_LAST_CONNECTION_TYPE, type.name());
-
-        if (type == ConnectionType.BLUETOOTH) {
-            if (macAddress != null) {
-                editor.putString(KEY_LAST_BLE_DEVICE_MAC, macAddress);
-                editor.putString(KEY_LAST_BLE_DEVICE_NAME, deviceName);
-                Log.d(TAG, "saveLastConnection: BLE mac=" + macAddress + " name=" + deviceName);
-            } else {
-                Log.w(TAG, "saveLastConnection: BLE mac is null, not saving MAC/name");
-            }
+        
+        if (type == ConnectionType.BLUETOOTH && macAddress != null) {
+            editor.putString(KEY_LAST_BLE_DEVICE_MAC, macAddress);
+            editor.putString(KEY_LAST_BLE_DEVICE_NAME, deviceName);
         }
-
+        
         editor.apply();
         Log.v(TAG, "Saved last connection: " + type.name());
     }
@@ -415,17 +482,10 @@ public class ConnectionManager {
 
     /**
      * Upsert a paired device and bump last-connected time (call after a successful GATT connection).
-     * If the device already exists in the paired list, only updates the timestamp — does NOT
-     * overwrite the stored name. This preserves BLE rename changes (CMD 0x23) that were saved
-     * before the firmware rebooted, since Android BLE may cache the old advertised name.
-     *
-     * @return the effective name stored in the paired list after this call (may differ from the
-     *         supplied {@code name} when an existing device's name was preserved)
      */
-    public String recordPairedDevice(String mac, String name) {
+    public void recordPairedDevice(String mac, String name) {
         if (mac == null || mac.isEmpty()) {
-            Log.w(TAG, "recordPairedDevice: mac is null or empty, skipping");
-            return name != null && !name.isEmpty() ? sanitizeBleName(name) : "Unknown";
+            return;
         }
         migrateLegacyBluetoothPrefsIfNeeded();
         String normalizedMac = mac.toUpperCase(Locale.US);
@@ -433,26 +493,17 @@ public class ConnectionManager {
         List<PairedBleDevice> list = readPairedBleDevicesFromPrefs();
         long now = System.currentTimeMillis();
         boolean found = false;
-        String effectiveName = safeName;
         for (int i = 0; i < list.size(); i++) {
             if (list.get(i).mac.equalsIgnoreCase(normalizedMac)) {
-                // Preserve existing name — BLE advertised name may be stale (Android cache
-                // or firmware hasn't finished applying the rename yet after reboot).
-                PairedBleDevice old = list.get(i);
-                list.set(i, new PairedBleDevice(old.mac, old.name, now));
-                effectiveName = old.name;
+                list.set(i, new PairedBleDevice(normalizedMac, safeName, now));
                 found = true;
-                Log.d(TAG, "recordPairedDevice: updated existing device mac=" + normalizedMac);
                 break;
             }
         }
         if (!found) {
             list.add(new PairedBleDevice(normalizedMac, safeName, now));
-            effectiveName = safeName;
-            Log.d(TAG, "recordPairedDevice: added new device mac=" + normalizedMac + " name=" + safeName);
         }
         writePairedBleDevicesToPrefs(list);
-        return effectiveName;
     }
 
     public void forgetPairedDevice(String mac) {
@@ -472,6 +523,40 @@ public class ConnectionManager {
                     .remove(KEY_LAST_BLE_DEVICE_NAME)
                     .apply();
         }
+    }
+
+    public boolean isPairedBleMac(String mac) {
+        if (mac == null) {
+            return false;
+        }
+        migrateLegacyBluetoothPrefsIfNeeded();
+        for (PairedBleDevice p : readPairedBleDevicesFromPrefs()) {
+            if (p.mac.equalsIgnoreCase(mac)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Check if a MAC address is known (either in paired list or as last connected device).
+     * This is more lenient than isPairedBleMac() — it also matches the last connected device
+     * even if the paired list is empty (e.g., after app reinstall or data clear).
+     */
+    public boolean isKnownBleMac(String mac) {
+        if (mac == null) {
+            return false;
+        }
+        if (isPairedBleMac(mac)) {
+            return true;
+        }
+        // Also check last_ble_device_mac as fallback
+        String lastMac = prefs.getString(KEY_LAST_BLE_DEVICE_MAC, null);
+        if (lastMac != null && lastMac.equalsIgnoreCase(mac)) {
+            Log.d(TAG, "isKnownBleMac: matched last_ble_device_mac=" + lastMac);
+            return true;
+        }
+        return false;
     }
 
     /**
@@ -507,43 +592,6 @@ public class ConnectionManager {
         if (lastMac != null && lastMac.equalsIgnoreCase(normalizedMac)) {
             prefs.edit().putString(KEY_LAST_BLE_DEVICE_NAME, safeName).apply();
         }
-    }
-
-    public boolean isPairedBleMac(String mac) {
-        if (mac == null) {
-            return false;
-        }
-        migrateLegacyBluetoothPrefsIfNeeded();
-        List<PairedBleDevice> paired = readPairedBleDevicesFromPrefs();
-        Log.d(TAG, "isPairedBleMac: checking mac=" + mac + ", paired count=" + paired.size());
-        for (PairedBleDevice p : paired) {
-            Log.d(TAG, "isPairedBleMac:   comparing with stored mac=" + p.mac + " name=" + p.name);
-            if (p.mac.equalsIgnoreCase(mac)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    /**
-     * Check if a MAC address is known (either in paired list or as last connected device).
-     * This is more lenient than isPairedBleMac() — it also matches the last connected device
-     * even if the paired list is empty (e.g., after app reinstall or data clear).
-     */
-    public boolean isKnownBleMac(String mac) {
-        if (mac == null) {
-            return false;
-        }
-        if (isPairedBleMac(mac)) {
-            return true;
-        }
-        // Also check last_ble_device_mac as fallback
-        String lastMac = prefs.getString(KEY_LAST_BLE_DEVICE_MAC, null);
-        if (lastMac != null && lastMac.equalsIgnoreCase(mac)) {
-            Log.d(TAG, "isKnownBleMac: matched last_ble_device_mac=" + lastMac);
-            return true;
-        }
-        return false;
     }
 
     private void migrateLegacyBluetoothPrefsIfNeeded() {
@@ -713,14 +761,9 @@ public class ConnectionManager {
                 public void onBluetoothConnected(RxBleDevice device) {
                     bleDevice = device;
                     String mac = device.getMacAddress();
-                    String advertisedName = sanitizeBleName(device.getName());
-                    // recordPairedDevice preserves the existing paired name for known devices
-                    // (important after a BLE rename + firmware reboot, where the advertised name
-                    // may still be stale or null). Use the effective stored name for last-connection
-                    // prefs so the connection UI doesn't flash "Unknown".
-                    String effectiveName = recordPairedDevice(mac, advertisedName);
-                    Log.d(TAG, "onBluetoothConnected: mac=" + mac + " advertised=" + advertisedName + " effective=" + effectiveName);
-                    saveLastConnection(ConnectionType.BLUETOOTH, mac, effectiveName);
+                    String name = sanitizeBleName(device.getName());
+                    recordPairedDevice(mac, name);
+                    saveLastConnection(ConnectionType.BLUETOOTH, mac, name);
                     updateConnectionState(ConnectionType.BLUETOOTH, ConnectionState.CONNECTED);
                 }
 
@@ -943,5 +986,71 @@ public class ConnectionManager {
             return;
         }
         HIDSender.sendGamepadEvent(usbPort, bluetoothService, buttons, leftX, leftY, rightX, rightY);
+    }
+
+    // ---------- USB Serial Reader Thread ----------
+
+    /**
+     * Start a background thread to read USB serial responses.
+     * This feeds data to the Ch9329InboundParser for parsing responses like ECM IP config.
+     */
+    private void startUsbReaderThread() {
+        if (usbReaderThread != null && usbReaderThread.isAlive()) {
+            Log.w(TAG, "USB reader thread already running");
+            return;
+        }
+        if (usbInboundParser == null) {
+            Log.w(TAG, "Cannot start USB reader: parser not set");
+            return;
+        }
+        usbReaderRunning = true;
+        usbReaderThread = new Thread(() -> {
+            byte[] buffer = new byte[256];
+            int readCount = 0;
+            Log.d(TAG, "USB reader thread started");
+            while (usbReaderRunning) {
+                UsbSerialPort port = usbPort;
+                if (port == null) {
+                    Log.d(TAG, "USB reader: port is null, exiting");
+                    break;
+                }
+                try {
+                    int numBytesRead = port.read(buffer, 500); // 500ms timeout
+                    readCount++;
+                    if (numBytesRead > 0) {
+                        Log.d(TAG, "USB read " + numBytesRead + " bytes (count=" + readCount + ")");
+                        usbInboundParser.append(buffer, numBytesRead);
+                    } else if (readCount <= 5 || readCount % 50 == 0) {
+                        // Log first 5 and every 50th empty read to avoid spam
+                        Log.d(TAG, "USB read returned " + numBytesRead + " (count=" + readCount + ")");
+                    }
+                } catch (IOException e) {
+                    if (usbReaderRunning) {
+                        Log.e(TAG, "USB read error: " + e.getMessage());
+                    }
+                    break;
+                }
+            }
+            Log.d(TAG, "USB reader thread stopped after " + readCount + " reads");
+        }, "USB-Serial-Reader");
+        usbReaderThread.setDaemon(true);
+        usbReaderThread.start();
+    }
+
+    /**
+     * Stop the USB serial reader thread.
+     */
+    private void stopUsbReaderThread() {
+        usbReaderRunning = false;
+        if (usbReaderThread != null) {
+            Log.d(TAG, "Stopping USB reader thread");
+            usbReaderThread.interrupt();
+            try {
+                usbReaderThread.join(500);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            usbReaderThread = null;
+        }
     }
 }

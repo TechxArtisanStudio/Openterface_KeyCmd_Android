@@ -18,6 +18,7 @@ import com.polidea.rxandroidble2.RxBleConnection;
 import com.polidea.rxandroidble2.RxBleDevice;
 import com.polidea.rxandroidble2.exceptions.BleAlreadyConnectedException;
 import com.polidea.rxandroidble2.exceptions.BleDisconnectedException;
+import com.polidea.rxandroidble2.scan.ScanSettings;
 
 import java.util.Arrays;
 import java.util.HashSet;
@@ -38,11 +39,13 @@ import io.reactivex.disposables.Disposable;
 public class BluetoothService extends Service {
     private static final String TAG = "BluetoothService";
     private static final String LOG_PREFIX = "[Bluetooth] ";
-    private static final UUID SERVICE_UUID = UUID.fromString("0000ffe0-0000-1000-8000-00805f9b34fb");
+    // The device exposes service 0xFFF0 with 0xFFF1 (notify) and 0xFFF2 (write); the service
+    // UUID itself is only needed for advertisement filtering (OpenterfaceBleDeviceNames).
     private static final UUID WRITE_CHARACTERISTIC_UUID = UUID.fromString("0000fff2-0000-1000-8000-00805f9b34fb");
     private static final UUID NOTIFY_CHARACTERISTIC_UUID = UUID.fromString("0000fff1-0000-1000-8000-00805f9b34fb");
     private static final long RECONNECT_DELAY_MS = 5000; // Reconnect delay: 5 seconds
     private static final long RSSI_POLL_INTERVAL_MS = 2000;
+    private static final long RENAME_SCAN_TIMEOUT_MS = 15000; // Timeout for fresh scan after rename
 
     private final IBinder binder = new BluetoothBinder();
     private RxBleClient rxBleClient;
@@ -57,6 +60,16 @@ public class BluetoothService extends Service {
     private int alreadyConnectedRetryCount = 0;
     private static final int MAX_ALREADY_CONNECTED_RETRIES = 3;
     private static final long ALREADY_CONNECTED_RETRY_DELAY_MS = 1000;
+
+    /**
+     * When true, the next disconnect is expected (device rebooting after rename).
+     * Suppress error notifications and do a fresh scan to discover the new device name.
+     */
+    private volatile boolean pendingRenameReconnect;
+    @Nullable
+    private String renameReconnectMac;
+    @Nullable
+    private Disposable renameScanDisposable;
     @Nullable
     private Ch9329InboundParser hostLockInboundParser;
     @Nullable
@@ -89,8 +102,6 @@ public class BluetoothService extends Service {
     });
     @Nullable
     private BluetoothGattCharacteristic bleEthWriteCharacteristic;
-    /** Suppresses repeated warnings while the periodic host lock poll keeps failing. */
-    private volatile boolean pollWriteFailureLogged;
 
     /** Register for BLE-Eth tunnel data notifications. */
     public void addBleEthCallback(BleEthDataCallback callback) {
@@ -376,19 +387,6 @@ public class BluetoothService extends Service {
         }
     }
 
-    /**
-     * Set a listener for BLE name responses (CMD 0xA3/0xE3) on the BLE inbound parser.
-     * @deprecated Use {@link #addBleNameResponseListener} / {@link #removeBleNameResponseListener}
-     * to avoid cross-Fragment overwrite when multiple UIs register concurrently.
-     */
-    @Deprecated
-    public void setBleNameResponseListener(@Nullable Ch9329InboundParser.BleNameResponseListener listener) {
-        Ch9329InboundParser parser = hostLockInboundParser;
-        if (parser != null) {
-            parser.setBleNameResponseListener(listener);
-        }
-    }
-
     /** Register a BLE name response listener. Safe to call from multiple Fragments. */
     public void addBleNameResponseListener(Ch9329InboundParser.BleNameResponseListener listener) {
         Ch9329InboundParser parser = hostLockInboundParser;
@@ -402,6 +400,38 @@ public class BluetoothService extends Service {
         Ch9329InboundParser parser = hostLockInboundParser;
         if (parser != null) {
             parser.removeBleNameResponseListener(listener);
+        }
+    }
+
+    /** Register an ECM IP response listener. Safe to call from multiple Fragments. */
+    public void addEcmIpResponseListener(Ch9329InboundParser.EcmIpResponseListener listener) {
+        Ch9329InboundParser parser = hostLockInboundParser;
+        if (parser != null) {
+            parser.addEcmIpResponseListener(listener);
+        }
+    }
+
+    /** Unregister an ECM IP response listener. */
+    public void removeEcmIpResponseListener(Ch9329InboundParser.EcmIpResponseListener listener) {
+        Ch9329InboundParser parser = hostLockInboundParser;
+        if (parser != null) {
+            parser.removeEcmIpResponseListener(listener);
+        }
+    }
+
+    /** Register a BLE security / pairing response listener. Safe to call from multiple Fragments. */
+    public void addPairingResponseListener(Ch9329InboundParser.PairingResponseListener listener) {
+        Ch9329InboundParser parser = hostLockInboundParser;
+        if (parser != null) {
+            parser.addPairingResponseListener(listener);
+        }
+    }
+
+    /** Unregister a BLE security / pairing response listener. */
+    public void removePairingResponseListener(Ch9329InboundParser.PairingResponseListener listener) {
+        Ch9329InboundParser parser = hostLockInboundParser;
+        if (parser != null) {
+            parser.removePairingResponseListener(listener);
         }
     }
 
@@ -629,8 +659,17 @@ public class BluetoothService extends Service {
                             activeConnection = null;
                             bleEthWriteCharacteristic = null;
                             stopHostLockBleNotifications();
-                            notifyBluetoothError(device, throwable.toString());
-                            notifyBluetoothDisconnected(device);
+                            // If we're expecting a rename disconnect, suppress error notification
+                            // and do a fresh scan to discover the new device name
+                            boolean isRenameDisconnect = pendingRenameReconnect
+                                    && renameReconnectMac != null
+                                    && renameReconnectMac.equalsIgnoreCase(deviceAddress);
+                            if (!isRenameDisconnect) {
+                                notifyBluetoothError(device, throwable.toString());
+                                notifyBluetoothDisconnected(device);
+                            } else {
+                                Log.i(TAG, LOG_PREFIX + "Rename disconnect detected, will fresh-scan for new name");
+                            }
                             stopRssiPolling();
                             // BleAlreadyConnectedException: the previous GATT connection on this
                             // device hasn't fully released at the OS level yet.  Retry after a
@@ -677,7 +716,12 @@ public class BluetoothService extends Service {
                                 }
                             }
                             if (!reconnectSuppressed) {
-                                scheduleReconnect(device);
+                                if (isRenameDisconnect) {
+                                    // Use fresh scan to discover the new device name
+                                    scheduleRenameReconnect(deviceAddress);
+                                } else {
+                                    scheduleReconnect(device);
+                                }
                             }
                         }
                 );
@@ -707,6 +751,96 @@ public class BluetoothService extends Service {
             reconnectDisposable.dispose();
             connectionDisposables.remove(reconnectDisposable);
         }
+    }
+
+    /**
+     * Prepare for a rename disconnect: suppress error notifications and plan a fresh scan
+     * to discover the new device name after the device reboots.
+     *
+     * @param mac The MAC address of the device being renamed
+     */
+    public void prepareForRenameReconnect(@NonNull String mac) {
+        Log.i(TAG, LOG_PREFIX + "Preparing for rename reconnect, mac=" + mac);
+        pendingRenameReconnect = true;
+        renameReconnectMac = mac;
+    }
+
+    /**
+     * Schedule a fresh scan to discover the device with its new name after a rename.
+     * This avoids using the cached RxBleDevice object which has the old name.
+     *
+     * @param mac The MAC address to scan for
+     */
+    @SuppressLint("CheckResult")
+    private void scheduleRenameReconnect(@NonNull String mac) {
+        stopReconnect();
+        stopRenameScan();
+
+        // Wait for device to reboot before scanning
+        reconnectDisposable = Observable.timer(RECONNECT_DELAY_MS, TimeUnit.MILLISECONDS)
+                .subscribe(
+                        aLong -> startRenameScan(mac),
+                        throwable -> {
+                            Log.e(TAG, LOG_PREFIX + "Rename reconnect scheduling error: " + throwable.toString());
+                            clearRenameReconnectState();
+                        }
+                );
+        connectionDisposables.add(reconnectDisposable);
+    }
+
+    /**
+     * Start a BLE scan to find the device by MAC address and discover its new name.
+     * Once found, connect using the fresh RxBleDevice object.
+     */
+    @SuppressLint("MissingPermission")
+    private void startRenameScan(@NonNull String mac) {
+        Log.i(TAG, LOG_PREFIX + "Starting fresh scan for renamed device: " + mac);
+
+        ScanSettings scanSettings = new ScanSettings.Builder()
+                .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
+                .build();
+
+        renameScanDisposable = rxBleClient.scanBleDevices(scanSettings)
+                .timeout(RENAME_SCAN_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+                .subscribe(
+                        scanResult -> {
+                            RxBleDevice freshDevice = scanResult.getBleDevice();
+                            if (freshDevice.getMacAddress().equalsIgnoreCase(mac)) {
+                                // Found the device with new name!
+                                String newName = freshDevice.getName();
+                                Log.i(TAG, LOG_PREFIX + "Found renamed device! MAC=" + mac
+                                        + " new name=" + sanitizeDeviceName(newName));
+                                stopRenameScan();
+                                clearRenameReconnectState();
+                                // Update connectedDevice reference to the fresh device
+                                connectedDevice = freshDevice;
+                                connectToDevice(freshDevice);
+                            }
+                        },
+                        throwable -> {
+                            Log.w(TAG, LOG_PREFIX + "Rename scan ended without finding device, "
+                                    + "falling back to cached device. Error: " + throwable.toString());
+                            clearRenameReconnectState();
+                            // Fall back to cached device if scan times out
+                            if (connectedDevice != null && connectedDevice.getMacAddress().equalsIgnoreCase(mac)) {
+                                connectToDevice(connectedDevice);
+                            }
+                        }
+                );
+        connectionDisposables.add(renameScanDisposable);
+    }
+
+    private void stopRenameScan() {
+        if (renameScanDisposable != null && !renameScanDisposable.isDisposed()) {
+            renameScanDisposable.dispose();
+            connectionDisposables.remove(renameScanDisposable);
+            renameScanDisposable = null;
+        }
+    }
+
+    private void clearRenameReconnectState() {
+        pendingRenameReconnect = false;
+        renameReconnectMac = null;
     }
 
     @SuppressLint("CheckResult")
@@ -744,54 +878,6 @@ public class BluetoothService extends Service {
                 );
     }
 
-    /**
-     * Lightweight fire-and-forget write used by the periodic host lock (LED) poll.
-     *
-     * <p>Differs from {@link #sendData(byte[])} in three ways, all of which matter at a 450 ms
-     * cadence: it reuses the cached FFF2 characteristic instead of running service discovery per
-     * send, it stays silent instead of logging every packet, and it drops the packet while
-     * disconnected instead of kicking off a reconnect.
-     */
-    @SuppressLint("CheckResult")
-    public void sendPollPacket(byte[] packet) {
-        RxBleConnection connection = activeConnection;
-        if (connection == null || packet == null) {
-            return;
-        }
-        BluetoothGattCharacteristic cached = bleEthWriteCharacteristic;
-        if (cached != null) {
-            writePollPacket(connection, cached, packet);
-            return;
-        }
-        connection.discoverServices()
-                .flatMap(services -> services.getCharacteristic(WRITE_CHARACTERISTIC_UUID))
-                .subscribe(
-                        characteristic -> {
-                            bleEthWriteCharacteristic = characteristic;
-                            writePollPacket(connection, characteristic, packet);
-                        },
-                        this::logPollWriteFailure
-                );
-    }
-
-    private void writePollPacket(RxBleConnection connection,
-                                 BluetoothGattCharacteristic characteristic,
-                                 byte[] packet) {
-        connection.writeCharacteristic(characteristic, packet)
-                .subscribe(
-                        written -> pollWriteFailureLogged = false,
-                        this::logPollWriteFailure
-                );
-    }
-
-    private void logPollWriteFailure(Throwable throwable) {
-        if (pollWriteFailureLogged) {
-            return;
-        }
-        pollWriteFailureLogged = true;
-        Log.w(TAG, LOG_PREFIX + "Host lock poll write failed: " + throwable);
-    }
-
     private String bytesToHex(byte[] data) {
         StringBuilder sb = new StringBuilder();
         for (byte b : data) {
@@ -819,6 +905,7 @@ public class BluetoothService extends Service {
         connectionDisposables.dispose();
         bleEthWriteExecutor.shutdownNow();
         stopRssiPolling();
+        stopRenameScan();
         if (connectedDevice != null) {
             notifyBluetoothDisconnected(connectedDevice);
         }
@@ -826,6 +913,7 @@ public class BluetoothService extends Service {
         bleEthWriteCharacteristic = null;
         connectedDevice = null;
         stopReconnect();
+        clearRenameReconnectState();
         Log.v(TAG, LOG_PREFIX + "BluetoothService destroyed");
     }
 

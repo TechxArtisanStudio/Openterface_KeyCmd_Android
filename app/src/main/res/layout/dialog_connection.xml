@@ -200,6 +200,135 @@
         </LinearLayout>
     </androidx.cardview.widget.CardView>
 
+    <!-- Device Configuration Section (visible when BLE connected) -->
+    <LinearLayout
+        android:id="@+id/device_config_section"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:layout_marginTop="12dp"
+        android:visibility="gone"
+        app:layout_constraintTop_toBottomOf="@id/usb_card"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent">
+
+        <!-- Divider before section -->
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:background="@color/divider"
+            android:layout_marginBottom="8dp" />
+
+        <!-- Rename Device Row -->
+        <LinearLayout
+            android:id="@+id/rename_device_row"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:background="?attr/selectableItemBackground"
+            android:clickable="true"
+            android:focusable="true"
+            android:paddingHorizontal="8dp">
+
+            <ImageView
+                android:layout_width="20dp"
+                android:layout_height="20dp"
+                android:src="@drawable/ic_edit"
+                android:tint="?attr/colorPrimary"
+                android:contentDescription="@null" />
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/connection_rename_device"
+                android:textSize="14sp"
+                android:textColor="?attr/colorPrimary"
+                android:layout_marginStart="12dp" />
+
+            <ImageView
+                android:layout_width="20dp"
+                android:layout_height="20dp"
+                android:src="@drawable/ic_dpad_arrow_right"
+                android:rotation="0"
+                android:tint="@color/text_secondary"
+                android:contentDescription="@null" />
+        </LinearLayout>
+
+        <!-- ECM Network Row -->
+        <LinearLayout
+            android:id="@+id/ecm_network_row"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:background="?attr/selectableItemBackground"
+            android:clickable="true"
+            android:focusable="true"
+            android:paddingHorizontal="8dp">
+
+            <ImageView
+                android:layout_width="20dp"
+                android:layout_height="20dp"
+                android:src="@drawable/ic_language_24"
+                android:tint="?attr/colorPrimary"
+                android:contentDescription="@null" />
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/connection_ecm_network"
+                android:textSize="14sp"
+                android:textColor="?attr/colorPrimary"
+                android:layout_marginStart="12dp" />
+
+            <ImageView
+                android:layout_width="20dp"
+                android:layout_height="20dp"
+                android:src="@drawable/ic_dpad_arrow_right"
+                android:tint="@color/text_secondary"
+                android:contentDescription="@null" />
+        </LinearLayout>
+
+        <!-- Pairing &amp; Security Row (CH9329 0x22 over USB or encrypted BLE) -->
+        <LinearLayout
+            android:id="@+id/pairing_security_row"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:background="?attr/selectableItemBackground"
+            android:clickable="true"
+            android:focusable="true"
+            android:paddingHorizontal="8dp">
+
+            <ImageView
+                android:layout_width="20dp"
+                android:layout_height="20dp"
+                android:src="@drawable/ic_lock_24"
+                android:tint="?attr/colorPrimary"
+                android:contentDescription="@null" />
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/connection_pairing_security"
+                android:textSize="14sp"
+                android:textColor="?attr/colorPrimary"
+                android:layout_marginStart="12dp" />
+
+            <ImageView
+                android:layout_width="20dp"
+                android:layout_height="20dp"
+                android:src="@drawable/ic_dpad_arrow_right"
+                android:tint="@color/text_secondary"
+                android:contentDescription="@null" />
+        </LinearLayout>
+    </LinearLayout>
+
     <!-- Auto-connect Option -->
     <CheckBox
         android:id="@+id/auto_connect_checkbox"
@@ -210,7 +339,7 @@
         android:textColor="@color/text_primary"
         android:layout_marginTop="12dp"
         android:checked="true"
-        app:layout_constraintTop_toBottomOf="@id/usb_card"
+        app:layout_constraintTop_toBottomOf="@id/device_config_section"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintEnd_toEndOf="parent" />
 

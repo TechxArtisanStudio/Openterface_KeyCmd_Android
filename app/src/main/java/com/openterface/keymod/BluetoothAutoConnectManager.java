@@ -267,11 +267,6 @@ public class BluetoothAutoConnectManager {
             for (PairedBleDevice p : connectionManager.getPairedDevicesByRecency()) {
                 pairedMacs.add(p.mac.toUpperCase(Locale.US));
             }
-            // Also add last connected MAC as fallback
-            String lastMac = connectionManager.getLastBleDeviceMac();
-            if (lastMac != null && !lastMac.isEmpty()) {
-                pairedMacs.add(lastMac.toUpperCase(Locale.US));
-            }
         }
         final List<ScanResult> candidates = new ArrayList<>();
         ScanSettings scanSettings =
@@ -287,17 +282,18 @@ public class BluetoothAutoConnectManager {
                                     RxBleDevice device = scanResult.getBleDevice();
                                     String name = sanitizeDeviceName(device.getName());
                                     String deviceMac = device.getMacAddress();
-                                    // Accept devices matching the advertised name pattern,
-                                    // OR already-paired devices, OR known OUI prefix
-                                    boolean nameMatch = OpenterfaceBleDeviceNames.matchesAdvertisedName(name);
-                                    boolean pairedMatch = pairedMacs.contains(deviceMac.toUpperCase(Locale.US));
-                                    boolean ouiMatch = OpenterfaceBleDeviceNames.matchesKnownOui(deviceMac);
-                                    if (!nameMatch && !pairedMatch && !ouiMatch) {
+                                    // Accept by name or by the Openterface service UUID, so a renamed
+                                    // device is still found after it reconnects. The UUID rule is
+                                    // temporary; see OpenterfaceBleDeviceNames.SERVICE_UUIDS.
+                                    boolean nameMatch =
+                                            OpenterfaceBleDeviceNames.matchesAdvertisedName(name);
+                                    boolean serviceUuidMatch = scanResult.getScanRecord() != null
+                                            && OpenterfaceBleDeviceNames.matchesServiceUuids(
+                                                    scanResult.getScanRecord().getServiceUuids());
+                                    if (!nameMatch && !serviceUuidMatch) {
                                         return;
                                     }
-                                    // Auto-connect only to paired devices or known OUI devices,
-                                    // not to arbitrary name-matching devices (security)
-                                    if (!pairedMatch && !ouiMatch) {
+                                    if (!pairedMacs.contains(deviceMac.toUpperCase(Locale.US))) {
                                         return;
                                     }
                                     boolean exists = false;

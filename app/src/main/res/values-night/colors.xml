@@ -64,4 +64,11 @@
     <color name="km_basic_numpad_pattern_soft_light">@color/km_basic_touchpad_pattern_soft_light</color>
     <color name="km_basic_numpad_pattern_soft_shadow">@color/km_basic_touchpad_pattern_soft_shadow</color>
 
+    <!-- Pairing & Security: lighter red keeps 4.5:1 contrast on #121212 surfaces. -->
+    <color name="pairing_destructive">#FFFFB4AB</color>
+
+    <!-- Rename Device (iOS-style sheet) -->
+    <color name="rename_cancel_pill_bg">#FF2C2C2E</color>
+    <color name="rename_input_bg">#FF2C2C2E</color>
+
 </resources>

@@ -18,11 +18,13 @@ import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.CheckBox;
+import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.appcompat.app.AlertDialog;
 import androidx.cardview.widget.CardView;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
@@ -55,6 +57,11 @@ public class ConnectionDialogFragment extends DialogFragment {
     private ImageView bluetoothSignal;
     private CheckBox autoConnectCheckbox;
     private TextView lastConnectedInfo;
+    private View deviceConfigSection;
+    private View renameDeviceRow;
+    private View ecmNetworkRow;
+    private View pairingSecurityRow;
+
     private final ConnectionManager.ConnectionStateListener connectionStateListener =
             new ConnectionManager.ConnectionStateListener() {
                 @Override
@@ -187,6 +194,10 @@ public class ConnectionDialogFragment extends DialogFragment {
         bluetoothSignal = view.findViewById(R.id.bluetooth_signal);
         autoConnectCheckbox = view.findViewById(R.id.auto_connect_checkbox);
         lastConnectedInfo = view.findViewById(R.id.last_connected_info);
+        deviceConfigSection = view.findViewById(R.id.device_config_section);
+        renameDeviceRow = view.findViewById(R.id.rename_device_row);
+        ecmNetworkRow = view.findViewById(R.id.ecm_network_row);
+        pairingSecurityRow = view.findViewById(R.id.pairing_security_row);
 
         // Set initial auto-connect state
         if (connectionManager != null) {
@@ -210,6 +221,20 @@ public class ConnectionDialogFragment extends DialogFragment {
                 connectionManager.setAutoConnectEnabled(isChecked);
             }
         });
+
+        // Device config rows (visible when BLE connected). Guard against layout variants
+        // (e.g. layout-land) that may not declare the section.
+        if (renameDeviceRow != null) {
+            renameDeviceRow.setOnClickListener(v -> showRenameDeviceDialog());
+        }
+        if (ecmNetworkRow != null) {
+            ecmNetworkRow.setOnClickListener(v -> showEcmNetworkDialog());
+        }
+        // Pairing & Security uses CH9329 0x22, which the firmware answers over USB and over
+        // an encrypted BLE link.
+        if (pairingSecurityRow != null) {
+            pairingSecurityRow.setOnClickListener(v -> showPairingSecurityDialog());
+        }
 
         // Observe connection state without replacing activity listeners.
         if (connectionManager != null) {
@@ -378,8 +403,41 @@ public class ConnectionDialogFragment extends DialogFragment {
         // Update Bluetooth status
         updateBluetoothStatus();
 
+        // Update device config section visibility (show only when BLE connected)
+        updateDeviceConfigSection();
+
         // Update last connected info
         updateLastConnectedInfo();
+    }
+
+    private void updateDeviceConfigSection() {
+        if (connectionManager == null || deviceConfigSection == null) return;
+
+        boolean isBleConnected =
+                connectionManager.getCurrentConnectionType() == ConnectionManager.ConnectionType.BLUETOOTH
+                        && connectionManager.getCurrentConnectionState()
+                        == ConnectionManager.ConnectionState.CONNECTED;
+        boolean isUsbConnected =
+                connectionManager.getCurrentConnectionType() == ConnectionManager.ConnectionType.USB
+                        && connectionManager.getCurrentConnectionState()
+                        == ConnectionManager.ConnectionState.CONNECTED;
+
+        // Show section when either BLE or USB is connected
+        deviceConfigSection.setVisibility((isBleConnected || isUsbConnected) ? View.VISIBLE : View.GONE);
+
+        // Rename Device runs over USB serial or BLE; command 0x23 is routed on both.
+        renameDeviceRow.setVisibility((isBleConnected || isUsbConnected) ? View.VISIBLE : View.GONE);
+
+        // ECM Network works on both transports: commands 0x26/0x27 are handled by the
+        // firmware regardless of whether the bytes arrive over USB serial or BLE.
+        ecmNetworkRow.setVisibility((isBleConnected || isUsbConnected) ? View.VISIBLE : View.GONE);
+
+        // Pairing & Security follows the same rule as ECM: 0x22 is handled on both
+        // transports (BLE requires an encrypted link, which a paired phone has).
+        if (pairingSecurityRow != null) {
+            pairingSecurityRow.setVisibility((isBleConnected || isUsbConnected)
+                    ? View.VISIBLE : View.GONE);
+        }
     }
 
     private void updateUsbStatus() {
@@ -488,6 +546,77 @@ public class ConnectionDialogFragment extends DialogFragment {
                 lastConnectedInfo.setText(getString(R.string.last_connected_bluetooth, deviceName));
                 lastConnectedInfo.setVisibility(View.VISIBLE);
             }
+        }
+    }
+
+    // ---------- Rename Device Dialog ----------
+
+    private void showRenameDeviceDialog() {
+        if (connectionManager == null || !connectionManager.isConnected()) {
+            UiToastLimiter.show(requireContext(), "rename_not_connected",
+                    getString(R.string.bt_rename_error_not_connected),
+                    android.widget.Toast.LENGTH_SHORT, 1800);
+            return;
+        }
+        try {
+            RenameDeviceDialogFragment dialog = RenameDeviceDialogFragment.newInstance();
+            dialog.setBluetoothService(bluetoothService);
+            dialog.setConnectionManager(connectionManager);
+            dialog.show(getParentFragmentManager(), "RenameDeviceDialog");
+        } catch (Exception e) {
+            Log.e(TAG, "Error showing rename dialog: " + e.getMessage(), e);
+            UiToastLimiter.show(requireContext(), "rename_dialog_error",
+                    getString(R.string.bt_rename_error, String.valueOf(e.getMessage())),
+                    android.widget.Toast.LENGTH_LONG, 2500);
+        }
+    }
+
+    // ---------- Pairing & Security Dialog ----------
+
+    private void showPairingSecurityDialog() {
+        if (connectionManager == null || !connectionManager.isConnected()) {
+            UiToastLimiter.show(requireContext(), "pairing_not_connected",
+                    getString(R.string.pairing_error_not_connected),
+                    android.widget.Toast.LENGTH_SHORT, 1800);
+            return;
+        }
+
+        try {
+            PairingSecurityDialogFragment dialog = PairingSecurityDialogFragment.newInstance();
+            dialog.setBluetoothService(bluetoothService);
+            dialog.setConnectionManager(connectionManager);
+            dialog.show(getParentFragmentManager(), "PairingSecurityDialog");
+        } catch (Exception e) {
+            Log.e(TAG, "Error showing pairing security dialog: " + e.getMessage(), e);
+            String detail = e.getMessage() != null
+                    ? e.getMessage() : e.getClass().getSimpleName();
+            UiToastLimiter.show(requireContext(), "pairing_dialog_error",
+                    getString(R.string.pairing_dialog_open_error, detail),
+                    android.widget.Toast.LENGTH_LONG, 2500);
+        }
+    }
+
+    // ---------- ECM Network Dialog ----------
+
+    private void showEcmNetworkDialog() {
+        // ECM commands are transport-agnostic (0x26/0x27 over USB serial or BLE), so only a
+        // live connection is required — a bound BluetoothService is not mandatory.
+        if (connectionManager == null || !connectionManager.isConnected()) {
+            UiToastLimiter.show(requireContext(), "ecm_not_connected",
+                    getString(R.string.ecm_error_not_connected), android.widget.Toast.LENGTH_SHORT, 1800);
+            return;
+        }
+
+        try {
+            EcmIpConfigDialogFragment dialog = EcmIpConfigDialogFragment.newInstance();
+            dialog.setBluetoothService(bluetoothService);
+            dialog.setConnectionManager(connectionManager);
+            dialog.show(getParentFragmentManager(), "EcmIpConfigDialog");
+        } catch (Exception e) {
+            Log.e(TAG, "Error showing ECM IP config dialog: " + e.getMessage(), e);
+            UiToastLimiter.show(requireContext(), "ecm_dialog_error",
+                    getString(R.string.ecm_error_save_failed, e.getMessage()),
+                    android.widget.Toast.LENGTH_LONG, 2500);
         }
     }
 

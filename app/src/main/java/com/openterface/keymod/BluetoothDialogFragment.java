@@ -33,8 +33,6 @@ import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 import androidx.fragment.app.DialogFragment;
 
-import com.openterface.keymod.hid.Ch9329InboundParser.BleNameResponseListener;
-
 import com.polidea.rxandroidble2.RxBleClient;
 import com.polidea.rxandroidble2.RxBleDevice;
 import com.polidea.rxandroidble2.scan.ScanSettings;
@@ -76,13 +74,12 @@ public class BluetoothDialogFragment extends DialogFragment {
     /** MAC upper case -> RSSI from current scan session */
     private final Map<String, Integer> rssiByMac = new HashMap<>();
 
+    /** MAC upper case -> true when this scan session saw the Openterface service UUID. */
+    private final Map<String, Boolean> serviceUuidByMac = new HashMap<>();
+
     private final ArrayList<RxBleDevice> scannedDevices = new ArrayList<>();
     private Runnable scanEndRunnable;
     private boolean btReceiverRegistered;
-
-    // Pending BLE rename operation — stores MAC and name while waiting for firmware response
-    private String pendingRenameMac;
-    private String pendingRenameName;
 
     public interface BluetoothConnectionListener {
         void onBluetoothConnectionChanged(boolean isConnected);
@@ -100,6 +97,7 @@ public class BluetoothDialogFragment extends DialogFragment {
                     stopScan();
                     scannedDevices.clear();
                     rssiByMac.clear();
+                    serviceUuidByMac.clear();
                     if (connectionListener != null) {
                         connectionListener.onBluetoothConnectionChanged(false);
                     }
@@ -145,15 +143,6 @@ public class BluetoothDialogFragment extends DialogFragment {
                 }
             };
 
-    // BLE name response listener — handles firmware response for 0x23 command
-    private final BleNameResponseListener bleNameResponseListener = frame -> {
-        int status = BleNameManager.parseSetNameResponse(frame);
-        if (isAdded() && getActivity() != null) {
-            final int result = status;
-            getActivity().runOnUiThread(() -> onBleNameResultReceived(result));
-        }
-    };
-
     private void postRebuild() {
         if (isAdded()) {
             mainHandler.post(this::rebuildDeviceList);
@@ -169,7 +158,6 @@ public class BluetoothDialogFragment extends DialogFragment {
                     isServiceBound = true;
                     bluetoothService.setRxBleClient(rxBleClient);
                     bluetoothService.addConnectionStateListener(bleStateListener);
-                    bluetoothService.addBleNameResponseListener(bleNameResponseListener);
                     boolean isConnected = bluetoothService.isConnected();
                     if (getActivity() instanceof MainActivity) {
                         ((MainActivity) requireActivity()).isBluetoothConnected = isConnected;
@@ -194,7 +182,6 @@ public class BluetoothDialogFragment extends DialogFragment {
                 public void onServiceDisconnected(ComponentName name) {
                     if (bluetoothService != null) {
                         bluetoothService.removeConnectionStateListener(bleStateListener);
-                        bluetoothService.removeBleNameResponseListener(bleNameResponseListener);
                     }
                     isServiceBound = false;
                     bluetoothService = null;
@@ -422,13 +409,6 @@ public class BluetoothDialogFragment extends DialogFragment {
         if (connectionManager != null) {
             return connectionManager;
         }
-        // Fall back to MainActivity's ConnectionManager to ensure we use the same
-        // paired device list (same SharedPreferences instance).
-        if (getActivity() instanceof MainActivity) {
-            return ((MainActivity) getActivity()).getConnectionManager();
-        }
-        // Safety fallback: SharedPreferences are keyed by file name ("ConnectionPrefs"),
-        // so a new ConnectionManager instance will still read/write the same data.
         return new ConnectionManager(requireContext());
     }
 
@@ -506,8 +486,11 @@ public class BluetoothDialogFragment extends DialogFragment {
                     } else if (row.type == TYPE_ROW_SCANNED && row.scannedDevice != null) {
                         String n = sanitizeDeviceName(row.scannedDevice.getName());
                         String mac = row.scannedDevice.getMacAddress();
-                        if (OpenterfaceBleDeviceNames.matchesAdvertisedName(n)
-                                || OpenterfaceBleDeviceNames.matchesKnownOui(mac)) {
+                        // A renamed device keeps the service UUID but loses the name pattern.
+                        boolean supported = OpenterfaceBleDeviceNames.matchesAdvertisedName(n)
+                                || Boolean.TRUE.equals(
+                                        serviceUuidByMac.get(mac.toUpperCase(Locale.US)));
+                        if (supported) {
                             connectToMac(mac, n);
                         } else {
                             showToast(getString(R.string.bt_toast_select_supported_device));
@@ -524,24 +507,26 @@ public class BluetoothDialogFragment extends DialogFragment {
                     }
                     String mac = row.paired.mac;
                     String deviceName = row.paired.name;
-
-                    // Both connected and disconnected paired devices can be renamed or forgotten.
-                    String[] options = new String[]{
-                            getString(R.string.bt_rename),
-                            getString(R.string.bt_forget_device_title)
-                    };
-
+                    if (isServiceBound
+                            && bluetoothService.isConnected()
+                            && bluetoothService.getConnectedDevice() != null
+                            && bluetoothService.getConnectedDevice().getMacAddress().equalsIgnoreCase(mac)) {
+                        bluetoothService.disconnect();
+                    }
                     new AlertDialog.Builder(requireContext())
-                            .setTitle(deviceName)
-                            .setItems(options, (dialog, which) -> {
-                                if (which == 0) {
-                                    // Rename
-                                    showRenameDialog(mac, deviceName);
-                                } else {
-                                    // Forget
-                                    showForgetDialog(mac, deviceName);
-                                }
-                            })
+                            .setTitle(R.string.bt_forget_device_title)
+                            .setMessage(
+                                    getString(R.string.bt_forget_device_message, deviceName, mac))
+                            .setPositiveButton(
+                                    R.string.bt_forget_confirm,
+                                    (dialog, which) -> {
+                                        getCm().forgetPairedDevice(mac);
+                                        scannedDevices.removeIf(d -> d.getMacAddress().equalsIgnoreCase(mac));
+                                        rebuildDeviceList();
+                                        showToast(
+                                                getString(R.string.bt_device_forgotten_toast, deviceName));
+                                    })
+                            .setNegativeButton(android.R.string.cancel, null)
                             .show();
                     return true;
                 });
@@ -566,103 +551,6 @@ public class BluetoothDialogFragment extends DialogFragment {
                 && bluetoothService.isConnected()
                 && bluetoothService.getConnectedDevice() != null
                 && bluetoothService.getConnectedDevice().getMacAddress().equalsIgnoreCase(mac);
-    }
-
-    private void showForgetDialog(String mac, String deviceName) {
-        if (isCurrentlyConnectedTo(mac)) {
-            bluetoothService.disconnect();
-        }
-        new AlertDialog.Builder(requireContext())
-                .setTitle(R.string.bt_forget_device_title)
-                .setMessage(getString(R.string.bt_forget_device_message, deviceName, mac))
-                .setPositiveButton(R.string.bt_forget_confirm, (dialog, which) -> {
-                    getCm().forgetPairedDevice(mac);
-                    scannedDevices.removeIf(d -> d.getMacAddress().equalsIgnoreCase(mac));
-                    rebuildDeviceList();
-                    showToast(getString(R.string.bt_device_forgotten_toast, deviceName));
-                })
-                .setNegativeButton(android.R.string.cancel, null)
-                .show();
-    }
-
-    private void showRenameDialog(String mac, String currentName) {
-        if (!isCurrentlyConnectedTo(mac)) {
-            showToast(getString(R.string.bt_rename_need_connected));
-            return;
-        }
-
-        android.widget.EditText input = new android.widget.EditText(requireContext());
-        input.setText(currentName);
-        input.setSelection(input.getText().length());
-        input.setHint(R.string.bt_rename_hint);
-
-        new AlertDialog.Builder(requireContext())
-                .setTitle(R.string.bt_rename_title)
-                .setMessage(getString(R.string.bt_rename_message))
-                .setView(input)
-                .setPositiveButton(R.string.bt_rename_confirm, (dialog, which) -> {
-                    String newName = input.getText().toString().trim();
-                    if (newName.isEmpty()) {
-                        showToast(getString(R.string.bt_rename_empty));
-                        return;
-                    }
-                    if (newName.length() > BleNameManager.MAX_NAME_LENGTH) {
-                        showToast(getString(R.string.bt_rename_too_long));
-                        return;
-                    }
-
-                    // Store pending rename info for response handler
-                    pendingRenameMac = mac;
-                    pendingRenameName = newName;
-
-                    // Send 0x23 command to change BLE name on firmware
-                    MainActivity activity = (MainActivity) getActivity();
-                    if (activity != null) {
-                        // Set flag to suppress connection error toasts during rename
-                        // (firmware auto-reboots after CMD 0x23, causing BleDisconnectedException)
-                        activity.setBleRenameInProgress(true);
-
-                        BleNameManager.setName(
-                                activity.getConnectionManager().getUsbPort(),
-                                bluetoothService,
-                                newName);
-
-                        // Show "sending" state — success/error will be shown when firmware responds
-                        showToast(getString(R.string.bt_rename_sending));
-                    }
-                })
-                .setNegativeButton(android.R.string.cancel, null)
-                .show();
-    }
-
-    /**
-     * Handle BLE name change response from firmware.
-     * Called when 0xA3 (success) or 0xE3 (error) response is received.
-     */
-    private void onBleNameResultReceived(int status) {
-        // Clear the rename-in-progress flag regardless of outcome
-        MainActivity activity = (MainActivity) getActivity();
-        if (activity != null) {
-            activity.setBleRenameInProgress(false);
-        }
-
-        if (status == BleNameManager.STATUS_SUCCESS) {
-            // Success — update local paired device name and rebuild list
-            if (pendingRenameMac != null && pendingRenameName != null) {
-                getCm().renamePairedDevice(pendingRenameMac, pendingRenameName);
-                rebuildDeviceList();
-                showToast(getString(R.string.bt_rename_success, pendingRenameName));
-            } else {
-                showToast(getString(R.string.bt_rename_success_generic));
-            }
-        } else {
-            // Error — show error message
-            String errorMsg = BleNameManager.getErrorMessage(status);
-            showToast(getString(R.string.bt_rename_error, errorMsg));
-        }
-        // Clear pending rename state
-        pendingRenameMac = null;
-        pendingRenameName = null;
     }
 
     private void confirmDisconnect(String displayName) {
@@ -897,6 +785,7 @@ public class BluetoothDialogFragment extends DialogFragment {
         showToast(getString(R.string.bt_toast_scanning_started));
 
         rssiByMac.clear();
+        serviceUuidByMac.clear();
         scannedDevices.clear();
         rebuildDeviceList();
 
@@ -923,21 +812,25 @@ public class BluetoothDialogFragment extends DialogFragment {
                                         RxBleDevice device = scanResult.getBleDevice();
                                         String deviceName = sanitizeDeviceName(device.getName());
                                         String deviceAddress = device.getMacAddress();
-                                        Log.d(TAG, LOG_PREFIX + "Scan result: name='" + deviceName + "' mac=" + deviceAddress);
-                                        // Accept devices matching:
+                                        // Accept devices matching any of:
                                         // 1. Known advertised name pattern (openterface|kvm|keymod|keycmd)
-                                        // 2. Already-paired/known MAC address
-                                        // 3. Known OUI prefix (catches renamed devices)
-                                        boolean nameMatch = OpenterfaceBleDeviceNames.matchesAdvertisedName(deviceName);
+                                        // 2. Openterface service UUID (0xFFF0), which survives a rename
+                                        //    (temporary rule, see OpenterfaceBleDeviceNames.SERVICE_UUIDS)
+                                        // 3. Already-paired/known MAC address
+                                        boolean nameMatch =
+                                                OpenterfaceBleDeviceNames.matchesAdvertisedName(deviceName);
+                                        boolean serviceUuidMatch = scanResult.getScanRecord() != null
+                                                && OpenterfaceBleDeviceNames.matchesServiceUuids(
+                                                        scanResult.getScanRecord().getServiceUuids());
                                         boolean knownMac = getCm().isKnownBleMac(deviceAddress);
-                                        boolean ouiMatch = OpenterfaceBleDeviceNames.matchesKnownOui(deviceAddress);
-                                        Log.d(TAG, LOG_PREFIX + "Scan filter: nameMatch=" + nameMatch + " knownMac=" + knownMac + " ouiMatch=" + ouiMatch);
-                                        if (!nameMatch && !knownMac && !ouiMatch) {
+                                        if (!nameMatch && !serviceUuidMatch && !knownMac) {
                                             return;
                                         }
                                         int rssi = scanResult.getRssi();
+                                        String macKey = deviceAddress.toUpperCase(Locale.US);
                                         synchronized (scanLock) {
-                                            rssiByMac.put(deviceAddress.toUpperCase(Locale.US), rssi);
+                                            rssiByMac.put(macKey, rssi);
+                                            serviceUuidByMac.put(macKey, serviceUuidMatch);
                                             if (getCm().isKnownBleMac(deviceAddress)) {
                                                 mainHandler.post(this::rebuildDeviceList);
                                                 return;

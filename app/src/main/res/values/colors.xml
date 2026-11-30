@@ -163,4 +163,11 @@
     <!-- Terminal Compose mode colors -->
     <color name="terminal_compose_bg">#FF1E1E1E</color>
     <color name="terminal_compose_button_bar_bg">#FF252525</color>
+
+    <!-- Pairing & Security destructive actions and error text -->
+    <color name="pairing_destructive">#FFD32F2F</color>
+
+    <!-- Rename Device (iOS-style sheet) -->
+    <color name="rename_cancel_pill_bg">#FFE9E9EB</color>
+    <color name="rename_input_bg">#FFF2F2F7</color>
 </resources>

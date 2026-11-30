@@ -404,6 +404,8 @@ public class MainActivity extends AppCompatActivity
             // Keep ConnectionManager in sync with the newly bound service.
             if (connectionManager != null) {
                 connectionManager.setBluetoothService(bluetoothService);
+                // Set the inbound parser for USB response handling
+                connectionManager.setUsbInboundParser(hostLockInboundParser);
             }
 
             // Initialize auto-connect manager after service is bound
@@ -2406,28 +2408,8 @@ modeGuideHandler.removeCallbacksAndMessages(null);
 
     private void startReading() {
         startHostLockPolling();
-        new Thread(() -> {
-            try {
-                while (isReading) {
-                    byte[] buffer = new byte[1024];
-                    int numBytesRead = port.read(buffer, 5);
-                    if (numBytesRead > 0) {
-                        hostLockInboundParser.append(buffer, numBytesRead);
-                        StringBuilder allReadData = new StringBuilder();
-                        for (int i = 0; i < numBytesRead; i++) {
-                            allReadData.append(String.format("%02X ", buffer[i]));
-                        }
-                        Log.v(TAG, "Read data: " + allReadData.toString().trim());
-
-                        if (onDataReadListener != null) {
-                            onDataReadListener.onDataRead();
-                        }
-                    }
-                }
-            } catch (IOException e) {
-                Log.e(TAG, "Error reading USB data: " + e.getMessage());
-            }
-        }).start();
+        // USB inbound bytes are read once by ConnectionManager's reader thread and appended
+        // to the shared parser. Starting another reader here would race on the same port.
     }
 
     private void queueHostLockUsbWrite(UsbSerialPort pollPort) {
