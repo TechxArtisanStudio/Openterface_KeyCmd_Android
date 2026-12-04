@@ -1399,7 +1399,7 @@ public class BasicPhysicalKeyboardView extends LinearLayout {
         for (int i = 0; i < bindings.length; i++) {
             KeyBinding binding = bindings[i];
             KeyCapInfo cap = binding.cap;
-            // Skip Enter key for ISO layouts (UK/IT/ES/DE/FR/BE/JP/DK/PT/AU/CH/NORDIC/CA) - handled by addLShapeEnterKey()
+            // Skip Enter key for ISO layouts (UK/IT/ES/DE/FR/BE/JP/DK/PT/AU/CH/NORDIC) - handled by addLShapeEnterKey()
             boolean isIsoLayout = layout == BasicKeyboardLayout.UK_QWERTY
                     || layout == BasicKeyboardLayout.IT_QWERTY
                     || layout == BasicKeyboardLayout.ES_LATAM_QWERTY
@@ -1412,8 +1412,7 @@ public class BasicPhysicalKeyboardView extends LinearLayout {
                     || layout == BasicKeyboardLayout.PT_QWERTY
                     || layout == BasicKeyboardLayout.AU_QWERTY
                     || layout == BasicKeyboardLayout.CH_QWERTZ
-                    || layout == BasicKeyboardLayout.NORDIC_QWERTY
-                    || layout == BasicKeyboardLayout.CA_QWERTY;
+                    || layout == BasicKeyboardLayout.NORDIC_QWERTY;
             if (isIsoLayout && cap.primaryLabel.equals("Enter")) continue;
             boolean isTab = (i == 0);
             float w = isTab ? 1.3f : 1f;
@@ -1460,7 +1459,7 @@ public class BasicPhysicalKeyboardView extends LinearLayout {
         for (int i = 0; i < bindings.length; i++) {
             KeyBinding binding = bindings[i];
             KeyCapInfo cap = binding.cap;
-            // Skip Enter key for ISO layouts (UK/IT/ES/DE/FR/BE/JP/DK/PT/AU/CH/NORDIC/CA) - handled by addLShapeEnterKey()
+            // Skip Enter key for ISO layouts (UK/IT/ES/DE/FR/BE/JP/DK/PT/AU/CH/NORDIC) - handled by addLShapeEnterKey()
             boolean isIsoLayout = layout == BasicKeyboardLayout.UK_QWERTY
                     || layout == BasicKeyboardLayout.IT_QWERTY
                     || layout == BasicKeyboardLayout.ES_LATAM_QWERTY
@@ -1473,8 +1472,7 @@ public class BasicPhysicalKeyboardView extends LinearLayout {
                     || layout == BasicKeyboardLayout.PT_QWERTY
                     || layout == BasicKeyboardLayout.AU_QWERTY
                     || layout == BasicKeyboardLayout.CH_QWERTZ
-                    || layout == BasicKeyboardLayout.NORDIC_QWERTY
-                    || layout == BasicKeyboardLayout.CA_QWERTY;
+                    || layout == BasicKeyboardLayout.NORDIC_QWERTY;
             if (isIsoLayout && cap.primaryLabel.equals("Enter")) continue;
             View k = inflateKey(row, cap.primaryLabel, cap.shiftLabel, cap.altGrLabel, cap.kanaLabel, 1f, 0, 0);
             wireKeyedRepeatOrHold(
@@ -1491,7 +1489,7 @@ public class BasicPhysicalKeyboardView extends LinearLayout {
         BasicKeyboardLayout layout = BasicKeyboardLayoutManager.get(getContext()).getCurrentLayout();
         KeyBinding[] bindings = layout.getQwertyRow3Mappings();
         // US ANSI: Left Shift 2.25u, Right Shift 2.75u
-        // UK/IT/ES/DE/FR/BE/DK/PT/AU/CH/NORDIC/CA ISO: Left Shift 1.25u (narrower, extra key next to it), Right Shift 1.75u
+        // UK/IT/ES/DE/FR/BE/DK/PT/AU/CH/NORDIC ISO: Left Shift 1.25u (narrower, extra key next to it), Right Shift 1.75u
         // JP JIS: same as US (no extra key next to Shift)
         boolean isIsoShiftLayout = layout == BasicKeyboardLayout.UK_QWERTY
                 || layout == BasicKeyboardLayout.IT_QWERTY
@@ -1504,8 +1502,7 @@ public class BasicPhysicalKeyboardView extends LinearLayout {
                 || layout == BasicKeyboardLayout.PT_QWERTY
                 || layout == BasicKeyboardLayout.AU_QWERTY
                 || layout == BasicKeyboardLayout.CH_QWERTZ
-                || layout == BasicKeyboardLayout.NORDIC_QWERTY
-                || layout == BasicKeyboardLayout.CA_QWERTY;
+                || layout == BasicKeyboardLayout.NORDIC_QWERTY;
         float leftShiftWeight = isIsoShiftLayout ? 1.25f : 2.25f;
         float rightShiftWeight = isIsoShiftLayout ? 1.75f : 2.75f;
 
@@ -1557,8 +1554,7 @@ public class BasicPhysicalKeyboardView extends LinearLayout {
                 || layout == BasicKeyboardLayout.PT_QWERTY
                 || layout == BasicKeyboardLayout.AU_QWERTY
                 || layout == BasicKeyboardLayout.CH_QWERTZ
-                || layout == BasicKeyboardLayout.NORDIC_QWERTY
-                || layout == BasicKeyboardLayout.CA_QWERTY;
+                || layout == BasicKeyboardLayout.NORDIC_QWERTY;
         if (!isIsoEnterLayout) return;
 
         // Find Row 1 and Row 2

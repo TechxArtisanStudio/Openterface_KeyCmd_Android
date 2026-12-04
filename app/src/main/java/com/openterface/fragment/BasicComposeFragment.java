@@ -187,7 +187,7 @@ public class BasicComposeFragment extends Fragment implements ImeSavedTextFragme
             case AU_QWERTY: return "English (AU) ISO";
             case CH_QWERTZ: return "German (CH) ISO";
             case NORDIC_QWERTY: return "Nordic (NO/SE/FI) ISO";
-            case CA_QWERTY: return "English (CA) ISO";
+            case CA_QWERTY: return "English (CA) ANSI";
             default: return layout.name();
         }
     }

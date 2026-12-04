@@ -1636,30 +1636,20 @@ public enum BasicKeyboardLayout {
         @Override
         public @NonNull KeyBinding[] getNumberRowMappings() {
             return new KeyBinding[] {
-                // Canadian CSA: main=#, Shift=|
-                kb(0x35, "#", "|", null, null),
-                // CA: Shift=1
+                // CA: same as US ANSI - (` ~)
+                kb(0x35, "`", "~", null, null),
                 kb(0x1E, "1", "!", null, null),
-                // CA: Shift=@ (double quote)
-                kb(0x1F, "2", "\"", null, null),
-                // CA: Shift=?
-                kb(0x20, "3", "/", null, null),
-                // CA: Shift=(
-                kb(0x21, "4", "(", null, null),
-                // CA: Shift=)
-                kb(0x22, "5", ")", null, null),
-                // CA: Shift==
-                kb(0x23, "6", "=", null, null),
-                // CA: Shift=*
-                kb(0x24, "7", "*", null, null),
-                // CA: Shift=-
-                kb(0x25, "8", "'", null, null),
-                // CA: Shift+_
-                kb(0x26, "9", "+", null, null),
-                // CA: Shift=\
-                kb(0x27, "0", "\\", null, null),
-                kb(0x2D, "^", "¨", null, null),
-                kb(0x2E, "ç", "Ç", null, null),
+                kb(0x1F, "2", "@", null, null),
+                kb(0x20, "3", "#", null, null),
+                kb(0x21, "4", "$", null, null),
+                kb(0x22, "5", "%", null, null),
+                kb(0x23, "6", "^", null, null),
+                kb(0x24, "7", "&", null, null),
+                kb(0x25, "8", "*", null, null),
+                kb(0x26, "9", "(", null, null),
+                kb(0x27, "0", ")", null, null),
+                kb(0x2D, "-", "_", null, null),
+                kb(0x2E, "=", "+", null, null),
                 kbMod(0x2A, "⌫")
             };
         }
@@ -1678,9 +1668,9 @@ public enum BasicKeyboardLayout {
                 kbLetter(0x0C, "I"),
                 kbLetter(0x12, "O"),
                 kbLetter(0x13, "P"),
-                kb(0x2F, "é", "É", null, null),
-                kb(0x30, "è", "È", null, null),
-                kbMod(0x28, "Enter")
+                kb(0x2F, "[", "{", null, null),
+                kb(0x30, "]", "}", null, null),
+                kb(0x31, "\\", "|", null, null)
             };
         }
 
@@ -1697,8 +1687,7 @@ public enum BasicKeyboardLayout {
                 kbLetter(0x0E, "K"),
                 kbLetter(0x0F, "L"),
                 kb(0x33, ";", ":", null, null),
-                kb(0x34, "à", "À", null, null),
-                kb(0x32, "ù", "Ù", null, null),
+                kb(0x34, "'", "\"", null, null),
                 kbMod(0x28, "Enter")
             };
         }
@@ -1707,7 +1696,6 @@ public enum BasicKeyboardLayout {
         public @NonNull KeyBinding[] getQwertyRow3Mappings() {
             return new KeyBinding[] {
                 kbMod(0xE1, "Shift"),
-                kb(0x64, "«", "»", null, null),
                 kbLetter(0x1D, "Z"),
                 kbLetter(0x1B, "X"),
                 kbLetter(0x06, "C"),
@@ -1717,7 +1705,7 @@ public enum BasicKeyboardLayout {
                 kbLetter(0x10, "M"),
                 kb(0x36, ",", "<", null, null),
                 kb(0x37, ".", ">", null, null),
-                kb(0x38, "-", "_", null, null),
+                kb(0x38, "/", "?", null, null),
                 kbMod(0xE5, "Shift")
             };
         }
