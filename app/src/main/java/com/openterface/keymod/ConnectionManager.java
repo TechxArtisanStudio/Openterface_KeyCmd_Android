@@ -1007,6 +1007,7 @@ public class ConnectionManager {
         usbReaderThread = new Thread(() -> {
             byte[] buffer = new byte[256];
             int readCount = 0;
+            boolean linkLost = false;
             Log.d(TAG, "USB reader thread started");
             while (usbReaderRunning) {
                 UsbSerialPort port = usbPort;
@@ -1025,16 +1026,45 @@ public class ConnectionManager {
                         Log.d(TAG, "USB read returned " + numBytesRead + " (count=" + readCount + ")");
                     }
                 } catch (IOException e) {
-                    if (usbReaderRunning) {
-                        Log.e(TAG, "USB read error: " + e.getMessage());
+                    if (!usbReaderRunning) {
+                        break; // expected: StopUsbReaderThread() closed the port
                     }
+                    Log.e(TAG, "USB read error, treating the link as lost: " + e.getMessage());
+                    linkLost = true;
                     break;
                 }
             }
             Log.d(TAG, "USB reader thread stopped after " + readCount + " reads");
+            if (linkLost) {
+                onUsbReaderLinkLost();
+            }
         }, "USB-Serial-Reader");
         usbReaderThread.setDaemon(true);
         usbReaderThread.start();
+    }
+
+    /**
+     * The reader thread died on an IOException. Without this the port reference would stay
+     * non-null, {@link #isConnected()} would keep reporting CONNECTED and every command sent
+     * afterwards would be answered by nobody — the UI then only sees timeouts until the whole
+     * app is restarted. Dropping the port lets upper layers fall back to BLE or report an
+     * honest disconnect.
+     */
+    private void onUsbReaderLinkLost() {
+        usbReaderRunning = false;
+        UsbSerialPort port = usbPort;
+        usbPort = null;
+        if (port != null) {
+            try {
+                port.close();
+            } catch (IOException e) {
+                Log.w(TAG, "USB link lost; closing the stale port failed: " + e.getMessage());
+            }
+        }
+        if (currentConnectionType == ConnectionType.USB) {
+            updateConnectionState(ConnectionType.NONE, ConnectionState.DISCONNECTED);
+        }
+        notifyError("USB link lost: the device stopped responding. Reconnect the cable.");
     }
 
     /**

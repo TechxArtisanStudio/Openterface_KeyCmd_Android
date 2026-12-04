@@ -263,19 +263,26 @@ public class UsbModeManager {
     /**
      * Send a raw CH9329 frame via USB serial or BLE.
      * Follows the same dual-transport pattern as HIDSender.sendPacket().
+     *
+     * @return true when the frame was handed to a transport
      */
-    public static void sendCommand(UsbSerialPort usbPort, BluetoothService bluetoothService,
-                                   byte[] data, String description) {
-        sendCommand(usbPort, bluetoothService, data, description, false);
+    public static boolean sendCommand(UsbSerialPort usbPort, BluetoothService bluetoothService,
+                                      byte[] data, String description) {
+        return sendCommand(usbPort, bluetoothService, data, description, false);
     }
 
     /**
      * Send a raw CH9329 frame, optionally keeping the payload out of logcat. Security
      * operations (e.g. setting the pairing PIN) must pass {@code redactPayload = true}.
+     *
+     * <p>A USB write can fail on a port the app still holds a reference to (the reader thread
+     * died, the cable glitched). Falling through to BLE keeps the command alive instead of
+     * letting the caller wait for a timeout that can never be satisfied.
+     *
+     * @return true when the frame was handed to USB or BLE, false when both are unusable
      */
-    public static void sendCommand(UsbSerialPort usbPort, BluetoothService bluetoothService,
-                                   byte[] data, String description, boolean redactPayload) {
-        // USB path
+    public static boolean sendCommand(UsbSerialPort usbPort, BluetoothService bluetoothService,
+                                      byte[] data, String description, boolean redactPayload) {
         if (usbPort != null) {
             try {
                 int offset = 0;
@@ -289,18 +296,21 @@ public class UsbModeManager {
                 }
                 Log.v(TAG, "Sent " + description + " via USB: "
                         + describeFrame(data, redactPayload));
+                return true;
             } catch (Exception e) {
-                Log.e(TAG, "Error sending USB command: " + e.getMessage());
+                Log.e(TAG, "USB write failed for " + description
+                        + ", trying BLE: " + e.getMessage());
             }
         }
-        // BLE path
-        else if (bluetoothService != null && bluetoothService.isConnected()) {
+        // Reached with no USB port open and after a failed USB write: BLE is what is left.
+        if (bluetoothService != null && bluetoothService.isConnected()) {
             bluetoothService.sendData(data);
             Log.v(TAG, "Sent " + description + " via BLE: "
                     + describeFrame(data, redactPayload));
-        } else {
-            Log.w(TAG, "No connection available for sending " + description);
+            return true;
         }
+        Log.w(TAG, "No connection available for sending " + description);
+        return false;
     }
 
     /** Hex dump of a frame, or a length-only summary when the payload carries a secret. */
