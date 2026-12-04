@@ -234,13 +234,12 @@ public enum BasicKeyboardLayout {
         @Override
         public @NonNull KeyBinding[] getNumberRowMappings() {
             return new KeyBinding[] {
-                // AU: same as UK but Shift+3 = £, Shift+4 = $
-                kbAltGr(0x35, "`", "¬", "¦", null),
+                // AU: same as US ANSI - (` ~)
+                kb(0x35, "`", "~", null, null),
                 kb(0x1E, "1", "!", null, null),
-                kb(0x1F, "2", "\"", null, null),
-                kb(0x20, "3", "£", null, null),
-                // AU: Shift+4 = $ (same as US), AltGr+4 = €
-                kbAltGr(0x21, "4", "$", "€", null),
+                kb(0x1F, "2", "@", null, null),
+                kb(0x20, "3", "#", null, null),
+                kb(0x21, "4", "$", null, null),
                 kb(0x22, "5", "%", null, null),
                 kb(0x23, "6", "^", null, null),
                 kb(0x24, "7", "&", null, null),
@@ -259,8 +258,7 @@ public enum BasicKeyboardLayout {
                 kbMod(0x2B, "Tab"),
                 kbLetter(0x14, "Q"),
                 kbLetter(0x1A, "W"),
-                // AU: AltGr+E = €
-                kbAltGrLetter(0x08, "E", "€"),
+                kbLetter(0x08, "E"),
                 kbLetter(0x15, "R"),
                 kbLetter(0x17, "T"),
                 kbLetter(0x1C, "Y"),
@@ -270,7 +268,7 @@ public enum BasicKeyboardLayout {
                 kbLetter(0x13, "P"),
                 kb(0x2F, "[", "{", null, null),
                 kb(0x30, "]", "}", null, null),
-                kbMod(0x28, "Enter")
+                kb(0x31, "\\", "|", null, null)
             };
         }
 
@@ -287,10 +285,7 @@ public enum BasicKeyboardLayout {
                 kbLetter(0x0E, "K"),
                 kbLetter(0x0F, "L"),
                 kb(0x33, ";", ":", null, null),
-                // AU: Shift+' = @ (same as UK)
-                kb(0x34, "'", "@", null, null),
-                // AU: # ~ key
-                kb(0x32, "#", "~", null, null),
+                kb(0x34, "'", "\"", null, null),
                 kbMod(0x28, "Enter")
             };
         }
@@ -299,8 +294,6 @@ public enum BasicKeyboardLayout {
         public @NonNull KeyBinding[] getQwertyRow3Mappings() {
             return new KeyBinding[] {
                 kbMod(0xE1, "Shift"),
-                // AU: Non-US \ | key next to left Shift (ISO layout)
-                kb(0x64, "\\", "|", null, null),
                 kbLetter(0x1D, "Z"),
                 kbLetter(0x1B, "X"),
                 kbLetter(0x06, "C"),

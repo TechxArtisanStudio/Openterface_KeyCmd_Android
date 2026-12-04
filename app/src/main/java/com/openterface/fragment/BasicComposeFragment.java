@@ -184,7 +184,7 @@ public class BasicComposeFragment extends Fragment implements ImeSavedTextFragme
             case JP_JIS: return "Japanese (JP) JIS";
             case DK_QWERTY: return "Danish (DK) ISO";
             case PT_QWERTY: return "Portuguese (PT) ISO";
-            case AU_QWERTY: return "English (AU) ISO";
+            case AU_QWERTY: return "English (AU) ANSI";
             case CH_QWERTZ: return "German (CH) ISO";
             case NORDIC_QWERTY: return "Nordic (NO/SE/FI) ISO";
             case CA_QWERTY: return "English (CA) ANSI";
