@@ -9,6 +9,7 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
 import com.openterface.keymod.keyboard.Modifier;
+import com.openterface.keymod.keymap.KeyCapModel;
 import com.openterface.keymod.keymap.KeyStroke;
 import com.openterface.keymod.keymap.LayoutCell;
 import com.openterface.keymod.keymap.LayoutTable;
@@ -40,6 +41,63 @@ public class LayoutTableBEGoldenTest {
         LayoutCell l = be.cell(0x0F);
         assertNotNull(l);
         assertTrue(l.alternates.contains("m"));
+    }
+
+    /**
+     * Everything the table can send has to sit on a cap the frame draws. The frame is
+     * 0x04-0x1D plus 0x38 only, so the number row, the 0x2D-0x37 symbol row and the ISO key all
+     * fold onto the letter keys and the comma key. `~` is not in this list: the table refuses to
+     * guess where Belgium puts it (see the gap test below).
+     */
+    @Test
+    public void everyNoCapCharacterIsFoldedOntoAFrameKey() {
+        String reachable = candidatesOnTheFrame();
+        StringBuilder missing = new StringBuilder();
+        for (char c : "0123456789;:./^¨*µ`´ù".toCharArray()) {
+            if (reachable.indexOf(c) < 0) {
+                missing.append(c);
+            }
+        }
+        assertEquals("characters KM Pro cannot reach from the frame", "", missing.toString());
+    }
+
+    /** The digits only exist behind Shift on the number row, so they ride the AZERTY top row. */
+    @Test
+    public void digitsRideOnTheAzertyTopRow() {
+        int[] topRow = {0x14, 0x1A, 0x08, 0x15, 0x17, 0x1C, 0x18, 0x0C, 0x12, 0x13};
+        for (int i = 0; i < topRow.length; i++) {
+            KeyCapModel cap = KeyCapModel.forHid(be, topRow[i]);
+            assertNotNull(cap);
+            String digit = i == topRow.length - 1
+                    ? "0"
+                    : String.valueOf((char) ('1' + i));
+            assertTrue("the 0x" + Integer.toHexString(topRow[i]) + " key offers " + digit,
+                    cap.candidates.contains(digit));
+            assertTrue("the popup cannot draw " + cap.candidates.size() + " candidates",
+                    cap.candidates.size() <= KeyCapModel.MAX_CANDIDATES);
+        }
+    }
+
+    /** Candidate glyphs the frame's long-press rows offer, as one string for easy searching. */
+    private String candidatesOnTheFrame() {
+        StringBuilder out = new StringBuilder();
+        for (int hid = 0x04; hid <= 0x1D; hid++) {
+            appendCandidates(out, hid);
+        }
+        appendCandidates(out, 0x38);
+        return out.toString();
+    }
+
+    private void appendCandidates(StringBuilder out, int hid) {
+        KeyCapModel cap = KeyCapModel.forHid(be, hid);
+        if (cap == null) {
+            return;
+        }
+        for (String token : cap.candidates) {
+            if (token.length() == 1) {
+                out.append(token);
+            }
+        }
     }
 
     @Test

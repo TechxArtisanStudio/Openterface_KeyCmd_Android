@@ -53,7 +53,11 @@ public final class LayoutTableFR {
                 .cell(0x0B, 'h', 'H', "|", "|")
                 .cell(0x0C, 'i', 'I', "8,î,ï", "8")
                 .cell(0x0D, 'j', 'J', "\\", "\\")
-                .cell(0x0E, 'k', 'K', "^", "^")
+                // `k` shows the circumflex, and it carries both accents of the dead key at 0x2F:
+                // that position has no cap on any phone frame, so `¨` (its Shift level) would
+                // otherwise be unreachable. Picking it commits the accent with a space, exactly
+                // like `^`, so a lone diaeresis is still one long press away.
+                .cell(0x0E, 'k', 'K', "^,¨", "^")
                 // An AZERTY keyboard has ten home-row keys (q…m); the phone frame only has the
                 // nine ANSI ones before Backspace, so `m` - which a fr-FR host produces at 0x33 -
                 // has no cap of its own. It leads the l candidates so it is one short slide away
@@ -61,10 +65,11 @@ public final class LayoutTableFR {
                 // derives from the label `l`, so without it the capital would only be reachable
                 // by locking Shift first.
                 .cell(0x0F, 'l', 'L', "m,M,]", "]")
-                // The comma key carries the symbols the phone frame has no cap for. Its popup wraps
-                // over two rows, so every token below is drawable; `,` `.` `/` are left out because
-                // they are already the base or shift glyph of the `;` and `:` keys.
-                .cell(0x10, ',', '?', "_,+,-,(,),%,°,²,µ,&,¤,~", ".")
+                // The comma key carries everything the phone frame has no cap for. The frame only
+                // exposes 0x04-0x1D and 0x38, so the `;` `.` row (0x36) and the `:` `/` row (0x37)
+                // have no cap at all: `.` and `/` live here, next to the ISO `<` `>`, while `;`
+                // and `:` ride on the b and v caps. The popup wraps over rows, so 17 tokens draw.
+                .cell(0x10, ',', '?', "_,+,-,(,),%,°,²,µ,&,¤,~,.,/,<,>", ".")
                 .cell(0x11, 'n', 'N', "!,ñ", "!")
                 .cell(0x12, 'o', 'O', "9,ô,ö", "9")
                 .cell(0x13, 'p', 'P', "0", "0")

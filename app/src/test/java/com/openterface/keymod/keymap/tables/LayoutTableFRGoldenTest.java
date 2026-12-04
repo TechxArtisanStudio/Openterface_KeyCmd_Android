@@ -136,9 +136,79 @@ public class LayoutTableFRGoldenTest {
         }
     }
 
+    /**
+     * A character the table can send from a position the frame does not draw is unreachable for
+     * a touch user. The KM Pro frames carry 0x04-0x1D plus 0x38 only, so the number row, the
+     * 0x2D-0x37 symbol row and the ISO key all have to be folded onto one of those caps.
+     */
+    @Test
+    public void everyCharacterTheUserNeedsSitsOnAFrameCap() {
+        String required = "éèàçùâêîôûëïü€@#{}[]|\\~¨&\"'()-_+/*!§²¤<>=,;:.?0123456789"
+                + "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
+                + "ÀÂÄÃÈÊËÎÏÌÔÖÕÒÙÛÜŸÑ";
+        StringBuilder unreachable = new StringBuilder();
+        for (char c : required.toCharArray()) {
+            if (!isReachableFromAFrameCap(c)) {
+                unreachable.append(c);
+            }
+        }
+        assertEquals("characters KM Pro cannot reach from the frame", "", unreachable.toString());
+    }
+
+    /**
+     * The capitals of the accents ride on their own letter: {@code a} offers {@code À Â Ä Ã},
+     * {@code e} offers {@code È Ê Ë}. {@code É} and {@code Ç} are deliberately absent - fr-FR
+     * declares neither an acute nor a cedilla dead key, so those two can only be typed through
+     * the OS Unicode entry.
+     */
+    @Test
+    public void capitalsOfTheAccentsRideOnTheirOwnLetter() {
+        assertCapitals(0x14, "À", "Â", "Ä", "Ã");
+        assertCapitals(0x08, "È", "Ê", "Ë");
+        assertCapitals(0x0C, "Î", "Ï", "Ì");
+        assertCapitals(0x12, "Ô", "Ö", "Õ", "Ò");
+        assertCapitals(0x18, "Ù", "Û", "Ü");
+        assertCapitals(0x1C, "Ÿ");
+        assertCapitals(0x11, "Ñ");
+
+        assertNull("fr-FR has no acute dead key", fr.resolve('É'));
+        assertNull("fr-FR has no cedilla dead key", fr.resolve('Ç'));
+    }
+
+    private void assertCapitals(int hid, String... capitals) {
+        KeyCapModel cap = KeyCapModel.forHid(fr, hid);
+        assertNotNull(cap);
+        for (String capital : capitals) {
+            assertTrue("the 0x" + Integer.toHexString(hid) + " key offers " + capital,
+                    cap.candidates.contains(capital));
+        }
+        assertTrue("the popup cannot draw " + cap.candidates.size() + " candidates",
+                cap.candidates.size() <= KeyCapModel.MAX_CANDIDATES);
+    }
+
+    /** Seen on a device as G3: `.` and `¨` had neither a cap nor a long-press slot. */
+    @Test
+    public void charactersWithoutACapAreFoldedOntoTheKeysTheFrameShows() {
+        KeyCapModel comma = KeyCapModel.forHid(fr, 0x10);
+        assertNotNull(comma);
+        for (String token : new String[] {".", "/", "<", ">"}) {
+            assertTrue("the comma key offers " + token, comma.candidates.contains(token));
+        }
+        assertTrue("the popup cannot draw " + comma.candidates.size() + " candidates",
+                comma.candidates.size() <= KeyCapModel.MAX_CANDIDATES);
+
+        KeyCapModel k = KeyCapModel.forHid(fr, 0x0E);
+        assertNotNull(k);
+        assertTrue("the k key offers the diaeresis dead key", k.candidates.contains("¨"));
+        assertArrayEquals(
+                new KeyStroke[] {new KeyStroke(Modifier.LEFT_SHIFT.mask, 0x2F),
+                        new KeyStroke(0, LayoutTable.HID_SPACE)},
+                fr.resolve('¨'));
+    }
+
     @Test
     public void everyLetterHasACapOnAPhoneFrame() {
-        // The frames carry the 26 ANSI letter positions plus the punctuation at 0x36-0x38.
+        // The frames carry the 26 ANSI letter positions plus the punctuation at 0x38.
         // AZERTY reaches 'm' at 0x33, which no frame has, so the letter is folded onto a
         // neighbouring cell. Without that fold a French user cannot type 'm' at all.
         StringBuilder unreachable = new StringBuilder();
@@ -158,6 +228,28 @@ public class LayoutTableFRGoldenTest {
         }
         for (int hid : new int[] {0x36, 0x37, 0x38}) {
             if (isOnCell(hid, wanted)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** HID positions the KM Pro frames actually draw; everything else must be folded. */
+    private static final int[] FRAME_HIDS = {
+            0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0A, 0x0B, 0x0C, 0x0D, 0x0E, 0x0F,
+            0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18, 0x19, 0x1A, 0x1B, 0x1C, 0x1D,
+            0x38};
+
+    /** True when a frame cap prints {@code wanted} or offers it as a long-press candidate. */
+    private boolean isReachableFromAFrameCap(char wanted) {
+        String token = String.valueOf(wanted);
+        for (int hid : FRAME_HIDS) {
+            KeyCapModel cap = KeyCapModel.forHid(fr, hid);
+            if (cap == null) {
+                continue;
+            }
+            if (token.equalsIgnoreCase(cap.label) || token.equals(cap.shiftLabel)
+                    || token.equals(cap.altGrHint) || cap.candidates.contains(token)) {
                 return true;
             }
         }

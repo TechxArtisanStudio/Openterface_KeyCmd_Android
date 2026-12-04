@@ -41,31 +41,44 @@ public final class LayoutTableBE {
 
         // Letters: AZERTY order. m sits on 0x33, which the phone frame does not have, so it is
         // folded onto the neighbouring l key like the other unreachable characters.
+        //
+        // Two folds deserve a second look, because the frame is smaller than the layout:
+        //  * digits live behind Shift on the number row, so they ride on the AZERTY top row in
+        //    the same order French uses (a z e r t y u i o p carry 1..0). Without the fold a
+        //    Belgian user cannot type a number at all. The digit leads every list, exactly as
+        //    on the French table, so the corner badge and the first popup slot agree;
+        //  * `;` `:` `.` `/` sit on 0x36/0x37, which no frame draws, so they fold onto the
+        //    comma key exactly as the French table does.
         b.cell(0x04, 'q', 'Q', "@", "@")
                 .cell(0x05, 'b', 'B', "&", "&")
                 .cell(0x06, 'c', 'C', "'", "'")
                 .cell(0x07, 'd', 'D', "(", "(")
-                .cell(0x08, 'e', 'E', '€', (char) 0, "é", "é")
+                .cell(0x08, 'e', 'E', '€', (char) 0, "3,é", "3")
                 .cell(0x09, 'f', 'F', "§", "§")
                 .cell(0x0A, 'g', 'G', "è", "è")
                 .cell(0x0B, 'h', 'H', "!", "!")
-                .cell(0x0C, 'i', 'I', "ç", "ç")
+                .cell(0x0C, 'i', 'I', "8,ç", "8")
                 .cell(0x0D, 'j', 'J', "à", "à")
-                .cell(0x0E, 'k', 'K', ")", ")")
+                // `k` hosts the dead-key pair at 0x2F: `^` on the base level and `¨` behind
+                // Shift. That position has no cap on any frame, so both accents have to ride
+                // here or they are unreachable. Picking one commits it with a space.
+                .cell(0x0E, 'k', 'K', "),^,¨", ")")
                 .cell(0x0F, 'l', 'L', "°,m", "°")
-                .cell(0x10, ',', '?', "-,_", "-")
-                .cell(0x11, 'n', 'N', "£", "£")
-                .cell(0x12, 'o', 'O', "$", "$")
-                .cell(0x13, 'p', 'P')
-                .cell(0x14, 'a', 'A', "%,²", "%")
-                .cell(0x15, 'r', 'R', "³", "³")
+                // The comma key carries the punctuation the frame has no cap for.
+                .cell(0x10, ',', '?', "-,_,;,:,.,/", "-")
+                // `n` hosts the µ/£/`/´ key at 0x31, `o` the $/* key at 0x30, `u` the ù from 0x34.
+                .cell(0x11, 'n', 'N', "£,µ,`,´", "£")
+                .cell(0x12, 'o', 'O', "9,$,*", "9")
+                .cell(0x13, 'p', 'P', "0", "0")
+                .cell(0x14, 'a', 'A', "1,%,²", "1")
+                .cell(0x15, 'r', 'R', "4,³", "4")
                 .cell(0x16, 's', 'S', "#,[", "#")
-                .cell(0x17, 't', 'T', "],{", "]")
-                .cell(0x18, 'u', 'U', "<,}", "<")
+                .cell(0x17, 't', 'T', "5,],{", "5")
+                .cell(0x18, 'u', 'U', "7,<,},ù", "7")
                 .cell(0x19, 'v', 'V', ">,|", ">")
-                .cell(0x1A, 'z', 'Z', "\\", "\\")
+                .cell(0x1A, 'z', 'Z', "2,\\", "2")
                 .cell(0x1B, 'x', 'X', "\"", "\"")
-                .cell(0x1C, 'y', 'Y')
+                .cell(0x1C, 'y', 'Y', "6", "6")
                 .cell(0x1D, 'w', 'W');
 
         // Number row: symbols unshifted, digits with Shift - the Belgian order, the opposite of

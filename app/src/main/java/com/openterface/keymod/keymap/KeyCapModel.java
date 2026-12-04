@@ -21,7 +21,10 @@ import java.util.List;
  *       frame keeps its folded number row and its convenience symbols;</li>
  *   <li>otherwise the candidates are the non-base levels of the key (AltGr first, because a
  *       touch user has no other way to reach them) followed by everything the key's dead keys
- *       can compose, so {@code ^} offers {@code â ê î ô û} without a two-key sequence.</li>
+ *       can compose, so {@code ^} offers {@code â ê î ô û} without a two-key sequence;</li>
+ *   <li>the capital of every accented letter among them follows at the end, so holding
+ *       {@code a} also gives {@code À Â Ä Ã} - the frame's Shift level only produces the
+ *       unaccented {@code A}, and the dead keys sit on positions no frame draws.</li>
  * </ul>
  * A character only becomes a candidate when {@link LayoutTable#resolve(char)} can actually
  * produce it, which keeps the promise that everything visible is sendable.
@@ -41,6 +44,13 @@ public final class KeyCapModel {
      * Latin-1; those curiosities stay reachable through the two-key dead-key sequence.
      */
     private static final char LAST_COMMON_ACCENT = '\u00FF';
+
+    /**
+     * Capitals reach further than their lowercase forms: {@code Ÿ} sits at U+0178, outside
+     * Latin-1, while every other capital this derivation produces is inside it. Stopping at the
+     * end of Latin Extended-A still keeps the curiosities ({@code ẑ}, {@code ŝ}) out.
+     */
+    private static final char LAST_COMMON_ACCENT_CAPITAL = '\u017F';
 
     /** Base level character; {@code null} means "leave the frame's value alone". */
     @Nullable public final String label;
@@ -148,7 +158,43 @@ public final class KeyCapModel {
                 addIfSendable(table, cell, out, c);
             }
         }
+        addCapitalsOfAccents(table, cell, out);
         return out;
+    }
+
+    /**
+     * Offers the capital of every accented letter already in the list, so {@code a} shows
+     * {@code À Â Ä Ã} next to {@code à â ä ã}. Without this pass the capitals are sendable but
+     * unreachable: the dead keys that compose them sit on positions no phone frame draws, and
+     * the frame's Shift level only produces the unaccented letter.
+     *
+     * <p>Capitals go last on purpose, the same rule the dead-key block above follows: the
+     * lower-case forms are what a reader looks for first, so they own the leading slots.
+     * {@link #addIfSendable} drops any capital this layout cannot compose, which keeps
+     * {@code Ç} off a table that declares no cedilla dead key.
+     */
+    private static void addCapitalsOfAccents(@NonNull LayoutTable table, @NonNull LayoutCell cell,
+                                             @NonNull List<String> out) {
+        List<String> offered = new ArrayList<>(out);
+        for (String token : offered) {
+            if (token.length() != 1) {
+                continue;
+            }
+            char lower = token.charAt(0);
+            if (!isAccentedLowercase(lower)) {
+                continue;
+            }
+            char capital = Character.toUpperCase(lower);
+            if (capital != lower && capital <= LAST_COMMON_ACCENT_CAPITAL) {
+                addIfSendable(table, cell, out, capital);
+            }
+        }
+    }
+
+    /** True for a single lowercase letter that carries a diacritic, e.g. {@code â}. */
+    private static boolean isAccentedLowercase(char c) {
+        return Character.isLowerCase(c)
+                && Normalizer.normalize(String.valueOf(c), Normalizer.Form.NFD).length() == 2;
     }
 
     /**

@@ -6,6 +6,7 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
+import com.openterface.keymod.keymap.tables.LayoutTableBE;
 import com.openterface.keymod.keymap.tables.LayoutTableDE;
 import com.openterface.keymod.keymap.tables.LayoutTableFR;
 import com.openterface.keymod.keymap.tables.LayoutTableJP;
@@ -24,6 +25,7 @@ public class KeyCapModelTest {
     private final LayoutTable us = LayoutTableUS.table();
     private final LayoutTable fr = LayoutTableFR.table();
     private final LayoutTable de = LayoutTableDE.table();
+    private final LayoutTable be = LayoutTableBE.table();
     private final LayoutTable jp = LayoutTableJP.table();
 
     @Test
@@ -105,6 +107,13 @@ public class KeyCapModelTest {
     public void foldedDigitLeadsEveryGermanLetterKey() {
         // Same rule as French, with the QWERTZ row order: 1..0 ride on q w e r t z u i o p.
         assertDigitsLead(de, new int[] {0x08, 0x0C, 0x12, 0x13, 0x14, 0x15, 0x17, 0x18, 0x1A, 0x1C});
+    }
+
+    @Test
+    public void foldedDigitLeadsEveryBelgianLetterKey() {
+        // Belgian keeps the French letter block, so the digits ride the same AZERTY row. The
+        // layout never had a second way in: its digits only exist behind Shift on 0x1E-0x27.
+        assertDigitsLead(be, new int[] {0x08, 0x0C, 0x12, 0x13, 0x14, 0x15, 0x17, 0x18, 0x1A, 0x1C});
     }
 
     private void assertDigitsLead(LayoutTable table, int[] letterKeys) {
