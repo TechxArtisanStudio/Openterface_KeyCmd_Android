@@ -230,6 +230,110 @@ public enum BasicKeyboardLayout {
         }
     },
 
+    AU_QWERTY {
+        @Override
+        public @NonNull KeyBinding[] getNumberRowMappings() {
+            return new KeyBinding[] {
+                // AU: same as UK but Shift+3 = £, Shift+4 = $
+                kbAltGr(0x35, "`", "¬", "¦", null),
+                kb(0x1E, "1", "!", null, null),
+                kb(0x1F, "2", "\"", null, null),
+                kb(0x20, "3", "£", null, null),
+                // AU: Shift+4 = $ (same as US), AltGr+4 = €
+                kbAltGr(0x21, "4", "$", "€", null),
+                kb(0x22, "5", "%", null, null),
+                kb(0x23, "6", "^", null, null),
+                kb(0x24, "7", "&", null, null),
+                kb(0x25, "8", "*", null, null),
+                kb(0x26, "9", "(", null, null),
+                kb(0x27, "0", ")", null, null),
+                kb(0x2D, "-", "_", null, null),
+                kb(0x2E, "=", "+", null, null),
+                kbMod(0x2A, "⌫")
+            };
+        }
+
+        @Override
+        public @NonNull KeyBinding[] getQwertyRow1Mappings() {
+            return new KeyBinding[] {
+                kbMod(0x2B, "Tab"),
+                kbLetter(0x14, "Q"),
+                kbLetter(0x1A, "W"),
+                // AU: AltGr+E = €
+                kbAltGrLetter(0x08, "E", "€"),
+                kbLetter(0x15, "R"),
+                kbLetter(0x17, "T"),
+                kbLetter(0x1C, "Y"),
+                kbLetter(0x18, "U"),
+                kbLetter(0x0C, "I"),
+                kbLetter(0x12, "O"),
+                kbLetter(0x13, "P"),
+                kb(0x2F, "[", "{", null, null),
+                kb(0x30, "]", "}", null, null),
+                kbMod(0x28, "Enter")
+            };
+        }
+
+        @Override
+        public @NonNull KeyBinding[] getQwertyRow2Mappings() {
+            return new KeyBinding[] {
+                kbLetter(0x04, "A"),
+                kbLetter(0x16, "S"),
+                kbLetter(0x07, "D"),
+                kbLetter(0x09, "F"),
+                kbLetter(0x0A, "G"),
+                kbLetter(0x0B, "H"),
+                kbLetter(0x0D, "J"),
+                kbLetter(0x0E, "K"),
+                kbLetter(0x0F, "L"),
+                kb(0x33, ";", ":", null, null),
+                // AU: Shift+' = @ (same as UK)
+                kb(0x34, "'", "@", null, null),
+                // AU: # ~ key
+                kb(0x32, "#", "~", null, null),
+                kbMod(0x28, "Enter")
+            };
+        }
+
+        @Override
+        public @NonNull KeyBinding[] getQwertyRow3Mappings() {
+            return new KeyBinding[] {
+                kbMod(0xE1, "Shift"),
+                // AU: Non-US \ | key next to left Shift (ISO layout)
+                kb(0x64, "\\", "|", null, null),
+                kbLetter(0x1D, "Z"),
+                kbLetter(0x1B, "X"),
+                kbLetter(0x06, "C"),
+                kbLetter(0x19, "V"),
+                kbLetter(0x05, "B"),
+                kbLetter(0x11, "N"),
+                kbLetter(0x10, "M"),
+                kb(0x36, ",", "<", null, null),
+                kb(0x37, ".", ">", null, null),
+                kb(0x38, "/", "?", null, null),
+                kbMod(0xE5, "Shift")
+            };
+        }
+
+        @Override
+        public @NonNull KeyBinding[] getBottomRowMappings() {
+            return new KeyBinding[] {
+                kbMod(0xE0, "Ctrl"),
+                kbMod(0xE3, "Win"),
+                kbMod(0xE2, "Alt"),
+                kbSpace(),
+                kbMod(0xE6, "AltGr"),
+                kbMod(0xE7, "Win"),
+                kbMod(0x65, "Menu"),
+                kbMod(0xE4, "Ctrl"),
+                kbMod(0x50, "Left"),
+                kbMod(0x52, "Up"),
+                kbMod(0x4F, "Right"),
+                kbMod(0x51, "Down")
+            };
+        }
+    },
+
     IT_QWERTY {
         @Override
         public @NonNull KeyBinding[] getNumberRowMappings() {
@@ -835,6 +939,127 @@ public enum BasicKeyboardLayout {
         }
     },
 
+    PT_QWERTY {
+        @Override
+        public @NonNull KeyBinding[] getNumberRowMappings() {
+            return new KeyBinding[] {
+                // PT: main=\, Shift=|
+                kb(0x35, "\\", "|", null, null),
+                kb(0x1E, "1", "!", null, null),
+                // PT: Shift=", AltGr=@
+                kbAltGr(0x1F, "2", "\"", "@", null),
+                // PT: Shift=£, AltGr=#
+                kbAltGr(0x20, "3", "£", "#", null),
+                // PT: Shift=$, AltGr=§
+                kbAltGr(0x21, "4", "$", "§", null),
+                // PT: Shift=%
+                kb(0x22, "5", "%", null, null),
+                // PT: Shift=/
+                kb(0x23, "6", "/", null, null),
+                // PT: Shift=&, AltGr={
+                kbAltGr(0x24, "7", "&", "{", null),
+                // PT: Shift=*, AltGr=[
+                kbAltGr(0x25, "8", "*", "[", null),
+                // PT: Shift=(, AltGr=]
+                kbAltGr(0x26, "9", "(", "]", null),
+                // PT: Shift=), AltGr=}
+                kbAltGr(0x27, "0", ")", "}", null),
+                // PT: Shift=?, AltGr=\
+                kb(0x2D, "'", "?", "\\", null),
+                // PT: main=«, Shift=»
+                kb(0x2E, "«", "»", null, null),
+                kbMod(0x2A, "⌫")
+            };
+        }
+
+        @Override
+        public @NonNull KeyBinding[] getQwertyRow1Mappings() {
+            return new KeyBinding[] {
+                kbMod(0x2B, "Tab"),
+                kbLetter(0x14, "Q"),
+                kbLetter(0x1A, "W"),
+                // PT: AltGr+E = €
+                kbAltGrLetter(0x08, "E", "€"),
+                kbLetter(0x15, "R"),
+                kbLetter(0x17, "T"),
+                kbLetter(0x1C, "Y"),
+                kbLetter(0x18, "U"),
+                kbLetter(0x0C, "I"),
+                kbLetter(0x12, "O"),
+                kbLetter(0x13, "P"),
+                // PT: main=+, Shift=*, AltGr=[
+                kb(0x2F, "+", "*", null, null),
+                // PT: main=´, Shift=`
+                kb(0x30, "´", "`", null, null),
+                kbMod(0x28, "Enter")
+            };
+        }
+
+        @Override
+        public @NonNull KeyBinding[] getQwertyRow2Mappings() {
+            return new KeyBinding[] {
+                kbLetter(0x04, "A"),
+                kbLetter(0x16, "S"),
+                kbLetter(0x07, "D"),
+                // PT: AltGr+F = {
+                kbLetter(0x09, "F"),
+                kbLetter(0x0A, "G"),
+                kbLetter(0x0B, "H"),
+                kbLetter(0x0D, "J"),
+                kbLetter(0x0E, "K"),
+                kbLetter(0x0F, "L"),
+                // PT: main=ç, Shift=Ç
+                kb(0x33, "ç", "Ç", null, null),
+                // PT: main=º, Shift=ª
+                kb(0x34, "º", "ª", null, null),
+                // PT: main=~
+                kb(0x31, "~", "^", null, null),
+                kbMod(0x28, "Enter")
+            };
+        }
+
+        @Override
+        public @NonNull KeyBinding[] getQwertyRow3Mappings() {
+            return new KeyBinding[] {
+                kbMod(0xE1, "Shift"),
+                // PT: </\> key next to left Shift
+                kb(0x64, "<", ">", null, null),
+                kbLetter(0x1D, "Z"),
+                kbLetter(0x1B, "X"),
+                kbLetter(0x06, "C"),
+                kbLetter(0x19, "V"),
+                kbLetter(0x05, "B"),
+                kbLetter(0x11, "N"),
+                kbLetter(0x10, "M"),
+                // PT: Shift=;
+                kb(0x36, ",", ";", null, null),
+                // PT: Shift=:
+                kb(0x37, ".", ":", null, null),
+                // PT: Shift=_
+                kb(0x38, "-", "_", null, null),
+                kbMod(0xE5, "Shift")
+            };
+        }
+
+        @Override
+        public @NonNull KeyBinding[] getBottomRowMappings() {
+            return new KeyBinding[] {
+                kbMod(0xE0, "Ctrl"),
+                kbMod(0xE3, "Win"),
+                kbMod(0xE2, "Alt"),
+                kbSpace(),
+                kbMod(0xE6, "AltGr"),
+                kbMod(0xE7, "Win"),
+                kbMod(0x65, "Menu"),
+                kbMod(0xE4, "Ctrl"),
+                kbMod(0x50, "Left"),
+                kbMod(0x52, "Up"),
+                kbMod(0x4F, "Right"),
+                kbMod(0x51, "Down")
+            };
+        }
+    },
+
     ES_SPAIN_QWERTY {
         @Override
         public @NonNull KeyBinding[] getNumberRowMappings() {
@@ -1161,6 +1386,338 @@ public enum BasicKeyboardLayout {
                 kbAltGrLetter(0x10, "M", "µ"),
                 kb(0x36, ",", ";", null, null),
                 kb(0x37, ".", ":", null, null),
+                kb(0x38, "-", "_", null, null),
+                kbMod(0xE5, "Shift")
+            };
+        }
+
+        @Override
+        public @NonNull KeyBinding[] getBottomRowMappings() {
+            return new KeyBinding[] {
+                kbMod(0xE0, "Ctrl"),
+                kbMod(0xE3, "Win"),
+                kbMod(0xE2, "Alt"),
+                kbSpace(),
+                kbMod(0xE6, "AltGr"),
+                kbMod(0xE7, "Win"),
+                kbMod(0x65, "Menu"),
+                kbMod(0xE4, "Ctrl"),
+                kbMod(0x50, "Left"),
+                kbMod(0x52, "Up"),
+                kbMod(0x4F, "Right"),
+                kbMod(0x51, "Down")
+            };
+        }
+    },
+
+    CH_QWERTZ {
+        @Override
+        public @NonNull KeyBinding[] getNumberRowMappings() {
+            return new KeyBinding[] {
+                // CH: main=§, Shift=°
+                kb(0x35, "§", "°", null, null),
+                kb(0x1E, "1", "+", null, null),
+                // CH: Shift=", AltGr=²
+                kbAltGr(0x1F, "2", "\"", "²", null),
+                // CH: Shift=*, AltGr=³
+                kbAltGr(0x20, "3", "*", "³", null),
+                // CH: Shift=ç, AltGr=ⁿ (use ₣ as alt)
+                kb(0x21, "4", "ç", null, null),
+                kb(0x22, "5", "%", null, null),
+                // CH: Shift=&
+                kb(0x23, "6", "&", null, null),
+                // CH: Shift=/
+                kb(0x24, "7", "/", null, null),
+                // CH: Shift=(
+                kb(0x25, "8", "(", null, null),
+                // CH: Shift=)
+                kb(0x26, "9", ")", null, null),
+                // CH: Shift==
+                kb(0x27, "0", "=", null, null),
+                // CH: main=', Shift=?, AltGr=|
+                kbAltGr(0x2D, "'", "?", "|", null),
+                // CH: main=^, Shift=`
+                kb(0x2E, "^", "`", null, null),
+                kbMod(0x2A, "⌫")
+            };
+        }
+
+        @Override
+        public @NonNull KeyBinding[] getQwertyRow1Mappings() {
+            return new KeyBinding[] {
+                kbMod(0x2B, "Tab"),
+                kbLetter(0x14, "Q"),
+                kbLetter(0x1A, "W"),
+                kbLetter(0x08, "E"),
+                kbLetter(0x15, "R"),
+                kbLetter(0x17, "T"),
+                // CH: Z (not Y)
+                kbLetter(0x1C, "Z"),
+                kbLetter(0x18, "U"),
+                kbLetter(0x0C, "I"),
+                kbLetter(0x12, "O"),
+                kbLetter(0x13, "P"),
+                // CH: main=ü, AltGr=[
+                kb(0x2F, "ü", "Ü", null, null),
+                // CH: main=¨ (dead), AltGr=]
+                kbAltGr(0x30, "¨", "!", "]", null),
+                kbMod(0x28, "Enter")
+            };
+        }
+
+        @Override
+        public @NonNull KeyBinding[] getQwertyRow2Mappings() {
+            return new KeyBinding[] {
+                kbLetter(0x04, "A"),
+                kbLetter(0x16, "S"),
+                kbLetter(0x07, "D"),
+                kbLetter(0x09, "F"),
+                kbLetter(0x0A, "G"),
+                kbLetter(0x0B, "H"),
+                kbLetter(0x0D, "J"),
+                kbLetter(0x0E, "K"),
+                kbLetter(0x0F, "L"),
+                // CH: main=ö
+                kb(0x33, "ö", "Ö", null, null),
+                // CH: main=ä
+                kb(0x34, "ä", "Ä", null, null),
+                // CH: main=$, AltGr=}
+                kbAltGr(0x31, "$", "£", "}", null),
+                kbMod(0x28, "Enter")
+            };
+        }
+
+        @Override
+        public @NonNull KeyBinding[] getQwertyRow3Mappings() {
+            return new KeyBinding[] {
+                kbMod(0xE1, "Shift"),
+                // CH: </\> key, AltGr=\
+                kb(0x64, "<", ">", null, null),
+                // CH: Y (not Z)
+                kbLetter(0x1D, "Y"),
+                kbLetter(0x1B, "X"),
+                kbLetter(0x06, "C"),
+                kbLetter(0x19, "V"),
+                kbLetter(0x05, "B"),
+                kbLetter(0x11, "N"),
+                // CH: AltGr+M = µ
+                kbAltGrLetter(0x10, "M", "µ"),
+                // CH: Shift=;
+                kb(0x36, ",", ";", null, null),
+                // CH: Shift=:
+                kb(0x37, ".", ":", null, null),
+                // CH: Shift=_
+                kb(0x38, "-", "_", null, null),
+                kbMod(0xE5, "Shift")
+            };
+        }
+
+        @Override
+        public @NonNull KeyBinding[] getBottomRowMappings() {
+            return new KeyBinding[] {
+                kbMod(0xE0, "Ctrl"),
+                kbMod(0xE3, "Win"),
+                kbMod(0xE2, "Alt"),
+                kbSpace(),
+                kbMod(0xE6, "AltGr"),
+                kbMod(0xE7, "Win"),
+                kbMod(0x65, "Menu"),
+                kbMod(0xE4, "Ctrl"),
+                kbMod(0x50, "Left"),
+                kbMod(0x52, "Up"),
+                kbMod(0x4F, "Right"),
+                kbMod(0x51, "Down")
+            };
+        }
+    },
+
+    NORDIC_QWERTY {
+        @Override
+        public @NonNull KeyBinding[] getNumberRowMappings() {
+            return new KeyBinding[] {
+                // Nordic: main=§, Shift=½
+                kb(0x35, "§", "½", null, null),
+                kb(0x1E, "1", "!", null, null),
+                kb(0x1F, "2", "\"", null, null),
+                kb(0x20, "3", "#", null, null),
+                // Nordic: Shift=¤
+                kb(0x21, "4", "¤", null, null),
+                kb(0x22, "5", "%", null, null),
+                kb(0x23, "6", "&", null, null),
+                kb(0x24, "7", "/", null, null),
+                kb(0x25, "8", "(", null, null),
+                kb(0x26, "9", ")", null, null),
+                kb(0x27, "0", "=", null, null),
+                kb(0x2D, "+", "?", null, null),
+                kb(0x2E, "´", "`", null, null),
+                kbMod(0x2A, "⌫")
+            };
+        }
+
+        @Override
+        public @NonNull KeyBinding[] getQwertyRow1Mappings() {
+            return new KeyBinding[] {
+                kbMod(0x2B, "Tab"),
+                kbLetter(0x14, "Q"),
+                kbLetter(0x1A, "W"),
+                // Nordic: AltGr+E = €
+                kbAltGrLetter(0x08, "E", "€"),
+                kbLetter(0x15, "R"),
+                kbLetter(0x17, "T"),
+                kbLetter(0x1C, "Y"),
+                kbLetter(0x18, "U"),
+                kbLetter(0x0C, "I"),
+                kbLetter(0x12, "O"),
+                kbLetter(0x13, "P"),
+                kb(0x2F, "å", "Å", null, null),
+                // Nordic: main=¨ (dead), AltGr=~
+                kbAltGr(0x30, "¨", "^", "~", null),
+                kbMod(0x28, "Enter")
+            };
+        }
+
+        @Override
+        public @NonNull KeyBinding[] getQwertyRow2Mappings() {
+            return new KeyBinding[] {
+                kbLetter(0x04, "A"),
+                kbLetter(0x16, "S"),
+                kbLetter(0x07, "D"),
+                kbLetter(0x09, "F"),
+                kbLetter(0x0A, "G"),
+                kbLetter(0x0B, "H"),
+                kbLetter(0x0D, "J"),
+                kbLetter(0x0E, "K"),
+                kbLetter(0x0F, "L"),
+                kb(0x33, "æ", "Æ", null, null),
+                kb(0x34, "ø", "Ø", null, null),
+                kb(0x31, "'", "*", null, null),
+                kbMod(0x28, "Enter")
+            };
+        }
+
+        @Override
+        public @NonNull KeyBinding[] getQwertyRow3Mappings() {
+            return new KeyBinding[] {
+                kbMod(0xE1, "Shift"),
+                kb(0x64, "<", ">", null, null),
+                kbLetter(0x1D, "Z"),
+                kbLetter(0x1B, "X"),
+                kbLetter(0x06, "C"),
+                kbLetter(0x19, "V"),
+                kbLetter(0x05, "B"),
+                kbLetter(0x11, "N"),
+                kbLetter(0x10, "M"),
+                kb(0x36, ",", ";", null, null),
+                kb(0x37, ".", ":", null, null),
+                kb(0x38, "-", "_", null, null),
+                kbMod(0xE5, "Shift")
+            };
+        }
+
+        @Override
+        public @NonNull KeyBinding[] getBottomRowMappings() {
+            return new KeyBinding[] {
+                kbMod(0xE0, "Ctrl"),
+                kbMod(0xE3, "Win"),
+                kbMod(0xE2, "Alt"),
+                kbSpace(),
+                kbMod(0xE6, "AltGr"),
+                kbMod(0xE7, "Win"),
+                kbMod(0x65, "Menu"),
+                kbMod(0xE4, "Ctrl"),
+                kbMod(0x50, "Left"),
+                kbMod(0x52, "Up"),
+                kbMod(0x4F, "Right"),
+                kbMod(0x51, "Down")
+            };
+        }
+    },
+
+    CA_QWERTY {
+        @Override
+        public @NonNull KeyBinding[] getNumberRowMappings() {
+            return new KeyBinding[] {
+                // Canadian CSA: main=#, Shift=|
+                kb(0x35, "#", "|", null, null),
+                // CA: Shift=1
+                kb(0x1E, "1", "!", null, null),
+                // CA: Shift=@ (double quote)
+                kb(0x1F, "2", "\"", null, null),
+                // CA: Shift=?
+                kb(0x20, "3", "/", null, null),
+                // CA: Shift=(
+                kb(0x21, "4", "(", null, null),
+                // CA: Shift=)
+                kb(0x22, "5", ")", null, null),
+                // CA: Shift==
+                kb(0x23, "6", "=", null, null),
+                // CA: Shift=*
+                kb(0x24, "7", "*", null, null),
+                // CA: Shift=-
+                kb(0x25, "8", "'", null, null),
+                // CA: Shift+_
+                kb(0x26, "9", "+", null, null),
+                // CA: Shift=\
+                kb(0x27, "0", "\\", null, null),
+                kb(0x2D, "^", "¨", null, null),
+                kb(0x2E, "ç", "Ç", null, null),
+                kbMod(0x2A, "⌫")
+            };
+        }
+
+        @Override
+        public @NonNull KeyBinding[] getQwertyRow1Mappings() {
+            return new KeyBinding[] {
+                kbMod(0x2B, "Tab"),
+                kbLetter(0x14, "Q"),
+                kbLetter(0x1A, "W"),
+                kbLetter(0x08, "E"),
+                kbLetter(0x15, "R"),
+                kbLetter(0x17, "T"),
+                kbLetter(0x1C, "Y"),
+                kbLetter(0x18, "U"),
+                kbLetter(0x0C, "I"),
+                kbLetter(0x12, "O"),
+                kbLetter(0x13, "P"),
+                kb(0x2F, "é", "É", null, null),
+                kb(0x30, "è", "È", null, null),
+                kbMod(0x28, "Enter")
+            };
+        }
+
+        @Override
+        public @NonNull KeyBinding[] getQwertyRow2Mappings() {
+            return new KeyBinding[] {
+                kbLetter(0x04, "A"),
+                kbLetter(0x16, "S"),
+                kbLetter(0x07, "D"),
+                kbLetter(0x09, "F"),
+                kbLetter(0x0A, "G"),
+                kbLetter(0x0B, "H"),
+                kbLetter(0x0D, "J"),
+                kbLetter(0x0E, "K"),
+                kbLetter(0x0F, "L"),
+                kb(0x33, ";", ":", null, null),
+                kb(0x34, "à", "À", null, null),
+                kb(0x32, "ù", "Ù", null, null),
+                kbMod(0x28, "Enter")
+            };
+        }
+
+        @Override
+        public @NonNull KeyBinding[] getQwertyRow3Mappings() {
+            return new KeyBinding[] {
+                kbMod(0xE1, "Shift"),
+                kb(0x64, "«", "»", null, null),
+                kbLetter(0x1D, "Z"),
+                kbLetter(0x1B, "X"),
+                kbLetter(0x06, "C"),
+                kbLetter(0x19, "V"),
+                kbLetter(0x05, "B"),
+                kbLetter(0x11, "N"),
+                kbLetter(0x10, "M"),
+                kb(0x36, ",", "<", null, null),
+                kb(0x37, ".", ">", null, null),
                 kb(0x38, "-", "_", null, null),
                 kbMod(0xE5, "Shift")
             };

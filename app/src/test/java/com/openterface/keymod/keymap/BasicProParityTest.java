@@ -52,6 +52,11 @@ public class BasicProParityTest {
         BASIC.put(LayoutId.BE, BasicKeyboardLayout.BE_AZERTY);
         BASIC.put(LayoutId.JP, BasicKeyboardLayout.JP_JIS);
         BASIC.put(LayoutId.DK, BasicKeyboardLayout.DK_QWERTY);
+        BASIC.put(LayoutId.PT, BasicKeyboardLayout.PT_QWERTY);
+        BASIC.put(LayoutId.AU, BasicKeyboardLayout.AU_QWERTY);
+        BASIC.put(LayoutId.CH, BasicKeyboardLayout.CH_QWERTZ);
+        BASIC.put(LayoutId.NORDIC, BasicKeyboardLayout.NORDIC_QWERTY);
+        BASIC.put(LayoutId.CA, BasicKeyboardLayout.CA_QWERTY);
     }
 
     private static final Layer[] LAYERS = {Layer.BASE, Layer.SHIFT, Layer.ALTGR};

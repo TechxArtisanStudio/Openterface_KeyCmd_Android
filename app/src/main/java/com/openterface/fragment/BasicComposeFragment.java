@@ -165,20 +165,29 @@ public class BasicComposeFragment extends Fragment implements ImeSavedTextFragme
     private static final long PROBE_VALIDITY_MS = 24 * 60 * 60 * 1000L; // 24 hours
     /** Group 1 result from simple probe: "qwerty", "azerty", or "qwertz" */
     private String probeGroup1Result;
+    /** Pending text to send after layout probe completes */
+    private String probePendingText;
+    /** Whether editor buffer should be cleared after send */
+    private boolean probeEditorIsSourceBuffer;
 
     private String getLayoutDisplayName(BasicKeyboardLayout layout) {
         if (layout == null) return "Unknown";
         switch (layout) {
-            case US_QWERTY: return "US QWERTY";
-            case UK_QWERTY: return "UK QWERTY";
-            case IT_QWERTY: return "IT QWERTY";
-            case ES_LATAM_QWERTY: return "ES (Latin America)";
-            case ES_SPAIN_QWERTY: return "ES (Spain)";
-            case DE_QWERTZ: return "DE QWERTZ";
-            case FR_AZERTY: return "FR AZERTY";
-            case BE_AZERTY: return "BE AZERTY";
-            case JP_JIS: return "JP JIS";
-            case DK_QWERTY: return "DK QWERTY";
+            case US_QWERTY: return "English (US) ANSI";
+            case UK_QWERTY: return "English (UK) ISO";
+            case IT_QWERTY: return "Italian (IT) ISO";
+            case ES_LATAM_QWERTY: return "Spanish (LatAm) ISO";
+            case ES_SPAIN_QWERTY: return "Spanish (ES) ISO";
+            case DE_QWERTZ: return "German (DE) ISO";
+            case FR_AZERTY: return "French (FR) ISO";
+            case BE_AZERTY: return "French (BE) ISO";
+            case JP_JIS: return "Japanese (JP) JIS";
+            case DK_QWERTY: return "Danish (DK) ISO";
+            case PT_QWERTY: return "Portuguese (PT) ISO";
+            case AU_QWERTY: return "English (AU) ISO";
+            case CH_QWERTZ: return "German (CH) ISO";
+            case NORDIC_QWERTY: return "Nordic (NO/SE/FI) ISO";
+            case CA_QWERTY: return "English (CA) ISO";
             default: return layout.name();
         }
     }
@@ -225,11 +234,20 @@ public class BasicComposeFragment extends Fragment implements ImeSavedTextFragme
             case BE: return getString(R.string.km_pro_layout_be);
             case JP: return getString(R.string.km_pro_layout_jp);
             case DK: return getString(R.string.km_pro_layout_dk);
+            case PT: return getString(R.string.km_pro_layout_pt);
+            case AU: return getString(R.string.km_pro_layout_au);
+            case CH: return getString(R.string.km_pro_layout_ch);
+            case NORDIC: return getString(R.string.km_pro_layout_nordic);
+            case CA: return getString(R.string.km_pro_layout_ca);
             default: return id.displayName();
         }
     }
 
     private void showLayoutProbeVerifyDialog(MainActivity ma, ConnectionManager cm, String text, boolean editorIsSourceBuffer) {
+        // Save pending text for after probe completes
+        probePendingText = text;
+        probeEditorIsSourceBuffer = editorIsSourceBuffer;
+
         View dialogView = getLayoutInflater().inflate(R.layout.dialog_layout_probe_initial, null);
         new MaterialAlertDialogBuilder(requireContext())
                 .setTitle(R.string.layout_probe_verify_title)
@@ -238,7 +256,7 @@ public class BasicComposeFragment extends Fragment implements ImeSavedTextFragme
                     sendProbeAndShowSelection(ma, cm, text, editorIsSourceBuffer);
                 })
                 .setNegativeButton(R.string.layout_probe_verify_skip, (dialog, which) -> {
-                    startSend(ma, cm, text, editorIsSourceBuffer, false);
+                    sendBufferAfterGate(ma, cm, text, editorIsSourceBuffer);
                 })
                 .setCancelable(false)
                 .show();
@@ -667,6 +685,14 @@ public class BasicComposeFragment extends Fragment implements ImeSavedTextFragme
                 Toast.LENGTH_SHORT).show();
 
         LayoutProbeHelper.sendBackspaces(requireContext(), cm);
+
+        // Continue with send flow after layout selection
+        MainActivity ma = mainActivity();
+        if (ma != null && probePendingText != null) {
+            sendBufferAfterGate(ma, cm, probePendingText, probeEditorIsSourceBuffer);
+            // Clear pending text after use
+            probePendingText = null;
+        }
     }
 
     private void onLayoutProbeRecheckClicked() {
@@ -696,7 +722,12 @@ public class BasicComposeFragment extends Fragment implements ImeSavedTextFragme
                 BasicKeyboardLayout.FR_AZERTY,
                 BasicKeyboardLayout.BE_AZERTY,
                 BasicKeyboardLayout.JP_JIS,
-                BasicKeyboardLayout.DK_QWERTY
+                BasicKeyboardLayout.DK_QWERTY,
+                BasicKeyboardLayout.PT_QWERTY,
+                BasicKeyboardLayout.AU_QWERTY,
+                BasicKeyboardLayout.CH_QWERTZ,
+                BasicKeyboardLayout.NORDIC_QWERTY,
+                BasicKeyboardLayout.CA_QWERTY
         };
         // Mirrors layoutOrder 1:1 so the KM Pro preference can be updated in lockstep.
         final LayoutId[] kmProLayoutIds = {
@@ -709,7 +740,12 @@ public class BasicComposeFragment extends Fragment implements ImeSavedTextFragme
                 LayoutId.FR,
                 LayoutId.BE,
                 LayoutId.JP,
-                LayoutId.DK
+                LayoutId.DK,
+                LayoutId.PT,
+                LayoutId.AU,
+                LayoutId.CH,
+                LayoutId.NORDIC,
+                LayoutId.CA
         };
 
         final String[] displayNames = new String[layoutOrder.length];

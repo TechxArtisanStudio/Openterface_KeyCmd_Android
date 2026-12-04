@@ -167,7 +167,12 @@ public class KeyboardMouseSettingsFragment extends Fragment {
                     BasicKeyboardLayout.FR_AZERTY,
                     BasicKeyboardLayout.BE_AZERTY,
                     BasicKeyboardLayout.JP_JIS,
-                    BasicKeyboardLayout.DK_QWERTY
+                    BasicKeyboardLayout.DK_QWERTY,
+                    BasicKeyboardLayout.PT_QWERTY,
+                    BasicKeyboardLayout.AU_QWERTY,
+                    BasicKeyboardLayout.CH_QWERTZ,
+                    BasicKeyboardLayout.NORDIC_QWERTY,
+                    BasicKeyboardLayout.CA_QWERTY
             };
 
             int[] stringResIds = {
@@ -180,7 +185,12 @@ public class KeyboardMouseSettingsFragment extends Fragment {
                     R.string.settings_km_basic_layout_fr,
                     R.string.settings_km_basic_layout_be,
                     R.string.settings_km_basic_layout_jp,
-                    R.string.settings_km_basic_layout_dk
+                    R.string.settings_km_basic_layout_dk,
+                    R.string.settings_km_basic_layout_pt,
+                    R.string.settings_km_basic_layout_au,
+                    R.string.settings_km_basic_layout_ch,
+                    R.string.settings_km_basic_layout_nordic,
+                    R.string.settings_km_basic_layout_ca
             };
             String[] displayNames = new String[layoutOrder.length];
             for (int i = 0; i < displayNames.length; i++) {

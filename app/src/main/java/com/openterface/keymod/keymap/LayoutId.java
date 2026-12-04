@@ -31,7 +31,12 @@ public enum LayoutId {
     FR("fr", "FR AZERTY", R.string.km_pro_layout_fr, true),
     BE("be", "BE AZERTY", R.string.km_pro_layout_be, true),
     JP("jp", "JP JIS", R.string.km_pro_layout_jp, true),
-    DK("dk", "DK QWERTY", R.string.km_pro_layout_dk, true);
+    DK("dk", "DK QWERTY", R.string.km_pro_layout_dk, true),
+    PT("pt", "PT QWERTY", R.string.km_pro_layout_pt, true),
+    AU("au", "AU QWERTY", R.string.km_pro_layout_au, true),
+    CH("ch", "CH QWERTZ", R.string.km_pro_layout_ch, true),
+    NORDIC("nordic", "NORDIC QWERTY", R.string.km_pro_layout_nordic, true),
+    CA("ca", "CA QWERTY", R.string.km_pro_layout_ca, false);
 
     private final String prefId;
     private final String displayName;
@@ -93,9 +98,16 @@ public enum LayoutId {
         ALIASES.put("es_latam", ES_LATAM);
         ALIASES.put("de_de", DE);
         ALIASES.put("de-de", DE);
-        ALIASES.put("de_ch", DE);
+        ALIASES.put("de_ch", CH);
+        ALIASES.put("de-ch", CH);
         ALIASES.put("fr_fr", FR);
         ALIASES.put("fr-fr", FR);
+        ALIASES.put("fr_ch", CH);
+        ALIASES.put("fr-ch", CH);
+        ALIASES.put("fr_ca", CA);
+        ALIASES.put("fr-ca", CA);
+        ALIASES.put("fr_be", BE);
+        ALIASES.put("fr-be", BE);
         ALIASES.put("be_be", BE);
         ALIASES.put("be-be", BE);
         ALIASES.put("ja", JP);
@@ -104,6 +116,24 @@ public enum LayoutId {
         ALIASES.put("da", DK);
         ALIASES.put("da_dk", DK);
         ALIASES.put("da-dk", DK);
+        ALIASES.put("pt", PT);
+        ALIASES.put("pt_pt", PT);
+        ALIASES.put("pt-pt", PT);
+        ALIASES.put("pt_br", PT);
+        ALIASES.put("pt-br", PT);
+        ALIASES.put("en_au", AU);
+        ALIASES.put("en-au", AU);
+        ALIASES.put("en_ca", CA);
+        ALIASES.put("en-ca", CA);
+        ALIASES.put("sv", NORDIC);
+        ALIASES.put("sv_se", NORDIC);
+        ALIASES.put("sv-se", NORDIC);
+        ALIASES.put("no", NORDIC);
+        ALIASES.put("no_no", NORDIC);
+        ALIASES.put("no-no", NORDIC);
+        ALIASES.put("fi", NORDIC);
+        ALIASES.put("fi_fi", NORDIC);
+        ALIASES.put("fi-fi", NORDIC);
     }
 
     /** All layout ids in picker order. */
