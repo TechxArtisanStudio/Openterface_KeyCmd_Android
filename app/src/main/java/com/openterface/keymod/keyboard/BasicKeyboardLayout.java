@@ -948,24 +948,24 @@ public enum BasicKeyboardLayout {
                 kb(0x1E, "1", "!", null, null),
                 // PT: Shift=", AltGr=@
                 kbAltGr(0x1F, "2", "\"", "@", null),
-                // PT: Shift=£, AltGr=#
-                kbAltGr(0x20, "3", "£", "#", null),
+                // PT: Shift=#, AltGr=£
+                kbAltGr(0x20, "3", "#", "£", null),
                 // PT: Shift=$, AltGr=§
                 kbAltGr(0x21, "4", "$", "§", null),
-                // PT: Shift=%
-                kb(0x22, "5", "%", null, null),
-                // PT: Shift=/
-                kb(0x23, "6", "/", null, null),
-                // PT: Shift=&, AltGr={
-                kbAltGr(0x24, "7", "&", "{", null),
-                // PT: Shift=*, AltGr=[
-                kbAltGr(0x25, "8", "*", "[", null),
-                // PT: Shift=(, AltGr=]
-                kbAltGr(0x26, "9", "(", "]", null),
-                // PT: Shift=), AltGr=}
-                kbAltGr(0x27, "0", ")", "}", null),
-                // PT: Shift=?, AltGr=\
-                kb(0x2D, "'", "?", "\\", null),
+                // PT: Shift=%, AltGr=€
+                kbAltGr(0x22, "5", "%", "€", null),
+                // PT: Shift=&
+                kb(0x23, "6", "&", null, null),
+                // PT: Shift=/, AltGr={
+                kbAltGr(0x24, "7", "/", "{", null),
+                // PT: Shift=(, AltGr=[
+                kbAltGr(0x25, "8", "(", "[", null),
+                // PT: Shift=), AltGr=]
+                kbAltGr(0x26, "9", ")", "]", null),
+                // PT: Shift==, AltGr=}
+                kbAltGr(0x27, "0", "=", "}", null),
+                // PT: Shift=?
+                kb(0x2D, "'", "?", null, null),
                 // PT: main=«, Shift=»
                 kb(0x2E, "«", "»", null, null),
                 kbMod(0x2A, "⌫")
@@ -987,10 +987,10 @@ public enum BasicKeyboardLayout {
                 kbLetter(0x0C, "I"),
                 kbLetter(0x12, "O"),
                 kbLetter(0x13, "P"),
-                // PT: main=+, Shift=*, AltGr=[
-                kb(0x2F, "+", "*", null, null),
-                // PT: main=´, Shift=`
-                kb(0x30, "´", "`", null, null),
+                // PT: main=+, Shift=*, AltGr=¨
+                kbAltGr(0x2F, "+", "*", "¨", null),
+                // PT: main=´, Shift=`, AltGr=^
+                kbAltGr(0x30, "´", "`", "^", null),
                 kbMod(0x28, "Enter")
             };
         }
@@ -1001,18 +1001,17 @@ public enum BasicKeyboardLayout {
                 kbLetter(0x04, "A"),
                 kbLetter(0x16, "S"),
                 kbLetter(0x07, "D"),
-                // PT: AltGr+F = {
                 kbLetter(0x09, "F"),
                 kbLetter(0x0A, "G"),
                 kbLetter(0x0B, "H"),
                 kbLetter(0x0D, "J"),
                 kbLetter(0x0E, "K"),
                 kbLetter(0x0F, "L"),
-                // PT: main=ç, Shift=Ç
-                kb(0x33, "ç", "Ç", null, null),
+                // PT: ç key, like other letter keys
+                kbLetter(0x33, "ç"),
                 // PT: main=º, Shift=ª
                 kb(0x34, "º", "ª", null, null),
-                // PT: main=~
+                // PT: main=~, Shift=^
                 kb(0x31, "~", "^", null, null),
                 kbMod(0x28, "Enter")
             };
