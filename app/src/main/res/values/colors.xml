@@ -165,6 +165,8 @@
 
     <!-- Pairing & Security destructive actions and error text -->
     <color name="pairing_destructive">#FFD32F2F</color>
+    <!-- One-time invite code: confirmation text and check icon. -->
+    <color name="pairing_success">#FF2E7D32</color>
 
     <!-- Rename Device (iOS-style sheet) -->
     <color name="rename_cancel_pill_bg">#FFE9E9EB</color>

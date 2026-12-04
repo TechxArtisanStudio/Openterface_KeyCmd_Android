@@ -1894,17 +1894,27 @@ by TechxArtisan</string>
     <!-- Pairing &amp; Security -->
     <string name="pairing_security_title">Pairing &amp; Security</string>
     <string name="pairing_paired_phones">Paired phones: %1$d of %2$d</string>
+    <string name="pairing_paired_phones_over_limit">Paired phones: %1$d</string>
     <string name="pairing_paired_phones_unknown">Paired phones: —</string>
+    <string name="pairing_status_unknown_hint">Could not read the paired-phone table from the device.</string>
+    <string name="pairing_usb_no_readback">Over USB this device applies pairing commands but never sends the result back, so the PIN and the paired-phone table can only be read over Bluetooth.</string>
     <string name="pairing_slot_full">Pairing slot is full</string>
+    <string name="pairing_bonds_over_limit">The device stores %1$d bonded phones but only allows %2$d: leftover records from earlier pairings. Only Reset Pairing clears them.</string>
     <string name="pairing_slots_hint">Only one phone can be paired by default. More slots can be configured over USB.</string>
+    <string name="pairing_raise_slot_limit">Raise pairing limit to 2</string>
+    <string name="pairing_raise_slot_setting">Setting the pairing limit…</string>
+    <string name="pairing_raise_slot_done">Pairing limit raised to 2.</string>
+    <string name="pairing_raise_slot_failed">Could not raise the pairing limit: %1$s</string>
+    <string name="pairing_raise_slot_usb_only">Raising the pairing limit needs the USB connection. Connect over USB and try again.</string>
     <string name="pairing_pin_title">Pairing PIN</string>
-    <string name="pairing_pin_hint">Read from the device over Bluetooth or USB. It applies the next time a phone pairs.</string>
+    <string name="pairing_pin_hint">Read from the device over Bluetooth. It applies the next time a phone pairs.</string>
     <string name="pairing_pin_unknown">------</string>
+    <string name="pairing_pin_usb_unreadable">Not readable over USB</string>
     <string name="pairing_pin_show">Show PIN</string>
     <string name="pairing_pin_hide">Hide PIN</string>
     <string name="pairing_pin_copy">Copy</string>
     <string name="pairing_pin_share">Share PIN</string>
-    <string name="pairing_pin_copied">Pairing PIN copied</string>
+    <string name="pairing_pin_copied">PIN copied.</string>
     <string name="pairing_pin_share_subject">Pairing PIN</string>
     <string name="pairing_pin_share_text">Openterface pairing PIN: %1$s</string>
     <string name="pairing_pin_unavailable">PIN unavailable: %1$s</string>
@@ -1915,9 +1925,9 @@ by TechxArtisan</string>
     <string name="pairing_save">Save</string>
     <string name="pairing_saving">Saving…</string>
     <string name="pairing_fetching">Reading from device…</string>
-    <string name="pairing_pin_invalid">Enter exactly 6 digits</string>
-    <string name="pairing_pin_mismatch">The two PINs do not match</string>
-    <string name="pairing_pin_saved">Pairing PIN updated</string>
+    <string name="pairing_pin_invalid">PIN must be exactly 6 digits.</string>
+    <string name="pairing_pin_mismatch">PINs do not match.</string>
+    <string name="pairing_pin_saved">Pairing PIN updated.</string>
     <string name="pairing_forget_title">Forget Pairing on This Phone</string>
     <string name="pairing_forget_hint">This disconnects the device and clears this app\'s pairing records. Android may still remember the Bluetooth pairing, so also forget the device in Settings &gt; Bluetooth.</string>
     <string name="pairing_forget_action">Forget Pairing</string>
@@ -1927,10 +1937,63 @@ by TechxArtisan</string>
     <string name="pairing_reset_action">Reset Pairing and Restart</string>
     <string name="pairing_reset_confirm_title">Reset pairing?</string>
     <string name="pairing_reset_confirm_message">All paired phones will be erased, the PIN returns to 666666, and the device restarts.</string>
-    <string name="pairing_reset_sent">Pairing reset. The device is restarting…</string>
     <string name="pairing_reset_failed">Reset failed: %1$s</string>
     <string name="pairing_error_no_response">No response from device. Reading the PIN needs an encrypted Bluetooth link or USB.</string>
     <string name="pairing_error_save_failed">Failed to save: %1$s</string>
     <string name="pairing_error_not_connected">Not connected</string>
+    <string name="pairing_reconnecting">Reconnecting to the device…</string>
+    <!-- One-time invite code -->
+    <string name="pairing_invite_title">One-time invite code</string>
+    <string name="pairing_invite_hint">Invite another phone without revealing the permanent PIN. The code works once and expires automatically.</string>
+    <string name="pairing_invite_issue">Issue invite code</string>
+    <string name="pairing_invite_issuing">Issuing invite code…</string>
+    <string name="pairing_invite_issued">Invite code issued.</string>
+    <string name="pairing_invite_unknown">------</string>
+    <string name="pairing_invite_copy">Copy</string>
+    <string name="pairing_invite_copied">Copied</string>
+    <string name="pairing_invite_share">Share code</string>
+    <string name="pairing_invite_share_subject">One-time invite code</string>
+    <string name="pairing_invite_share_text">Openterface invite code: %1$s (single use)</string>
+    <string name="pairing_invite_expires_at_remaining">Expires %1$s · %2$s left</string>
+    <string name="pairing_invite_cancel">Cancel invite</string>
+    <string name="pairing_invite_cancelling">Cancelling invite…</string>
+    <string name="pairing_invite_cancelled">Invite cancelled.</string>
+    <string name="pairing_invite_link_released">Bluetooth released so the other phone can pair. If that phone still lists this device as paired, forget it there first — a stale pairing is reported as a wrong PIN.</string>
+    <string name="pairing_invite_expired">Invite code expired.</string>
+    <string name="pairing_invite_error_no_response">No response from the device. Its firmware may not support pairing management.</string>
+    <string name="pairing_invite_error_disconnected">Disconnected before the device responded.</string>
+    <string name="pairing_invite_error_invalid">The device returned an invalid response.</string>
+    <string name="pairing_invite_unsupported">This firmware does not support invite codes yet. Update KeyMod firmware to use this feature.</string>
+    <string name="pairing_invite_needs_bluetooth">Invite codes need a Bluetooth link: the six digits only come back in the reply from the device.</string>
+    <string name="pairing_invite_rejected">The device rejected the invite request (%1$s).</string>
+    <string name="pairing_invite_needs_two_slots">Invite codes need a pairing limit of 2 or more (this device allows %1$d); the limit can only be raised over USB.</string>
     <string name="pairing_dialog_open_error">Unable to open: %1$s</string>
+
+    <!-- Retry button: shown after a failed status/PIN fetch. -->
+    <string name="pairing_retry">Retry</string>
+
+    <!-- Unsupported firmware notice. -->
+    <string name="pairing_unsupported_firmware">This device firmware has no pairing PIN. Pairing is handled by the system Bluetooth settings.</string>
+
+    <!-- Post-reset instruction page (mirrors iOS erasedView). -->
+    <string name="pairing_erased_title">Pairing reset. Waiting for the device to restart…</string>
+    <string name="pairing_erased_pin_reset">The pairing PIN is now 666666.</string>
+    <string name="pairing_erased_before_pairing">Before pairing with another phone:</string>
+    <string name="pairing_erased_step1">1. On this phone, open Settings > Bluetooth and choose \"Forget this device\".</string>
+    <string name="pairing_erased_step2">2. On the new phone, pair the device with the factory PIN 666666.</string>
+    <string name="pairing_erased_step3">3. Change the pairing PIN right after pairing.</string>
+
+    <!-- Post-forget instruction page (mirrors iOS forgottenView). -->
+    <string name="pairing_forgotten_title">Pairing forgotten on this phone.</string>
+    <string name="pairing_forgotten_stopped">The app stopped scanning and will not reconnect automatically.</string>
+    <string name="pairing_forgotten_to_repair">To pair again with the new PIN:</string>
+    <string name="pairing_forgotten_step1">1. On this phone, open Settings > Bluetooth and choose \"Forget this device\".</string>
+    <string name="pairing_forgotten_copy">Copy</string>
+    <string name="pairing_forgotten_name_copied">Device name copied.</string>
+    <string name="pairing_forgotten_step2">2. Return to the app, scan for the device, and enter the new pairing PIN.</string>
+    <string name="pairing_forgotten_fallback">If pairing still fails, the device may still hold this phone\'s old bond. Reset pairing on the device over USB.</string>
+
+    <!-- Confirmation dialog for forget pairing. -->
+    <string name="pairing_forget_confirm_title">Forget Pairing on This Phone?</string>
+    <string name="pairing_forget_confirm_message">The app will stop reconnecting to %s. The device keeps its bond record; use \"Reset Pairing\" to free the slot.</string>
 </resources>

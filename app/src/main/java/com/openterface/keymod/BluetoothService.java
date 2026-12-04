@@ -733,9 +733,23 @@ public class BluetoothService extends Service {
             return;
         }
         stopReconnect();
-        reconnectDisposable = Observable.timer(RECONNECT_DELAY_MS, TimeUnit.MILLISECONDS)
+        // A pairing reset leaves the device with an empty table. Reconnecting right away re-pairs
+        // with this phone's still stored bond and writes a fresh record back before the empty
+        // table can even be read, so the pause is added to the normal delay.
+        long pauseMs = PairingCodeManager.reconnectPauseRemainingMs();
+        if (pauseMs > 0L) {
+            Log.i(TAG, LOG_PREFIX + "Reconnect deferred " + pauseMs + " ms: pairing reset");
+        }
+        reconnectDisposable = Observable.timer(RECONNECT_DELAY_MS + pauseMs, TimeUnit.MILLISECONDS)
                 .subscribe(
                         aLong -> {
+                            if (PairingCodeManager.isHandoverPending()) {
+                                // An invite is outstanding: the device is being handed over to
+                                // another phone. Reclaiming the link here would abort that
+                                // pairing and look like the device refusing the invite code.
+                                Log.i(TAG, LOG_PREFIX + "Reconnect skipped: invite handover in progress");
+                                return;
+                            }
                             if (connectedDevice != null && connectedDevice.getMacAddress().equals(device.getMacAddress())) {
                                 Log.v(TAG, LOG_PREFIX + "Attempting to reconnect to " + sanitizeDeviceName(device.getName()));
                                 connectToDevice(device);
@@ -844,11 +858,17 @@ public class BluetoothService extends Service {
     }
 
     @SuppressLint("CheckResult")
-    public void     sendData(byte[] keyBoardData) {
+    public void sendData(byte[] keyBoardData) {
         String packetHex = bytesToHex(keyBoardData);
         if (activeConnection == null) {
             Log.w(TAG, LOG_PREFIX + "Cannot send data: No active connection, packet=" + packetHex);
             if (connectedDevice != null) {
+                if (PairingCodeManager.isHandoverPendingFor(connectedDevice.getMacAddress())) {
+                    // A keyboard/mouse write must not reclaim a device that is being handed over:
+                    // the implicit reconnect here is what used to steal the newcomer's link back.
+                    Log.i(TAG, LOG_PREFIX + "Send skipped: invite handover in progress");
+                    return;
+                }
                 Log.v(TAG, LOG_PREFIX + "Attempting to reconnect before sending data");
                 connectToDevice(connectedDevice);
             }
@@ -931,6 +951,36 @@ public class BluetoothService extends Service {
             }
             Log.v(TAG, LOG_PREFIX + "Bluetooth disconnected");
         }
+    }
+
+    /**
+     * Rebuild the link to the same device: new GATT handle, new encryption handshake.
+     *
+     * <p>A connection can survive as a zombie after the peripheral reboots or the OS drops
+     * the link encryption: {@link #isConnected()} keeps returning true, writes are swallowed
+     * by the firmware and every request times out. Tearing the link down is the only way out,
+     * and doing it here avoids asking the user to restart the app.
+     *
+     * @return true when a reconnect was started
+     */
+    public boolean reconnectNow() {
+        RxBleDevice device = connectedDevice;
+        if (device == null) {
+            Log.w(TAG, LOG_PREFIX + "reconnectNow: no device to reconnect to");
+            return false;
+        }
+        if (PairingCodeManager.isHandoverPending()) {
+            // Same guard as scheduleReconnect: never steal the link back mid-handover.
+            Log.i(TAG, LOG_PREFIX + "reconnectNow skipped: invite handover in progress");
+            return false;
+        }
+        Log.i(TAG, LOG_PREFIX + "Rebuilding link to " + sanitizeDeviceName(device.getName())
+                + " (" + device.getMacAddress() + ")");
+        // Silent teardown: the caller keeps its session and expects the same device back.
+        // connectToDevice() emits the CONNECTING/CONNECTED pair itself.
+        teardownCurrentConnection();
+        connectToDevice(device);
+        return true;
     }
 
     /**

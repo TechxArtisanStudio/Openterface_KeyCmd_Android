@@ -86,6 +86,13 @@ public class BluetoothAutoConnectManager {
             Log.v(TAG, "Auto-connect disabled in settings");
             return;
         }
+        long pauseMs = PairingCodeManager.reconnectPauseRemainingMs();
+        if (pauseMs > 0L) {
+            // Right after a pairing reset: a link now would re-pair and refill the table we just
+            // emptied. The user reconnects by hand once the pause is over.
+            Log.i(TAG, "Auto-connect paused for " + pauseMs + " ms: pairing reset");
+            return;
+        }
         BluetoothAdapter bluetoothAdapter = BluetoothAdapter.getDefaultAdapter();
         if (bluetoothAdapter == null) {
             Log.e(TAG, "Bluetooth not supported on this device");
@@ -113,6 +120,13 @@ public class BluetoothAutoConnectManager {
         if (connectionManager == null) {
             Log.e(TAG, "ConnectionManager is null");
             notifyFailed("ConnectionManager not ready");
+            return;
+        }
+        if (PairingCodeManager.isHandoverPending()) {
+            // The device is being handed over to another phone: auto-connecting now would take
+            // the link back and drop the newcomer in the middle of its pairing.
+            Log.i(TAG, "Auto-connect skipped: invite handover in progress");
+            isConnecting = false;
             return;
         }
 

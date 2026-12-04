@@ -66,6 +66,8 @@
 
     <!-- Pairing & Security: lighter red keeps 4.5:1 contrast on #121212 surfaces. -->
     <color name="pairing_destructive">#FFFFB4AB</color>
+    <!-- One-time invite code: lighter green keeps 4.5:1 contrast on #121212 surfaces. -->
+    <color name="pairing_success">#FF81C784</color>
 
     <!-- Rename Device (iOS-style sheet) -->
     <color name="rename_cancel_pill_bg">#FF2C2C2E</color>
