@@ -9,6 +9,7 @@ import static org.junit.Assert.assertTrue;
 
 import com.openterface.keymod.hid.Ch9329InboundParser;
 
+import org.junit.After;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
@@ -38,6 +39,12 @@ import java.util.concurrent.atomic.AtomicReference;
 @Config(sdk = 28)
 public class PairingCodeManagerTest {
 
+    @After
+    public void tearDown() {
+        // The remembered invite is process-wide; keep the tests order-independent.
+        PairingCodeManager.forgetIssuedInvite();
+    }
+
     private static final String GOLDEN_READ_PIN_CMD = "57AB00220107 2C";
     private static final String GOLDEN_SET_PIN_CMD = "57AB00220704313233343536 64";
     private static final String GOLDEN_STATUS_CMD = "57AB00220103 28";
@@ -47,6 +54,17 @@ public class PairingCodeManagerTest {
     private static final String GOLDEN_STATUS_RSP = "57AB00A203000101 A9";
     private static final String GOLDEN_ACK_RSP = "57AB00A20100 A5";
     private static final String GOLDEN_ERROR_RSP = "57AB00E201E5 CA";
+
+    // One-time invite code: sub 0x0A issue, 0x0B cancel, 0x0C status.
+    private static final String GOLDEN_INVITE_ISSUE_CMD = "57AB0022030A2C01 5E";
+    private static final String GOLDEN_INVITE_CANCEL_CMD = "57AB0022010B 30";
+    private static final String GOLDEN_INVITE_STATUS_CMD = "57AB0022010C 31";
+    /** Issue response: code 448899, TTL 300 s (2C 01 little-endian). */
+    private static final String GOLDEN_INVITE_ISSUE_RSP = "57AB00A20900343438383939 2C01 24";
+    /** Status response: active, 200 s (C8 00) left. */
+    private static final String GOLDEN_INVITE_STATUS_RSP = "57AB00A2040001C800 71";
+    /** Status response: no invite outstanding. */
+    private static final String GOLDEN_INVITE_IDLE_RSP = "57AB00A20400000000 A8";
 
     /** BLE name success response — same 0xA? family, different command. */
     private static final String BLE_NAME_RSP = "57AB00A30100 A6";
@@ -232,6 +250,94 @@ public class PairingCodeManagerTest {
         assertArrayEquals(frame, pairingFrame.get());
     }
 
+    // ---------- One-time invite code ----------
+
+    @Test
+    public void buildIssueInviteCommand_isGoldenFrame() {
+        assertArrayEquals(hex(GOLDEN_INVITE_ISSUE_CMD),
+                PairingCodeManager.buildIssueInviteCommand(300));
+    }
+
+    @Test
+    public void buildIssueInviteCommand_clampsLifetime() {
+        // The firmware clamps to 30-600 s; the frame must state the effective value.
+        assertEquals(30, PairingCodeManager.clampInviteTtl(5));
+        assertEquals(600, PairingCodeManager.clampInviteTtl(3600));
+        assertEquals(300, PairingCodeManager.clampInviteTtl(300));
+        assertArrayEquals(PairingCodeManager.buildIssueInviteCommand(30),
+                PairingCodeManager.buildIssueInviteCommand(5));
+        assertArrayEquals(PairingCodeManager.buildIssueInviteCommand(600),
+                PairingCodeManager.buildIssueInviteCommand(7200));
+    }
+
+    @Test
+    public void buildCancelInviteCommand_isGoldenFrame() {
+        assertArrayEquals(hex(GOLDEN_INVITE_CANCEL_CMD),
+                PairingCodeManager.buildCancelInviteCommand());
+    }
+
+    @Test
+    public void buildReadInviteStatusCommand_isGoldenFrame() {
+        assertArrayEquals(hex(GOLDEN_INVITE_STATUS_CMD),
+                PairingCodeManager.buildReadInviteStatusCommand());
+    }
+
+    @Test
+    public void parseInviteIssueResponse_returnsCodeAndTtl() {
+        PairingCodeManager.InviteCode invite =
+                PairingCodeManager.parseInviteIssueResponse(hex(GOLDEN_INVITE_ISSUE_RSP));
+        assertNotNull(invite);
+        assertEquals("448899", invite.code);
+        assertEquals(300, invite.ttlSeconds);
+        // The code is a credential: toString must not leak it.
+        assertFalse(invite.toString().contains("448899"));
+    }
+
+    @Test
+    public void parseInviteIssueResponse_rejectsOtherResponseKinds() {
+        assertNull(PairingCodeManager.parseInviteIssueResponse(hex(GOLDEN_PIN_RSP)));
+        assertNull(PairingCodeManager.parseInviteIssueResponse(hex(GOLDEN_STATUS_RSP)));
+        assertNull(PairingCodeManager.parseInviteIssueResponse(hex(GOLDEN_ACK_RSP)));
+    }
+
+    @Test
+    public void parseInviteIssueResponse_rejectsBadChecksum() {
+        byte[] frame = hex(GOLDEN_INVITE_ISSUE_RSP);
+        frame[frame.length - 1] = 0x00;
+        assertNull(PairingCodeManager.parseInviteIssueResponse(frame));
+    }
+
+    @Test
+    public void parseInviteStatusResponse_returnsActiveAndRemaining() {
+        PairingCodeManager.InviteStatus active =
+                PairingCodeManager.parseInviteStatusResponse(hex(GOLDEN_INVITE_STATUS_RSP));
+        assertNotNull(active);
+        assertTrue(active.active);
+        assertEquals(200, active.remainingSeconds);
+    }
+
+    @Test
+    public void parseInviteStatusResponse_idleInviteIsInactive() {
+        PairingCodeManager.InviteStatus idle =
+                PairingCodeManager.parseInviteStatusResponse(hex(GOLDEN_INVITE_IDLE_RSP));
+        assertNotNull(idle);
+        assertFalse(idle.active);
+        assertEquals(0, idle.remainingSeconds);
+    }
+
+    @Test
+    public void parseInviteStatusResponse_rejectsOtherResponseKinds() {
+        assertNull(PairingCodeManager.parseInviteStatusResponse(hex(GOLDEN_STATUS_RSP)));
+        assertNull(PairingCodeManager.parseInviteStatusResponse(hex(GOLDEN_INVITE_ISSUE_RSP)));
+    }
+
+    @Test
+    public void unsupportedInviteFirmware_reportsUnsupportedStatus() {
+        // Firmware without invite support answers 0xE2 carrying ERROR_UNSUPPORTED.
+        assertEquals(PairingCodeManager.ERROR_UNSUPPORTED,
+                PairingCodeManager.parseCommandStatus(hex("57AB00E201E3 C8")));
+    }
+
     // ---------- Regression guards ----------
 
     @Test
@@ -264,6 +370,105 @@ public class PairingCodeManagerTest {
                 PairingCodeManager.buildSetPinCommand("000042"));
         assertEquals("000042", PairingCodeManager.parsePinResponse(
                 hex("57AB00A20700303030303432D1")));
+    }
+
+    // ---------- Remembered invite (reopened panel) ----------
+
+    private static final String DEVICE = "AA:BB:CC:DD:EE:FF";
+
+    @Test
+    public void rememberedInvite_survivesUntilDeadline() {
+        // The panel is rebuilt on every open; the digits must come back with it.
+        PairingCodeManager.rememberInvite(DEVICE, "448899", System.currentTimeMillis() + 60_000L);
+
+        PairingCodeManager.IssuedInvite remembered = PairingCodeManager.getIssuedInvite(DEVICE);
+        assertNotNull(remembered);
+        assertEquals("448899", remembered.code);
+        // The code is a credential: toString must not leak it.
+        assertFalse(remembered.toString().contains("448899"));
+    }
+
+    @Test
+    public void rememberedInvite_isDroppedAfterDeadline() {
+        PairingCodeManager.rememberInvite(DEVICE, "448899", System.currentTimeMillis() - 1L);
+
+        assertNull(PairingCodeManager.getIssuedInvite(DEVICE));
+    }
+
+    @Test
+    public void rememberedInvite_nullCodeOnlyRefreshesDeadline() {
+        // A status probe reports the lifetime but never the digits; refreshing must keep them.
+        PairingCodeManager.rememberInvite(DEVICE, "448899", System.currentTimeMillis() + 60_000L);
+        long extended = System.currentTimeMillis() + 120_000L;
+        PairingCodeManager.rememberInvite(DEVICE, null, extended);
+
+        PairingCodeManager.IssuedInvite remembered = PairingCodeManager.getIssuedInvite(DEVICE);
+        assertNotNull(remembered);
+        assertEquals("448899", remembered.code);
+        assertEquals(extended, remembered.deadlineMs);
+    }
+
+    @Test
+    public void rememberedInvite_doesNotLeakToAnotherDevice() {
+        // Switching devices must not show the previous device's code on the new panel.
+        PairingCodeManager.rememberInvite(DEVICE, "448899", System.currentTimeMillis() + 60_000L);
+
+        assertNull(PairingCodeManager.getIssuedInvite("11:22:33:44:55:66"));
+    }
+
+    @Test
+    public void forgetIssuedInvite_clearsMemory() {
+        PairingCodeManager.rememberInvite(DEVICE, "448899", System.currentTimeMillis() + 60_000L);
+
+        PairingCodeManager.forgetIssuedInvite();
+
+        assertNull(PairingCodeManager.getIssuedInvite(DEVICE));
+    }
+
+    @Test
+    public void handoverPending_suppressesReconnectsOnlyWhileLive() {
+        // While a code is outstanding the device is being handed over; the previous owner must
+        // not auto-reconnect and tear the newcomer's pairing down.
+        assertFalse(PairingCodeManager.isHandoverPending());
+
+        PairingCodeManager.rememberInvite(DEVICE, "448899", System.currentTimeMillis() + 60_000L);
+        assertTrue(PairingCodeManager.isHandoverPending());
+
+        PairingCodeManager.rememberInvite(DEVICE, "448899", System.currentTimeMillis() - 1L);
+        assertFalse(PairingCodeManager.isHandoverPending());
+
+        PairingCodeManager.rememberInvite(DEVICE, "448899", System.currentTimeMillis() + 60_000L);
+        PairingCodeManager.forgetIssuedInvite();
+        assertFalse(PairingCodeManager.isHandoverPending());
+    }
+
+    @Test
+    public void allowLinkReclaim_liftsTheGuardOnlyForItsWindow() throws InterruptedException {
+        // The panel releases the link on purpose, but cancelling the code still needs it back:
+        // the explicit reclaim must win over the guard, and must not stay open afterwards.
+        PairingCodeManager.rememberInvite(DEVICE, "448899", System.currentTimeMillis() + 60_000L);
+        assertTrue(PairingCodeManager.isHandoverPending());
+
+        PairingCodeManager.allowLinkReclaim(1L);
+        assertFalse(PairingCodeManager.isHandoverPending());
+        assertFalse(PairingCodeManager.isHandoverPendingFor(DEVICE));
+
+        Thread.sleep(20L);
+        assertTrue(PairingCodeManager.isHandoverPending());
+        assertTrue(PairingCodeManager.isHandoverPendingFor(DEVICE));
+    }
+
+    @Test
+    public void pauseReconnect_lastsForItsWindowOnly() {
+        // A reset empties the device's pairing table, so the reconnect that follows it would
+        // re-pair at once and write a record straight back into that table.
+        assertEquals(0L, PairingCodeManager.reconnectPauseRemainingMs());
+
+        PairingCodeManager.pauseReconnectFor(60_000L);
+        assertTrue(PairingCodeManager.reconnectPauseRemainingMs() > 30_000L);
+
+        PairingCodeManager.pauseReconnectFor(0L);
+        assertEquals(0L, PairingCodeManager.reconnectPauseRemainingMs());
     }
 
     // ---------- Helpers ----------
