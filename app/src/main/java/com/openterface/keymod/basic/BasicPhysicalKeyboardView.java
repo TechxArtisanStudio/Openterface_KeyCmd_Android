@@ -1646,6 +1646,64 @@ public class BasicPhysicalKeyboardView extends LinearLayout {
 
     private void addJpBottomRow(LinearLayout row) {
         MainActivity ma = mainActivity;
+        String os = ma != null ? ma.getTargetOs().toLowerCase(Locale.US) : "macos";
+        if ("macos".equals(os)) {
+            addJpMacBottomRow(row);
+        } else {
+            addJpWinBottomRow(row);
+        }
+    }
+
+    /**
+     * Mac JIS bottom row.
+     *
+     * <p>Mirrors the Mac JIS keyboard layout: 英数 (Eisu, HID 0x90) and カナ (Kana, HID 0x88) sit
+     * symmetrically on either side of the Space bar. 英数 switches the IME to alphanumeric
+     * (direct) input; カナ switches to kana mode. Neither 無変換 nor 変換 exists on Mac JIS.
+     */
+    private void addJpMacBottomRow(LinearLayout row) {
+        // Ctrl
+        View k0 = inflateKey(row, "Ctrl", null, null, null, 1f, 0, 0);
+        wireBottomModifier(k0, "ctrl", HID_EXT_LCTRL, parseMod("Ctrl"), parseMod("Ctrl"), () -> "Ctrl");
+
+        // ⌥ (Option / Left Alt)
+        View k1 = inflateKey(row, "⌥", null, null, null, 1f, 0, 0);
+        wireBottomModifier(k1, "alt", HID_EXT_LALT, parseMod("Alt"), parseMod("Alt"), () -> "⌥");
+
+        // 英数 — exits kana mode, enters alphanumeric direct input (HID 0x90)
+        View k2 = inflateKey(row, "英数", null, null, null, 1f, 0, 0);
+        wireKeyedRepeatOrHold(k2, 0x90, () -> false, () -> "英数");
+
+        // Space
+        View k3 = inflateKey(row, "", null, null, null, 3f, R.drawable.ic_openterface_wordmark, R.string.Space_Button);
+        applySpaceBarBrandIconLayout(k3);
+        wireKeyedRepeatOrHold(k3, 0x2C, () -> false, () -> "Space");
+
+        // カナ — enters kana mode (HID 0x88), symmetric with 英数
+        View k4 = inflateKey(row, "カナ", null, null, null, 1f, 0, 0);
+        wireKeyedRepeatOrHold(k4, 0x88, () -> false, () -> "カナ");
+
+        // ⌥ (Option / Right Alt)
+        View k5 = inflateKey(row, "⌥", null, null, null, 1f, 0, 0);
+        wireBottomModifier(k5, "alt", HID_EXT_RALT, parseMod("AltR"), parseMod("AltR"), () -> "⌥");
+
+        // Ctrl
+        View k6 = inflateKey(row, "Ctrl", null, null, null, 1f, 0, 0);
+        wireBottomModifier(k6, "ctrl", HID_EXT_RCTRL, parseMod("CtrlR"), parseMod("CtrlR"), () -> "Ctrl");
+
+        // Arrow cluster
+        row.addView(createArrowCluster(4f));
+    }
+
+    /**
+     * Windows / Linux JIS bottom row.
+     *
+     * <p>Mirrors the Windows JIS keyboard layout: 無変換 (Muhenkan, HID 0x8B), 変換 (Henkan, HID 0x8A),
+     * and カナ (Kana, HID 0x88) sit between Alt and the right-side modifiers. 英数 does not
+     * exist as a separate key — its function is merged with CapsLock.
+     */
+    private void addJpWinBottomRow(LinearLayout row) {
+        MainActivity ma = mainActivity;
         String os = ma != null ? ma.getTargetOs().toLowerCase(Locale.US) : "windows";
         boolean isWindows = "windows".equals(os);
         boolean isLinux = "linux".equals(os);
@@ -1655,7 +1713,7 @@ public class BasicPhysicalKeyboardView extends LinearLayout {
         View k0 = inflateKey(row, "Ctrl", null, null, null, 1f, 0, 0);
         wireBottomModifier(k0, "ctrl", HID_EXT_LCTRL, parseMod("Ctrl"), parseMod("Ctrl"), () -> "Ctrl");
 
-        // Win
+        // Win / Super
         View k1 = isWindows
                 ? inflateKey(row, "", null, null, null, 1f, R.drawable.ic_os_windows, R.string.km_basic_cd_windows_modifier)
                 : inflateKey(row, guiLabel, null, null, null, 1f, 0, 0);
@@ -1665,7 +1723,7 @@ public class BasicPhysicalKeyboardView extends LinearLayout {
         View k2 = inflateKey(row, "Alt", null, null, null, 1f, 0, 0);
         wireBottomModifier(k2, "alt", HID_EXT_LALT, parseMod("Alt"), parseMod("Alt"), () -> "Alt");
 
-        // 無変換
+        // 無変換 (Muhenkan — non-conversion, HID 0x8B)
         View k3 = inflateKey(row, "無変換", null, null, null, 1f, 0, 0);
         wireKeyedRepeatOrHold(k3, 0x8B, () -> false, () -> "無変換");
 
@@ -1674,25 +1732,25 @@ public class BasicPhysicalKeyboardView extends LinearLayout {
         applySpaceBarBrandIconLayout(k4);
         wireKeyedRepeatOrHold(k4, 0x2C, () -> false, () -> "Space");
 
-        // 変換
+        // 変換 (Henkan — conversion, HID 0x8A)
         View k5 = inflateKey(row, "変換", null, null, null, 1f, 0, 0);
         wireKeyedRepeatOrHold(k5, 0x8A, () -> false, () -> "変換");
 
-        // カタカナ
+        // カナ (Katakana/Kana, HID 0x88)
         View k6 = inflateKey(row, "カナ", null, null, null, 1f, 0, 0);
         wireKeyedRepeatOrHold(k6, 0x88, () -> false, () -> "カナ");
 
-        // AltGr → Alt
+        // Alt (right)
         View k7 = inflateKey(row, "Alt", null, null, null, 1f, 0, 0);
         wireBottomModifier(k7, "alt", HID_EXT_RALT, parseMod("AltR"), parseMod("AltR"), () -> "Alt");
 
-        // Menu/App
+        // Menu / App
         View k8 = isWindows
                 ? inflateKey(row, "", null, null, null, 1f, R.drawable.ic_list_alt_24, R.string.km_basic_cd_application_key)
                 : inflateKey(row, "Menu", null, null, null, 1f, 0, 0);
         wireKeyedRepeatOrHold(k8, 0x65, () -> false, () -> "Menu");
 
-        // Ctrl
+        // Ctrl (right)
         View k9 = inflateKey(row, "Ctrl", null, null, null, 1f, 0, 0);
         wireBottomModifier(k9, "ctrl", HID_EXT_RCTRL, parseMod("CtrlR"), parseMod("CtrlR"), () -> "Ctrl");
 
