@@ -169,11 +169,13 @@ public class EcmIpConfigDialogFragment extends DialogFragment
     }
 
     private void registerResponseListener() {
-        // Prefer the BluetoothService binding; fall back to the shared parser held by
-        // ConnectionManager so USB-only sessions also receive the response.
+        // Register on both paths so responses arrive whether the transport is USB or BLE.
+        // Both point at the same inbound parser in practice, but registering on both
+        // is safer and matches the pairing dialog pattern.
         if (bluetoothService != null) {
             bluetoothService.addEcmIpResponseListener(this);
-        } else if (connectionManager != null) {
+        }
+        if (connectionManager != null) {
             connectionManager.addEcmIpResponseListener(this);
         }
     }

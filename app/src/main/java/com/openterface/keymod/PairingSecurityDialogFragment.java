@@ -445,13 +445,6 @@ public class PairingSecurityDialogFragment extends DialogFragment
             showError(getString(R.string.pairing_error_not_connected));
             return;
         }
-        if (isUsbSession()) {
-            // Nothing is readable on this channel, so do not wait out a timeout that cannot be met.
-            currentPin = null;
-            updatePinDisplay();
-            showStatusUnknown();
-            return;
-        }
         showProgress(getString(R.string.pairing_fetching));
         pendingRequest = REQ_PIN;
         startTimeout(READ_TIMEOUT_MS);
@@ -462,10 +455,6 @@ public class PairingSecurityDialogFragment extends DialogFragment
 
     private void fetchStatus() {
         if (!isTransportReady()) {
-            return;
-        }
-        if (isUsbSession()) {
-            showStatusUnknown();
             return;
         }
         pendingRequest = REQ_STATUS;
@@ -484,11 +473,6 @@ public class PairingSecurityDialogFragment extends DialogFragment
      */
     private void fetchInviteStatus() {
         if (!isTransportReady() || waitingForResponse) {
-            return;
-        }
-        if (isUsbSession()) {
-            // Same one-way channel: keep whatever this session issued instead of probing.
-            revertToIssuedInvite();
             return;
         }
         silentInviteProbe = true;
@@ -790,11 +774,8 @@ public class PairingSecurityDialogFragment extends DialogFragment
             showStatusUnknown();
             return;
         }
-        // When bondCount exceeds slotLimit, "X of Y" looks like a bug (e.g. "2 of 1").
-        // Show just the count; the warning text below explains the situation.
-        pairedPhonesText.setText(status.bondCount > status.slotLimit
-                ? getString(R.string.pairing_paired_phones_over_limit, status.bondCount)
-                : getString(R.string.pairing_paired_phones, status.bondCount, status.slotLimit));
+        // Always show "X of Y" format for consistency, even when bondCount exceeds slotLimit.
+        pairedPhonesText.setText(getString(R.string.pairing_paired_phones, status.bondCount, status.slotLimit));
         slotLimit = status.slotLimit;
         bondCount = status.bondCount;
         slotWarningRow.setVisibility(status.isSlotFull() ? View.VISIBLE : View.GONE);
