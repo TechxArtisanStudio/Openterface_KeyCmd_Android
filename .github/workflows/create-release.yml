@@ -128,6 +128,7 @@ jobs:
             app/build/outputs/apk/release/*.apk
             app/build/outputs/bundle/release/*.aab
           generate_release_notes: true
+          draft: true
           make_latest: true
 
       - name: Summary
