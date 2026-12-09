@@ -87,11 +87,10 @@ public class PairingSecurityDialogFragment extends DialogFragment
     private static final long INVITE_URGENT_REMAINING_MS = 60_000L;
 
     /**
-     * Reclaiming the link for an explicit panel action. Issuing or cancelling a code needs a live
-     * link, so the handover guard is lifted for this window and the panel waits this long for the
-     * rebuilt link before it reports a disconnect.
+     * Polling config for waiting on a rebuilt BLE link. Issuing or cancelling a code needs a live
+     * link; after the firmware drops it (~400ms post-invite) the panel waits this long for the
+     * reconnection before reporting a disconnect.
      */
-    private static final long LINK_RECLAIM_WINDOW_MS = 20_000L;
     private static final long LINK_RECLAIM_POLL_MS = 500L;
     private static final int LINK_RECLAIM_POLLS = 12;
 
@@ -214,9 +213,6 @@ public class PairingSecurityDialogFragment extends DialogFragment
      * device, not the number of live links: disconnecting a phone leaves its record behind.
      */
     private int bondCount = 0;
-
-    /** True while this panel holds the link down so another phone can take the handover. */
-    private boolean linkReleasedForHandover = false;
 
     /** Guards against a reconnect loop when the link stays dead. */
     private long lastTransportRecoveryMs = 0L;
@@ -845,8 +841,6 @@ public class PairingSecurityDialogFragment extends DialogFragment
         updatePinDisplay();
         // The device reboots with its RAM cleared, so any invite outstanding here is gone too.
         PairingCodeManager.forgetIssuedInvite();
-        // The link is about to drop with the reboot: nothing left to take back.
-        linkReleasedForHandover = false;
         // The table is empty now. Keep every automatic reconnect out for a moment, otherwise this
         // phone re-pairs at once and the record is written straight back.
         PairingCodeManager.pauseReconnectFor(RESET_RECONNECT_PAUSE_MS);
@@ -886,10 +880,8 @@ public class PairingSecurityDialogFragment extends DialogFragment
             return;
         }
         if (currentPin == null) {
-            // "------" reads like a PIN that is merely hidden; on USB it can never be fetched.
-            pinValueText.setText(isUsbSession()
-                    ? R.string.pairing_pin_usb_unreadable
-                    : R.string.pairing_pin_unknown);
+            // Unified placeholder whether BLE (not yet read) or USB (can never be read).
+            pinValueText.setText(R.string.pairing_pin_unknown);
             pinRevealed = false;
         } else {
             pinValueText.setText(pinRevealed
@@ -1073,25 +1065,23 @@ public class PairingSecurityDialogFragment extends DialogFragment
     }
 
     /**
-     * Drop this phone's BLE link so the invite window is actually usable. While the previous
-     * owner keeps the GATT connection the device stays occupied: the newcomer either cannot see
-     * it or is asked for the permanent PIN, which rejects the invite code. The link stays down
-     * until the code expires or is cancelled, because every reconnect path is suppressed while a
-     * handover is pending.
+     * The firmware will drop this phone's BLE link ~400ms after the invite response
+     * (Peripheral_OpenHandoverWindow in peripheral.c). During the ~30s handover window
+     * the old phone's reconnect is refused by the firmware (Peripheral_LinkEstablished
+     * checks is_owner && window and calls TerminateLink). The App-side disconnect here
+     * is redundant but kept for safety. We always set the notice regardless of whether
+     * the local connection state says "connected".
      */
     private void releaseLinkForHandover() {
         if (connectionManager == null || connectionManager.getUsbPort() != null) {
             return; // USB session: the radio is not contended.
         }
-        if (bluetoothService == null || !bluetoothService.isConnected()) {
-            return;
+        // Only disconnect if still connected; the firmware will drop the link ~400ms anyway.
+        if (bluetoothService != null && bluetoothService.isConnected()) {
+            bluetoothService.disconnect();
         }
-        // Dropped immediately, not after a delay: the sheet is usually dismissed right after the
-        // code is copied, and a pending UI callback would be cancelled with the view. The digits
-        // are remembered separately, so reopening the sheet still shows them.
-        bluetoothService.disconnect();
-        linkReleasedForHandover = true;
-        setInviteNotice(getString(R.string.pairing_invite_link_released));
+        // Show notice that BLE is released and the handover window locks out reconnects.
+        setInviteNotice(getString(R.string.pairing_invite_link_released_handover));
     }
 
     /**
@@ -1100,10 +1090,6 @@ public class PairingSecurityDialogFragment extends DialogFragment
      * which is exactly when the user is looking at the sheet and expects the link to return.
      */
     private void restoreLinkAfterHandover() {
-        if (!linkReleasedForHandover) {
-            return;
-        }
-        linkReleasedForHandover = false;
         if (bluetoothService == null || bluetoothService.isConnected()
                 || connectionManager == null || connectionManager.getUsbPort() != null) {
             return;
@@ -1113,14 +1099,13 @@ public class PairingSecurityDialogFragment extends DialogFragment
             return;
         }
         Log.i(TAG, "Invite finished, taking the BLE link back");
-        PairingCodeManager.allowLinkReclaim(LINK_RECLAIM_WINDOW_MS);
         bluetoothService.connectToDevice(device);
     }
 
     /**
-     * Run {@code action} once the device can take a frame. Releasing the link for a handover takes
-     * the radio down on purpose, but the panel must still be able to cancel the code or issue a
-     * fresh one: those taps reclaim the link first instead of failing with "disconnected".
+     * Run {@code action} once the device can take a frame. After an invite the radio may be down,
+     * but the panel must still be able to cancel the code or issue a fresh one: those taps
+     * reconnect first instead of failing with "disconnected".
      */
     private void withLink(Runnable action) {
         if (isTransportReady() || !isRecoverableBleSession()) {
@@ -1128,7 +1113,6 @@ public class PairingSecurityDialogFragment extends DialogFragment
             return;
         }
         RxBleDevice device = connectionManager.getBleDevice();
-        PairingCodeManager.allowLinkReclaim(LINK_RECLAIM_WINDOW_MS);
         showProgress(getString(R.string.pairing_reconnecting));
         bluetoothService.connectToDevice(device);
         handler.postDelayed(() -> awaitLinkThen(action, LINK_RECLAIM_POLLS),
@@ -1177,7 +1161,25 @@ public class PairingSecurityDialogFragment extends DialogFragment
             return;
         }
         if (!status.active || status.remainingSeconds <= 0) {
-            // Consumed, expired or cancelled on the device while we were still showing it.
+            // The device says the invite is not active. But we confirmed (2026-12-09) that
+            // when the issuer reconnects, the device returns !active even though the code is
+            // still valid and usable by other phones. So check if we have a local remembered
+            // invite that hasn't expired yet — if so, trust local state.
+            PairingCodeManager.IssuedInvite remembered =
+                    PairingCodeManager.getIssuedInvite(inviteDeviceKey());
+            if (remembered != null && remembered.deadlineMs > System.currentTimeMillis()) {
+                // Local countdown still running: the code may have been consumed by another
+                // phone, or the device returns !active for the issuer. Show an ambiguous notice
+                // that covers both cases.
+                inviteActive = true;
+                inviteCode = remembered.code;
+                inviteDeadlineMs = remembered.deadlineMs;
+                updateInviteDisplay();
+                startInviteTicker();
+                setInviteNotice(getString(R.string.pairing_invite_consumed_or_waiting));
+                return;
+            }
+            // Truly expired, consumed or cancelled on the device.
             boolean wasShowing = inviteActive;
             PairingCodeManager.forgetIssuedInvite();
             setInviteIdle();
@@ -1718,9 +1720,12 @@ public class PairingSecurityDialogFragment extends DialogFragment
                 retryButton.setVisibility(View.VISIBLE);
             }
         } else if (timedOut == REQ_PIN) {
-            // PIN fetch failed: show error with retry button.
-            retryRequest = REQ_PIN;
-            showError(getString(R.string.pairing_error_no_response), true);
+            // USB is one-way for 0x22: the firmware applies but never replies, so a PIN fetch
+            // always times out. Skip the error banner; updatePinDisplay() already shows "------".
+            if (!isUsbSession()) {
+                retryRequest = REQ_PIN;
+                showError(getString(R.string.pairing_error_no_response), true);
+            }
         } else {
             showError(getString(R.string.pairing_error_no_response));
         }

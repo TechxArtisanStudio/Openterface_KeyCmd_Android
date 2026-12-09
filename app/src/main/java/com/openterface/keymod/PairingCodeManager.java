@@ -182,9 +182,6 @@ public class PairingCodeManager {
 
     private static IssuedInvite issuedInvite;
 
-    /** Wall-clock end of the window in which this process may reclaim the link on purpose. */
-    private static long reclaimUntilMs = 0L;
-
     /**
      * Remember the code this process just issued.
      *
@@ -226,23 +223,6 @@ public class PairingCodeManager {
     /** Drop the remembered invite: the code was cancelled, consumed or has expired. */
     public static synchronized void forgetIssuedInvite() {
         issuedInvite = null;
-        reclaimUntilMs = 0L;
-    }
-
-    /**
-     * Let this process take the link back on purpose for a short window.
-     *
-     * <p>The handover guard keeps every <em>implicit</em> reconnect out. An explicit tap in the
-     * pairing panel (cancel the code, issue a fresh one) still needs a live link, so that one path
-     * has to win the race back. The window keeps the guard honest: it closes on its own, so a
-     * forgotten tap cannot leave reconnects enabled for the rest of the code's lifetime.
-     */
-    public static synchronized void allowLinkReclaim(long windowMs) {
-        reclaimUntilMs = Math.max(reclaimUntilMs, System.currentTimeMillis() + windowMs);
-    }
-
-    private static synchronized boolean reclaimAllowed() {
-        return reclaimUntilMs > System.currentTimeMillis();
     }
 
     /**
@@ -270,33 +250,6 @@ public class PairingCodeManager {
             return 0L;
         }
         return remaining;
-    }
-
-    /**
-     * True while this process holds an unexpired invite. The device is then being handed over to
-     * another phone, so the previous owner must not race the incoming phone for the link: an
-     * automatic reconnect would tear the newcomer's pairing down and look like a device refusal.
-     */
-    public static synchronized boolean isHandoverPending() {
-        if (reclaimAllowed()) {
-            return false;
-        }
-        return issuedInvite != null
-                && issuedInvite.deadlineMs > System.currentTimeMillis();
-    }
-
-    /**
-     * True when the outstanding invite belongs to {@code deviceKey}. Used by the paths that would
-     * otherwise reconnect on their own (send retry, auto-connect): those must stay quiet for the
-     * handed-over device but may still reach a different one.
-     */
-    public static synchronized boolean isHandoverPendingFor(String deviceKey) {
-        if (reclaimAllowed() || issuedInvite == null
-                || issuedInvite.deadlineMs <= System.currentTimeMillis()) {
-            return false;
-        }
-        return issuedInvite.deviceKey == null
-                || issuedInvite.deviceKey.equalsIgnoreCase(deviceKey);
     }
 
     // ---------- Command Builders ----------

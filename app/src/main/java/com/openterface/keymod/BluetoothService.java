@@ -13,6 +13,8 @@ import androidx.annotation.Nullable;
 
 import com.openterface.keymod.hid.Ch9329InboundParser;
 
+import com.openterface.keymod.PairingCodeManager;
+
 import com.polidea.rxandroidble2.RxBleClient;
 import com.polidea.rxandroidble2.RxBleConnection;
 import com.polidea.rxandroidble2.RxBleDevice;
@@ -665,7 +667,20 @@ public class BluetoothService extends Service {
                                     && renameReconnectMac != null
                                     && renameReconnectMac.equalsIgnoreCase(deviceAddress);
                             if (!isRenameDisconnect) {
-                                notifyBluetoothError(device, throwable.toString());
+                                // Check if we're in the handover window (invite was issued recently)
+                                String mac = device.getMacAddress();
+                                PairingCodeManager.IssuedInvite invite =
+                                        PairingCodeManager.getIssuedInvite(mac);
+                                String errorMessage;
+                                if (invite != null) {
+                                    // Firmware rejects reconnects during the ~30s handover window
+                                    errorMessage = getString(R.string.pairing_invite_handover_reconnect_blocked);
+                                    Log.i(TAG, LOG_PREFIX + "Connection failed during handover window, "
+                                            + "firmware will reject reconnect for ~30s");
+                                } else {
+                                    errorMessage = throwable.toString();
+                                }
+                                notifyBluetoothError(device, errorMessage);
                                 notifyBluetoothDisconnected(device);
                             } else {
                                 Log.i(TAG, LOG_PREFIX + "Rename disconnect detected, will fresh-scan for new name");
@@ -743,13 +758,6 @@ public class BluetoothService extends Service {
         reconnectDisposable = Observable.timer(RECONNECT_DELAY_MS + pauseMs, TimeUnit.MILLISECONDS)
                 .subscribe(
                         aLong -> {
-                            if (PairingCodeManager.isHandoverPending()) {
-                                // An invite is outstanding: the device is being handed over to
-                                // another phone. Reclaiming the link here would abort that
-                                // pairing and look like the device refusing the invite code.
-                                Log.i(TAG, LOG_PREFIX + "Reconnect skipped: invite handover in progress");
-                                return;
-                            }
                             if (connectedDevice != null && connectedDevice.getMacAddress().equals(device.getMacAddress())) {
                                 Log.v(TAG, LOG_PREFIX + "Attempting to reconnect to " + sanitizeDeviceName(device.getName()));
                                 connectToDevice(device);
@@ -863,12 +871,6 @@ public class BluetoothService extends Service {
         if (activeConnection == null) {
             Log.w(TAG, LOG_PREFIX + "Cannot send data: No active connection, packet=" + packetHex);
             if (connectedDevice != null) {
-                if (PairingCodeManager.isHandoverPendingFor(connectedDevice.getMacAddress())) {
-                    // A keyboard/mouse write must not reclaim a device that is being handed over:
-                    // the implicit reconnect here is what used to steal the newcomer's link back.
-                    Log.i(TAG, LOG_PREFIX + "Send skipped: invite handover in progress");
-                    return;
-                }
                 Log.v(TAG, LOG_PREFIX + "Attempting to reconnect before sending data");
                 connectToDevice(connectedDevice);
             }
@@ -967,11 +969,6 @@ public class BluetoothService extends Service {
         RxBleDevice device = connectedDevice;
         if (device == null) {
             Log.w(TAG, LOG_PREFIX + "reconnectNow: no device to reconnect to");
-            return false;
-        }
-        if (PairingCodeManager.isHandoverPending()) {
-            // Same guard as scheduleReconnect: never steal the link back mid-handover.
-            Log.i(TAG, LOG_PREFIX + "reconnectNow skipped: invite handover in progress");
             return false;
         }
         Log.i(TAG, LOG_PREFIX + "Rebuilding link to " + sanitizeDeviceName(device.getName())

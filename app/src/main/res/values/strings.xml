@@ -1909,7 +1909,6 @@ by TechxArtisan</string>
     <string name="pairing_pin_title">Pairing PIN</string>
     <string name="pairing_pin_hint">Read from the device over Bluetooth. It applies the next time a phone pairs.</string>
     <string name="pairing_pin_unknown">------</string>
-    <string name="pairing_pin_usb_unreadable">Not readable over USB</string>
     <string name="pairing_pin_show">Show PIN</string>
     <string name="pairing_pin_hide">Hide PIN</string>
     <string name="pairing_pin_copy">Copy</string>
@@ -1958,8 +1957,10 @@ by TechxArtisan</string>
     <string name="pairing_invite_cancel">Cancel invite</string>
     <string name="pairing_invite_cancelling">Cancelling invite…</string>
     <string name="pairing_invite_cancelled">Invite cancelled.</string>
-    <string name="pairing_invite_link_released">Bluetooth released so the other phone can pair. If that phone still lists this device as paired, forget it there first — a stale pairing is reported as a wrong PIN.</string>
+    <string name="pairing_invite_link_released_handover">Bluetooth released. The other phone can pair now. This phone will be locked out for ~30 seconds (firmware handover window); reconnect after the window closes.</string>
+    <string name="pairing_invite_handover_reconnect_blocked">Handover in progress. Reconnect after ~30s.</string>
     <string name="pairing_invite_expired">Invite code expired.</string>
+    <string name="pairing_invite_consumed_or_waiting">Invite code may have been used, or waiting for pairing…</string>
     <string name="pairing_invite_error_no_response">No response from the device. Its firmware may not support pairing management.</string>
     <string name="pairing_invite_error_disconnected">Disconnected before the device responded.</string>
     <string name="pairing_invite_error_invalid">The device returned an invalid response.</string>

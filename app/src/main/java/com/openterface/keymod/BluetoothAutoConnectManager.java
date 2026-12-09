@@ -122,13 +122,6 @@ public class BluetoothAutoConnectManager {
             notifyFailed("ConnectionManager not ready");
             return;
         }
-        if (PairingCodeManager.isHandoverPending()) {
-            // The device is being handed over to another phone: auto-connecting now would take
-            // the link back and drop the newcomer in the middle of its pairing.
-            Log.i(TAG, "Auto-connect skipped: invite handover in progress");
-            isConnecting = false;
-            return;
-        }
 
         currentRound = 0;
         isConnecting = true;

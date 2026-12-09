@@ -426,39 +426,6 @@ public class PairingCodeManagerTest {
     }
 
     @Test
-    public void handoverPending_suppressesReconnectsOnlyWhileLive() {
-        // While a code is outstanding the device is being handed over; the previous owner must
-        // not auto-reconnect and tear the newcomer's pairing down.
-        assertFalse(PairingCodeManager.isHandoverPending());
-
-        PairingCodeManager.rememberInvite(DEVICE, "448899", System.currentTimeMillis() + 60_000L);
-        assertTrue(PairingCodeManager.isHandoverPending());
-
-        PairingCodeManager.rememberInvite(DEVICE, "448899", System.currentTimeMillis() - 1L);
-        assertFalse(PairingCodeManager.isHandoverPending());
-
-        PairingCodeManager.rememberInvite(DEVICE, "448899", System.currentTimeMillis() + 60_000L);
-        PairingCodeManager.forgetIssuedInvite();
-        assertFalse(PairingCodeManager.isHandoverPending());
-    }
-
-    @Test
-    public void allowLinkReclaim_liftsTheGuardOnlyForItsWindow() throws InterruptedException {
-        // The panel releases the link on purpose, but cancelling the code still needs it back:
-        // the explicit reclaim must win over the guard, and must not stay open afterwards.
-        PairingCodeManager.rememberInvite(DEVICE, "448899", System.currentTimeMillis() + 60_000L);
-        assertTrue(PairingCodeManager.isHandoverPending());
-
-        PairingCodeManager.allowLinkReclaim(1L);
-        assertFalse(PairingCodeManager.isHandoverPending());
-        assertFalse(PairingCodeManager.isHandoverPendingFor(DEVICE));
-
-        Thread.sleep(20L);
-        assertTrue(PairingCodeManager.isHandoverPending());
-        assertTrue(PairingCodeManager.isHandoverPendingFor(DEVICE));
-    }
-
-    @Test
     public void pauseReconnect_lastsForItsWindowOnly() {
         // A reset empties the device's pairing table, so the reconnect that follows it would
         // re-pair at once and write a record straight back into that table.
