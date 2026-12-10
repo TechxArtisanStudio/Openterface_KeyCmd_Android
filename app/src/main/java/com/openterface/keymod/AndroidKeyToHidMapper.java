@@ -113,6 +113,25 @@ public class AndroidKeyToHidMapper {
     public static final int HID_UP_ARROW = 0x52;
     public static final int HID_NUM_LOCK = 0x53;
 
+    // HID Usage Codes for Numpad keys (Page 0x07)
+    public static final int HID_KP_SLASH = 0x54;
+    public static final int HID_KP_ASTERISK = 0x55;
+    public static final int HID_KP_MINUS = 0x56;
+    public static final int HID_KP_PLUS = 0x57;
+    public static final int HID_KP_ENTER = 0x58;
+    public static final int HID_KP_1 = 0x59;
+    public static final int HID_KP_2 = 0x5A;
+    public static final int HID_KP_3 = 0x5B;
+    public static final int HID_KP_4 = 0x5C;
+    public static final int HID_KP_5 = 0x5D;
+    public static final int HID_KP_6 = 0x5E;
+    public static final int HID_KP_7 = 0x5F;
+    public static final int HID_KP_8 = 0x60;
+    public static final int HID_KP_9 = 0x61;
+    public static final int HID_KP_0 = 0x62;
+    public static final int HID_KP_PERIOD = 0x63;
+    public static final int HID_KP_EQUAL = 0x67;
+
     // HID Usage Codes for modifier keys (0xE0-0xE7)
     public static final int HID_LEFT_CTRL = 0xE0;
     public static final int HID_LEFT_SHIFT = 0xE1;
@@ -122,6 +141,16 @@ public class AndroidKeyToHidMapper {
     public static final int HID_RIGHT_SHIFT = 0xE5;
     public static final int HID_RIGHT_ALT = 0xE6;
     public static final int HID_RIGHT_GUI = 0xE7;
+
+    // Consumer Control HID Usage Codes (Page 0x0C)
+    // These are NOT keyboard keys — they use a separate HID report (command 0x03).
+    public static final int CC_SCAN_NEXT_TRACK = 0xB5;
+    public static final int CC_SCAN_PREV_TRACK = 0xB6;
+    public static final int CC_STOP = 0xB7;
+    public static final int CC_PLAY_PAUSE = 0xCD;
+    public static final int CC_MUTE = 0xE2;
+    public static final int CC_VOLUME_INCREMENT = 0xE9;
+    public static final int CC_VOLUME_DECREMENT = 0xEA;
 
     // Static lookup table: Android keycode → HID usage code
     private static final SparseIntArray KEYCODE_TO_HID = new SparseIntArray();
@@ -219,6 +248,33 @@ public class AndroidKeyToHidMapper {
         // System keys
         KEYCODE_TO_HID.put(KeyEvent.KEYCODE_SYSRQ, HID_PRINT_SCREEN);
         KEYCODE_TO_HID.put(KeyEvent.KEYCODE_BREAK, HID_PAUSE);
+
+        // Numpad keys (0x54-0x67)
+        KEYCODE_TO_HID.put(KeyEvent.KEYCODE_NUMPAD_DIVIDE, HID_KP_SLASH);
+        KEYCODE_TO_HID.put(KeyEvent.KEYCODE_NUMPAD_MULTIPLY, HID_KP_ASTERISK);
+        KEYCODE_TO_HID.put(KeyEvent.KEYCODE_NUMPAD_SUBTRACT, HID_KP_MINUS);
+        KEYCODE_TO_HID.put(KeyEvent.KEYCODE_NUMPAD_ADD, HID_KP_PLUS);
+        KEYCODE_TO_HID.put(KeyEvent.KEYCODE_NUMPAD_ENTER, HID_KP_ENTER);
+        KEYCODE_TO_HID.put(KeyEvent.KEYCODE_NUMPAD_EQUALS, HID_KP_EQUAL);
+        KEYCODE_TO_HID.put(KeyEvent.KEYCODE_NUMPAD_0, HID_KP_0);
+        KEYCODE_TO_HID.put(KeyEvent.KEYCODE_NUMPAD_1, HID_KP_1);
+        KEYCODE_TO_HID.put(KeyEvent.KEYCODE_NUMPAD_2, HID_KP_2);
+        KEYCODE_TO_HID.put(KeyEvent.KEYCODE_NUMPAD_3, HID_KP_3);
+        KEYCODE_TO_HID.put(KeyEvent.KEYCODE_NUMPAD_4, HID_KP_4);
+        KEYCODE_TO_HID.put(KeyEvent.KEYCODE_NUMPAD_5, HID_KP_5);
+        KEYCODE_TO_HID.put(KeyEvent.KEYCODE_NUMPAD_6, HID_KP_6);
+        KEYCODE_TO_HID.put(KeyEvent.KEYCODE_NUMPAD_7, HID_KP_7);
+        KEYCODE_TO_HID.put(KeyEvent.KEYCODE_NUMPAD_8, HID_KP_8);
+        KEYCODE_TO_HID.put(KeyEvent.KEYCODE_NUMPAD_9, HID_KP_9);
+        KEYCODE_TO_HID.put(KeyEvent.KEYCODE_NUMPAD_DOT, HID_KP_PERIOD);
+
+        // Multimedia / Consumer Control keys
+        // These map to Consumer Control HID codes (Page 0x0C) and are handled
+        // via sendConsumerControl() rather than the keyboard report.
+        KEYCODE_TO_HID.put(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, CC_PLAY_PAUSE);
+        KEYCODE_TO_HID.put(KeyEvent.KEYCODE_MEDIA_STOP, CC_STOP);
+        KEYCODE_TO_HID.put(KeyEvent.KEYCODE_MEDIA_NEXT, CC_SCAN_NEXT_TRACK);
+        KEYCODE_TO_HID.put(KeyEvent.KEYCODE_MEDIA_PREVIOUS, CC_SCAN_PREV_TRACK);
     }
 
     /**
@@ -384,8 +440,42 @@ public class AndroidKeyToHidMapper {
             case HID_RIGHT_ALT: return "RAlt";
             case HID_LEFT_GUI: return "LGUI";
             case HID_RIGHT_GUI: return "RGUI";
+            case HID_KP_0: return "KP0";
+            case HID_KP_1: return "KP1";
+            case HID_KP_2: return "KP2";
+            case HID_KP_3: return "KP3";
+            case HID_KP_4: return "KP4";
+            case HID_KP_5: return "KP5";
+            case HID_KP_6: return "KP6";
+            case HID_KP_7: return "KP7";
+            case HID_KP_8: return "KP8";
+            case HID_KP_9: return "KP9";
+            case HID_KP_SLASH: return "KP/";
+            case HID_KP_ASTERISK: return "KP*";
+            case HID_KP_MINUS: return "KP-";
+            case HID_KP_PLUS: return "KP+";
+            case HID_KP_ENTER: return "KPEnter";
+            case HID_KP_PERIOD: return "KP.";
+            case HID_KP_EQUAL: return "KP=";
+            case CC_SCAN_NEXT_TRACK: return "NextTrack";
+            case CC_SCAN_PREV_TRACK: return "PrevTrack";
+            case CC_STOP: return "Stop";
+            case CC_PLAY_PAUSE: return "Play/Pause";
+            // Note: CC_MUTE(0xE2), CC_VOL+(0xE9), CC_VOL-(0xEA) overlap with
+            // keyboard modifier codes — handled via sendConsumerControl, not described here.
             default: return String.format("0x%02X", hidCode);
         }
+    }
+
+    /**
+     * Check if the given HID code is a Consumer Control (multimedia) code.
+     * Consumer Control codes use a separate HID report (command 0x03).
+     *
+     * @param hidCode HID usage code
+     * @return true if this is a Consumer Control code
+     */
+    public static boolean isConsumerControlCode(int hidCode) {
+        return hidCode >= 0xB0 && hidCode <= 0xFF;
     }
 
     private AndroidKeyToHidMapper() {

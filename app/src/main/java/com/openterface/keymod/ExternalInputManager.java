@@ -1,7 +1,11 @@
 package com.openterface.keymod;
 
 import android.util.Log;
+import android.view.InputDevice;
 import android.view.KeyEvent;
+
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 
 /**
  * Central manager for external keyboard input forwarding.
@@ -13,14 +17,25 @@ import android.view.KeyEvent;
  * <p>Key responsibilities:
  * <ul>
  *   <li>Track modifier key state (Ctrl/Shift/Alt/GUI pressed or released)</li>
+ *   <li>Maintain a 6-key rollover pool for simultaneous key presses</li>
  *   <li>Convert Android keycodes to USB HID usage codes</li>
- *   <li>Send key press/release events via {@link ConnectionManager}</li>
+ *   <li>Send key press/release events via {@link ConnectionManager#sendKeyboardReport}</li>
  *   <li>Filter out system keys that shouldn't be forwarded</li>
  * </ul>
+ *
+ * <p>HID Keyboard Report structure (8 bytes):
+ * <pre>
+ *   Byte 0: Modifier bitmask (Ctrl/Shift/Alt/GUI)
+ *   Byte 1: Reserved (0)
+ *   Bytes 2-7: Up to 6 simultaneous key codes
+ * </pre>
  */
 public class ExternalInputManager {
 
     private static final String TAG = "ExternalInputManager";
+
+    /** Maximum simultaneous non-modifier keys in a HID report (USB HID spec). */
+    private static final int MAX_KEY_SLOTS = 6;
 
     private final ExternalInputSettings settings;
     private ConnectionManager connectionManager;
@@ -28,8 +43,23 @@ public class ExternalInputManager {
     /** Current modifier bitmask (accumulated from pressed modifier keys). */
     private int currentModifiers = 0;
 
+    /** Active key pool — up to 6 simultaneous non-modifier keys. */
+    private final int[] keyPool = new int[MAX_KEY_SLOTS];
+
+    /** Number of keys currently in the pool. */
+    private int keyPoolCount = 0;
+
     /** Whether the manager is enabled (controlled by settings). */
     private boolean enabled = true;
+
+    /** Listener for keyboard connection state changes. */
+    public interface KeyboardConnectionListener {
+        void onKeyboardConnected(String deviceName);
+        void onKeyboardDisconnected();
+    }
+
+    @Nullable private KeyboardConnectionListener connectionListener;
+    private boolean keyboardWasConnected = false;
 
     public ExternalInputManager(ExternalInputSettings settings) {
         this.settings = settings;
@@ -43,6 +73,63 @@ public class ExternalInputManager {
      */
     public void setConnectionManager(ConnectionManager manager) {
         this.connectionManager = manager;
+    }
+
+    /**
+     * Set a listener for keyboard connection state changes.
+     */
+    public void setKeyboardConnectionListener(@Nullable KeyboardConnectionListener listener) {
+        this.connectionListener = listener;
+    }
+
+    /**
+     * Check if an external keyboard is connected and notify listener on state change.
+     * Call this from Activity.onResume() or when input devices may have changed.
+     *
+     * @return true if an external keyboard is connected
+     */
+    public boolean checkKeyboardConnection() {
+        boolean hasKeyboard = false;
+        String deviceName = null;
+
+        int[] deviceIds = InputDevice.getDeviceIds();
+        for (int id : deviceIds) {
+            InputDevice device = InputDevice.getDevice(id);
+            if (device != null
+                    && (device.getSources() & InputDevice.SOURCE_KEYBOARD) != 0
+                    && device.getSources() != InputDevice.SOURCE_KEYBOARD) {
+                // Exclude the built-in keyboard (source == SOURCE_KEYBOARD exactly)
+                // External keyboards have SOURCE_KEYBOARD | other flags
+                hasKeyboard = true;
+                deviceName = device.getName();
+                Log.i(TAG, "External keyboard detected: " + deviceName
+                        + " (id=" + id + ", sources=0x"
+                        + Integer.toHexString(device.getSources()) + ")");
+                break;
+            }
+        }
+
+        if (hasKeyboard && !keyboardWasConnected) {
+            keyboardWasConnected = true;
+            if (connectionListener != null) {
+                connectionListener.onKeyboardConnected(deviceName != null ? deviceName : "Unknown");
+            }
+        } else if (!hasKeyboard && keyboardWasConnected) {
+            keyboardWasConnected = false;
+            releaseAllKeys();
+            if (connectionListener != null) {
+                connectionListener.onKeyboardDisconnected();
+            }
+        }
+
+        return hasKeyboard;
+    }
+
+    /**
+     * @return true if an external keyboard was detected on the last check
+     */
+    public boolean isKeyboardConnected() {
+        return keyboardWasConnected;
     }
 
     /**
@@ -107,6 +194,11 @@ public class ExternalInputManager {
             return false;
         }
 
+        // Handle Consumer Control (multimedia) keys separately
+        if (AndroidKeyToHidMapper.isConsumerControlCode(hidCode)) {
+            return handleConsumerControlKey(hidCode, action);
+        }
+
         switch (action) {
             case KeyEvent.ACTION_DOWN:
                 // Ignore key repeat events (repeatCount > 0) to avoid duplicate sends
@@ -126,6 +218,7 @@ public class ExternalInputManager {
 
     /**
      * Handle a modifier key press or release.
+     * Modifiers are tracked as a bitmask and included in every report.
      *
      * @param keycode Android keycode
      * @param action KeyEvent action (ACTION_DOWN or ACTION_UP)
@@ -145,8 +238,7 @@ public class ExternalInputManager {
                     currentModifiers |= modifierBit;
                     Log.d(TAG, "Modifier pressed: 0x" + Integer.toHexString(modifierBit)
                             + " (total: 0x" + Integer.toHexString(currentModifiers) + ")");
-                    // Send modifier-only report (no key)
-                    connectionManager.sendRawHIDReport(currentModifiers, AndroidKeyToHidMapper.HID_NONE);
+                    sendCurrentReport();
                 }
                 return true;
 
@@ -155,8 +247,7 @@ public class ExternalInputManager {
                     currentModifiers &= ~modifierBit;
                     Log.d(TAG, "Modifier released: 0x" + Integer.toHexString(modifierBit)
                             + " (total: 0x" + Integer.toHexString(currentModifiers) + ")");
-                    // Send release report (still with remaining modifiers)
-                    connectionManager.sendRawHIDReport(currentModifiers, AndroidKeyToHidMapper.HID_NONE);
+                    sendCurrentReport();
                 }
                 return true;
 
@@ -166,36 +257,117 @@ public class ExternalInputManager {
     }
 
     /**
-     * Handle a regular key press.
+     * Handle a regular key press. Adds the key to the pool and sends the report.
+     * If the pool is full (6 keys), the key is dropped (USB HID limit).
      *
      * @param hidCode USB HID usage code
      * @return true if consumed
      */
     private boolean handleKeyDown(int hidCode) {
+        // Check if key is already in pool (ignore duplicate)
+        if (findKeyInPool(hidCode) >= 0) {
+            Log.v(TAG, "Key already in pool: " + AndroidKeyToHidMapper.describeHidCode(hidCode));
+            return true;
+        }
+
+        if (keyPoolCount >= MAX_KEY_SLOTS) {
+            Log.w(TAG, "Key pool full (" + MAX_KEY_SLOTS + "), dropping: "
+                    + AndroidKeyToHidMapper.describeHidCode(hidCode));
+            return true; // Consume but don't send
+        }
+
+        keyPool[keyPoolCount++] = hidCode;
         Log.d(TAG, "Key down: " + AndroidKeyToHidMapper.describeHidCode(hidCode)
-                + " modifiers=0x" + Integer.toHexString(currentModifiers));
-        connectionManager.sendRawHIDReport(currentModifiers, hidCode);
+                + " pool=[" + describePool() + "] modifiers=0x"
+                + Integer.toHexString(currentModifiers));
+        sendCurrentReport();
         return true;
     }
 
     /**
-     * Handle a regular key release.
+     * Handle a regular key release. Removes only this specific key from the pool
+     * and sends the updated report. Other keys in the pool remain active.
      *
      * @param hidCode USB HID usage code
      * @return true if consumed
      */
     private boolean handleKeyUp(int hidCode) {
-        Log.d(TAG, "Key up: " + AndroidKeyToHidMapper.describeHidCode(hidCode));
-        // Send release with current modifiers (in case other keys are still held)
-        connectionManager.sendRawHIDReport(currentModifiers, AndroidKeyToHidMapper.HID_NONE);
+        int index = findKeyInPool(hidCode);
+        if (index < 0) {
+            Log.v(TAG, "Key not in pool, ignoring release: "
+                    + AndroidKeyToHidMapper.describeHidCode(hidCode));
+            return true; // Consume but nothing to do
+        }
+
+        // Remove key by shifting remaining keys down (compact the pool)
+        System.arraycopy(keyPool, index + 1, keyPool, index, keyPoolCount - index - 1);
+        keyPoolCount--;
+        keyPool[keyPoolCount] = 0; // Clear the last slot
+
+        Log.d(TAG, "Key up: " + AndroidKeyToHidMapper.describeHidCode(hidCode)
+                + " pool=[" + describePool() + "] modifiers=0x"
+                + Integer.toHexString(currentModifiers));
+        sendCurrentReport();
         return true;
     }
 
     /**
-     * Release all keys. Called when disabling or losing connection.
+     * Handle a Consumer Control (multimedia) key press or release.
+     * Consumer Control keys use a separate HID report and are momentary
+     * (press sends the code, release sends 0).
+     *
+     * @param hidCode Consumer Control HID usage code
+     * @param action KeyEvent action
+     * @return true if consumed
+     */
+    private boolean handleConsumerControlKey(int hidCode, int action) {
+        switch (action) {
+            case KeyEvent.ACTION_DOWN:
+                Log.d(TAG, "Consumer Control down: "
+                        + AndroidKeyToHidMapper.describeHidCode(hidCode));
+                if (connectionManager != null && connectionManager.isConnected()) {
+                    connectionManager.sendConsumerControl(hidCode);
+                }
+                return true;
+
+            case KeyEvent.ACTION_UP:
+                Log.d(TAG, "Consumer Control up: "
+                        + AndroidKeyToHidMapper.describeHidCode(hidCode));
+                if (connectionManager != null && connectionManager.isConnected()) {
+                    connectionManager.sendConsumerControl(0); // Release
+                }
+                return true;
+
+            default:
+                return false;
+        }
+    }
+
+    /**
+     * Send the current keyboard report with all active modifiers and keys.
+     */
+    private void sendCurrentReport() {
+        if (connectionManager == null || !connectionManager.isConnected()) {
+            return;
+        }
+
+        // Build the key array: active keys + zeros for empty slots
+        int[] keysToSend = new int[MAX_KEY_SLOTS];
+        System.arraycopy(keyPool, 0, keysToSend, 0, keyPoolCount);
+        // Remaining slots are already 0
+
+        connectionManager.sendKeyboardReport(currentModifiers, keysToSend);
+    }
+
+    /**
+     * Release all keys and modifiers. Called when disabling or losing connection.
      */
     public void releaseAllKeys() {
         currentModifiers = 0;
+        keyPoolCount = 0;
+        for (int i = 0; i < MAX_KEY_SLOTS; i++) {
+            keyPool[i] = 0;
+        }
         if (connectionManager != null && connectionManager.isConnected()) {
             connectionManager.sendKeyRelease();
             Log.d(TAG, "All keys released");
@@ -203,9 +375,43 @@ public class ExternalInputManager {
     }
 
     /**
+     * Find a HID code in the key pool.
+     *
+     * @param hidCode the HID code to search for
+     * @return index in pool, or -1 if not found
+     */
+    private int findKeyInPool(int hidCode) {
+        for (int i = 0; i < keyPoolCount; i++) {
+            if (keyPool[i] == hidCode) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    /**
+     * Get a debug string describing the current key pool contents.
+     */
+    private String describePool() {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < keyPoolCount; i++) {
+            if (i > 0) sb.append(",");
+            sb.append(AndroidKeyToHidMapper.describeHidCode(keyPool[i]));
+        }
+        return sb.toString();
+    }
+
+    /**
      * @return the current modifier bitmask (for logging/debugging)
      */
     public int getCurrentModifiers() {
         return currentModifiers;
+    }
+
+    /**
+     * @return the number of keys currently pressed (for logging/debugging)
+     */
+    public int getPressedKeyCount() {
+        return keyPoolCount;
     }
 }

@@ -537,7 +537,12 @@ public class MainActivity extends AppCompatActivity
         }
         registerUsbReceiversIfNeeded();
         // Don't auto-setup USB here, ConnectionManager handles it
-        
+
+        // Check for external keyboard connection
+        if (externalInputManager != null) {
+            externalInputManager.checkKeyboardConnection();
+        }
+
         applyAppChromeForHostFragment();
     }
     
