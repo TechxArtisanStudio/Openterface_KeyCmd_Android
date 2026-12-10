@@ -348,6 +348,7 @@ public class MainActivity extends AppCompatActivity
 
     // External Input Manager (keyboard/mouse forwarding)
     private ExternalInputManager externalInputManager;
+    private ExternalMouseManager externalMouseManager;
     private ExternalInputSettings externalInputSettings;
     
     private boolean isUsbConnected = false; // Track USB connection state
@@ -477,6 +478,11 @@ public class MainActivity extends AppCompatActivity
         externalInputManager = new ExternalInputManager(externalInputSettings);
         externalInputManager.setConnectionManager(connectionManager);
         Log.v(TAG, "ExternalInputManager initialized (enabled=" + externalInputManager.isEnabled() + ")");
+
+        // Initialize External Mouse Manager (for USB/BT mouse forwarding)
+        externalMouseManager = new ExternalMouseManager(externalInputSettings);
+        externalMouseManager.setConnectionManager(connectionManager);
+        Log.v(TAG, "ExternalMouseManager initialized (enabled=" + externalMouseManager.isEnabled() + ")");
         
         initializeUIComponents();
         if (connectionManager != null) {
@@ -541,6 +547,11 @@ public class MainActivity extends AppCompatActivity
         // Check for external keyboard connection
         if (externalInputManager != null) {
             externalInputManager.checkKeyboardConnection();
+        }
+
+        // Check for external mouse connection
+        if (externalMouseManager != null) {
+            externalMouseManager.checkMouseConnection();
         }
 
         applyAppChromeForHostFragment();
@@ -1654,6 +1665,62 @@ public class MainActivity extends AppCompatActivity
             return true;
         }
         return super.dispatchKeyEvent(event);
+    }
+
+    /**
+     * Intercept external mouse motion events (movement and scroll wheel).
+     *
+     * <p>Mouse movement arrives as {@code ACTION_HOVER_MOVE} or {@code ACTION_MOVE}
+     * with {@code SOURCE_MOUSE} and relative axis values. Scroll wheel events arrive
+     * as {@code ACTION_SCROLL} with {@code AXIS_VSCROLL} and {@code AXIS_HSCROLL}.
+     *
+     * <p>Touch events from the built-in touchscreen are not affected (they have
+     * {@code SOURCE_TOUCHSCREEN}).
+     */
+    @Override
+    public boolean dispatchGenericMotionEvent(android.view.MotionEvent event) {
+        if (externalMouseManager != null
+                && (event.getSource() & android.view.InputDevice.SOURCE_MOUSE) != 0) {
+            int action = event.getActionMasked();
+
+            // Handle scroll events
+            if (action == android.view.MotionEvent.ACTION_SCROLL) {
+                if (externalMouseManager.handleScrollEvent(event)) {
+                    return true;
+                }
+            }
+
+            // Handle mouse movement
+            if (action == android.view.MotionEvent.ACTION_HOVER_MOVE
+                    || action == android.view.MotionEvent.ACTION_MOVE) {
+                if (externalMouseManager.handleMotionEvent(event)) {
+                    return true;
+                }
+            }
+        }
+        return super.dispatchGenericMotionEvent(event);
+    }
+
+    /**
+     * Intercept external mouse button events (clicks).
+     *
+     * <p>Mouse button press/release from an external mouse arrives here as
+     * {@code ACTION_DOWN}/{@code ACTION_UP} with {@code SOURCE_MOUSE}.
+     * The {@link ExternalMouseManager} checks the button state bitmask to
+     * detect left/right/middle button changes.
+     *
+     * <p>Touch events from the built-in touchscreen have {@code SOURCE_TOUCHSCREEN}
+     * and are passed through to the normal dispatch chain.
+     */
+    @Override
+    public boolean dispatchTouchEvent(android.view.MotionEvent event) {
+        if (externalMouseManager != null
+                && (event.getSource() & android.view.InputDevice.SOURCE_MOUSE) != 0) {
+            if (externalMouseManager.handleTouchEvent(event)) {
+                return true;
+            }
+        }
+        return super.dispatchTouchEvent(event);
     }
 
     private void setupButtonListeners() {
