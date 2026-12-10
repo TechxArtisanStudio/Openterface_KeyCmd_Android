@@ -345,6 +345,10 @@ public class MainActivity extends AppCompatActivity
     
     // Bluetooth Auto Connect Manager
     private BluetoothAutoConnectManager autoConnectManager;
+
+    // External Input Manager (keyboard/mouse forwarding)
+    private ExternalInputManager externalInputManager;
+    private ExternalInputSettings externalInputSettings;
     
     private boolean isUsbConnected = false; // Track USB connection state
     public boolean isBluetoothConnected = false; // Track Bluetooth connection state
@@ -467,6 +471,12 @@ public class MainActivity extends AppCompatActivity
         sConnectionManager = connectionManager;
         connectionManager.setMainActivity(this); // Pass MainActivity reference
         setupConnectionStateListener();
+
+        // Initialize External Input Manager (for USB/BT keyboard forwarding)
+        externalInputSettings = new ExternalInputSettings(this);
+        externalInputManager = new ExternalInputManager(externalInputSettings);
+        externalInputManager.setConnectionManager(connectionManager);
+        Log.v(TAG, "ExternalInputManager initialized (enabled=" + externalInputManager.isEnabled() + ")");
         
         initializeUIComponents();
         if (connectionManager != null) {
@@ -1619,6 +1629,26 @@ public class MainActivity extends AppCompatActivity
                 Log.e("Permission", "location permission denied");
             }
         }
+    }
+
+    /**
+     * Intercept external keyboard events before they are dispatched to views.
+     *
+     * <p>When an external keyboard (USB or Bluetooth) is connected, its key events
+     * arrive here first. We check if external input forwarding is enabled and if
+     * so, forward the event as an HID report to the target computer via the
+     * {@link ExternalInputManager}.
+     *
+     * <p>System keys (Back, Home, Volume) are not forwarded and continue to be
+     * handled by Android normally.
+     */
+    @Override
+    public boolean dispatchKeyEvent(android.view.KeyEvent event) {
+        if (externalInputManager != null && externalInputManager.handleKeyEvent(event)) {
+            // Event was consumed by external input manager (forwarded to target)
+            return true;
+        }
+        return super.dispatchKeyEvent(event);
     }
 
     private void setupButtonListeners() {
