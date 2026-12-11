@@ -1408,28 +1408,29 @@ public enum BasicKeyboardLayout {
             return new KeyBinding[] {
                 // CH: main=§, Shift=°
                 kb(0x35, "§", "°", null, null),
-                kb(0x1E, "1", "+", null, null),
-                // CH: Shift=", AltGr=²
-                kbAltGr(0x1F, "2", "\"", "²", null),
-                // CH: Shift=*, AltGr=³
-                kbAltGr(0x20, "3", "*", "³", null),
-                // CH: Shift=ç, AltGr=ⁿ (use ₣ as alt)
-                kb(0x21, "4", "ç", null, null),
-                kb(0x22, "5", "%", null, null),
-                // CH: Shift=&
-                kb(0x23, "6", "&", null, null),
-                // CH: Shift=/
-                kb(0x24, "7", "/", null, null),
-                // CH: Shift=(
-                kb(0x25, "8", "(", null, null),
+                kb(0x1E, "1", "+", "¦", null),
+                // CH: Shift=", AltGr=@
+                kbAltGr(0x1F, "2", "\"", "@", null),
+                // CH: Shift=*, AltGr=#
+                kbAltGr(0x20, "3", "*", "#", null),
+                // CH: Shift=ç, AltGr=°
+                kbAltGr(0x21, "4", "ç", "°", null),
+                // CH: Shift=%, AltGr=§
+                kbAltGr(0x22, "5", "%", "§", null),
+                // CH: Shift=&, AltGr=¬
+                kbAltGr(0x23, "6", "&", "¬", null),
+                // CH: Shift=/, AltGr=|
+                kbAltGr(0x24, "7", "/", "|", null),
+                // CH: Shift=(, AltGr=¢
+                kbAltGr(0x25, "8", "(", "¢", null),
                 // CH: Shift=)
                 kb(0x26, "9", ")", null, null),
                 // CH: Shift==
                 kb(0x27, "0", "=", null, null),
-                // CH: main=', Shift=?, AltGr=|
-                kbAltGr(0x2D, "'", "?", "|", null),
-                // CH: main=^, Shift=`
-                kb(0x2E, "^", "`", null, null),
+                // CH: main=', Shift=?, AltGr=´ (dead key)
+                kbAltGr(0x2D, "'", "?", "´", null),
+                // CH: main=^, Shift=`, AltGr=~ (dead key)
+                kbAltGr(0x2E, "^", "`", "~", null),
                 kbMod(0x2A, "⌫")
             };
         }
