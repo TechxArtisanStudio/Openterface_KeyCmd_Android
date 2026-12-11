@@ -132,9 +132,19 @@ targetSdk 36
 
     buildTypes {
         release {
-            minifyEnabled false
+            minifyEnabled true
+            shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
             signingConfig signingConfigs.release
+        }
+
+        // Optimized debug build for performance testing (uses debug signing, no password needed)
+        debugOptimized {
+            initWith debug
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            matchingFallbacks = ['debug']
         }
     }
     compileOptions {
@@ -182,7 +192,10 @@ dependencies {
     implementation libs.viewpager2
     testImplementation libs.junit
     testImplementation libs.robolectric
-    // API 28 (@Config in GamepadLayoutPresetRepositoryTest) + compileSdk 35 app package loading.
+    testImplementation libs.mockito.core
+    // Pre-instrumented android-all jars for Robolectric.
+    // SDK 28 jar: required by GamepadLayoutPresetRepositoryBundledSyncTest (assetDir).
+    // SDK 33 jar: Robolectric default for tests without @Config(sdk).
     robolectricMavenLocalJars 'org.robolectric:android-all-instrumented:9-robolectric-4913185-2-i6'
     robolectricMavenLocalJars 'org.robolectric:android-all-instrumented:14-robolectric-10818077-i6'
     androidTestImplementation libs.ext.junit

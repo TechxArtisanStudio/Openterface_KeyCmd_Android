@@ -2,6 +2,8 @@ package com.openterface.keymod.util;
 
 import androidx.annotation.NonNull;
 
+import com.openterface.keymod.keyboard.Modifier;
+
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -81,23 +83,23 @@ public final class ComposeSendPlanDescription {
                 case "<CTRL>":
                     flushAsciiTranscriptRun(asciiRun, out, maxOutputChars, activeMods);
                     appendLine(out, maxOutputChars, "Token: <CTRL> (modifier held)");
-                    activeMods |= 0x01;
+                    activeMods |= Modifier.LEFT_CTRL.mask;
                     continue;
                 case "<SHIFT>":
                     flushAsciiTranscriptRun(asciiRun, out, maxOutputChars, activeMods);
                     appendLine(out, maxOutputChars, "Token: <SHIFT> (modifier held)");
-                    activeMods |= 0x02;
+                    activeMods |= Modifier.LEFT_SHIFT.mask;
                     continue;
                 case "<ALT>":
                     flushAsciiTranscriptRun(asciiRun, out, maxOutputChars, activeMods);
                     appendLine(out, maxOutputChars, "Token: <ALT> (modifier held)");
-                    activeMods |= 0x04;
+                    activeMods |= Modifier.LEFT_ALT.mask;
                     continue;
                 case "<CMD>":
                 case "<WIN>":
                     flushAsciiTranscriptRun(asciiRun, out, maxOutputChars, activeMods);
                     appendLine(out, maxOutputChars, "Token: " + token + " (modifier held)");
-                    activeMods |= 0x08;
+                    activeMods |= Modifier.LEFT_GUI.mask;
                     continue;
                 default:
                     break;

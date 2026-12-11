@@ -1,5 +1,6 @@
 package com.openterface.keymod.agent.executor;
 
+import android.content.Context;
 import android.util.Log;
 
 import androidx.annotation.NonNull;
@@ -8,7 +9,9 @@ import androidx.annotation.Nullable;
 import com.openterface.keymod.ConnectionManager;
 import com.openterface.keymod.agent.core.AgentPlan;
 import com.openterface.keymod.agent.core.AgentToolExecutor;
-import com.openterface.keymod.util.HidTextKeystrokeSender;
+import com.openterface.keymod.keymap.UnicodePolicy;
+import com.openterface.keymod.keymap.sender.TextSender;
+import com.openterface.keymod.util.KmProTextSender;
 
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -16,8 +19,9 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * Executes HID steps by sending keystrokes via {@link ConnectionManager}.
  *
  * <p>Implements {@link AgentToolExecutor} for {@code kind="hid"} steps.
- * Delegates to {@link HidTextKeystrokeSender#send} for actual HID transmission.
- * Supports modifier keys, special keys, delays, and Unicode input.</p>
+ * Delegates to {@link TextSender} so the keystrokes follow the current KM Pro layout
+ * ({@link KmProTextSender}). Supports modifier keys, special keys, delays and Unicode
+ * input.</p>
  *
  * <p>Token format examples:</p>
  * <ul>
@@ -36,6 +40,7 @@ public final class HidToolExecutor implements AgentToolExecutor {
     private static final String TAG = "HidToolExecutor";
 
     @Nullable private ConnectionManager connectionManager;
+    @Nullable private Context context;
     @NonNull private String targetOs = "macos"; // TODO(release): revert default to "linux"
     @NonNull private final AtomicBoolean cancelFlag = new AtomicBoolean(false);
     @Nullable private volatile Thread sendThread;
@@ -43,6 +48,13 @@ public final class HidToolExecutor implements AgentToolExecutor {
     /** Set the ConnectionManager for HID sending. */
     public void setConnectionManager(@Nullable ConnectionManager cm) {
         this.connectionManager = cm;
+    }
+
+    /**
+     * Set the Context used to resolve the KM Pro layout; without one the US table is used.
+     */
+    public void setContext(@Nullable Context context) {
+        this.context = context;
     }
 
     /**
@@ -91,11 +103,12 @@ public final class HidToolExecutor implements AgentToolExecutor {
         new Thread(() -> {
             sendThread = Thread.currentThread();
             try {
-                HidTextKeystrokeSender.Result result = HidTextKeystrokeSender.send(
+                TextSender.Result result = KmProTextSender.send(
                         keys,
                         cm,
+                        context,
                         targetOs,
-                        true,           // allowUnicode
+                        UnicodePolicy.ON,
                         cancelFlag,
                         (completed, total) -> {
                             Log.v(TAG, "HID progress: " + completed + "/" + total);
@@ -109,7 +122,7 @@ public final class HidToolExecutor implements AgentToolExecutor {
 
                 sendThread = null;
 
-                if (result == HidTextKeystrokeSender.Result.CANCELLED) {
+                if (result.outcome == TextSender.Outcome.CANCELLED) {
                     Log.i(TAG, "HID step cancelled");
                     // Check if cancellation was due to disconnection
                     if (!cm.isConnected()) {

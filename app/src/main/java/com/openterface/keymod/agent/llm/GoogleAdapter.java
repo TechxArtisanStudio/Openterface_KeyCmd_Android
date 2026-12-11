@@ -186,10 +186,14 @@ public final class GoogleAdapter implements ProviderAdapter {
     /**
      * Map standard roles to Gemini roles.
      * OpenAI uses "assistant", Gemini uses "model".
+     * Tool results are mapped to "user" since Gemini only supports "user"/"model".
      */
     private static String mapRole(String role) {
         if ("assistant".equals(role)) {
             return "model";
+        }
+        if ("tool".equals(role)) {
+            return "user";
         }
         return role; // "user" stays "user"
     }

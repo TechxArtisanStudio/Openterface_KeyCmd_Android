@@ -19,7 +19,7 @@ import org.robolectric.annotation.Config;
 import java.io.File;
 
 @RunWith(RobolectricTestRunner.class)
-@Config(sdk = 28, assetDir = "src/test/assets")
+@Config(assetDir = "src/test/assets")
 public class GamepadLayoutPresetRepositoryBundledSyncTest {
 
     private static final String BUNDLED_TEST_ID = "preset_pack_bundled_sync_test_only";

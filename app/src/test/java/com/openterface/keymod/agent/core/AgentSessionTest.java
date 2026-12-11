@@ -170,4 +170,217 @@ public class AgentSessionTest {
         assertEquals(AgentMessage.Type.USER, session2.getMessages().get(0).type);
         assertEquals(AgentMessage.Type.ASSISTANT, session2.getMessages().get(1).type);
     }
+
+    // ── Corrupt/edge case handling ───────────────────────────────────────
+
+    /**
+     * Test: load() with corrupt JSON should not crash and should leave
+     * the session empty (or with existing in-memory messages preserved).
+     */
+    @Test
+    public void testLoadCorruptJson() {
+        // Write corrupt JSON directly to SharedPreferences
+        android.content.SharedPreferences prefs =
+                RuntimeEnvironment.getApplication()
+                        .getSharedPreferences("agent_session", Context.MODE_PRIVATE);
+        prefs.edit().putString("messages_json", "{corrupt json}}[").commit();
+
+        // Should not throw
+        session.load();
+
+        // Session should remain empty (corrupt data is ignored)
+        assertEquals(0, session.size());
+    }
+
+    /**
+     * Test: load() with unknown message type should fallback to ASSISTANT.
+     */
+    @Test
+    public void testLoadUnknownTypeFallback() {
+        // Write a message with unknown type
+        android.content.SharedPreferences prefs =
+                RuntimeEnvironment.getApplication()
+                        .getSharedPreferences("agent_session", Context.MODE_PRIVATE);
+        String json = "[{\"type\":\"UNKNOWN_FUTURE_TYPE\",\"text\":\"hello\"}]";
+        prefs.edit().putString("messages_json", json).commit();
+
+        session.load();
+        assertEquals(1, session.size());
+        assertEquals(AgentMessage.Type.ASSISTANT, session.getMessages().get(0).type);
+    }
+
+    // ── EXECUTION_CLI roundtrip ──────────────────────────────────────────
+
+    /**
+     * Test: save/load preserves EXECUTION_CLI in 3 states:
+     * in-progress, complete with success, and retried.
+     */
+    @Test
+    public void testSaveLoadExecutionCli() {
+        // In-progress CLI
+        session.addExecutionCliMessage(Arrays.asList("$ ls", "file.txt"));
+
+        // Complete CLI with success=true
+        session.addMessage(AgentMessage.executionCliComplete(
+                Arrays.asList("$ pwd", "/home"), true));
+
+        // Complete CLI with success=false
+        session.addMessage(AgentMessage.executionCliComplete(
+                Arrays.asList("$ fail", "error"), false));
+
+        // Retried CLI
+        session.addMessage(AgentMessage.executionCliRetried(
+                Arrays.asList("$ retry", "retried")));
+
+        session.save();
+
+        AgentSession session2 = new AgentSession(RuntimeEnvironment.getApplication());
+        session2.load();
+        assertEquals(4, session2.size());
+
+        // In-progress
+        AgentMessage msg0 = session2.getMessages().get(0);
+        assertEquals(AgentMessage.Type.EXECUTION_CLI, msg0.type);
+        assertFalse(msg0.isComplete);
+        assertEquals(2, msg0.terminalLines.size());
+
+        // Complete success
+        AgentMessage msg1 = session2.getMessages().get(1);
+        assertEquals(AgentMessage.Type.EXECUTION_CLI, msg1.type);
+        assertTrue(msg1.isComplete);
+        assertTrue(msg1.cliSuccess);
+
+        // Complete failure
+        AgentMessage msg2 = session2.getMessages().get(2);
+        assertEquals(AgentMessage.Type.EXECUTION_CLI, msg2.type);
+        assertTrue(msg2.isComplete);
+        assertFalse(msg2.cliSuccess);
+
+        // Retried
+        AgentMessage msg3 = session2.getMessages().get(3);
+        assertEquals(AgentMessage.Type.EXECUTION_CLI, msg3.type);
+        assertTrue(msg3.cliRetried);
+    }
+
+    // ── EXECUTION_MACRO roundtrip ────────────────────────────────────────
+
+    /**
+     * Test: save/load preserves EXECUTION_MACRO with all fields.
+     */
+    @Test
+    public void testSaveLoadExecutionMacro() {
+        session.addExecutionMacroMessage(
+                Arrays.asList("Step 1", "Step 2", "Step 3"), 66, 2, "Waiting...");
+        session.save();
+
+        AgentSession session2 = new AgentSession(RuntimeEnvironment.getApplication());
+        session2.load();
+        assertEquals(1, session2.size());
+
+        AgentMessage msg = session2.getMessages().get(0);
+        assertEquals(AgentMessage.Type.EXECUTION_MACRO, msg.type);
+        assertEquals(3, msg.macroSteps.size());
+        assertEquals("Step 1", msg.macroSteps.get(0));
+        assertEquals(66, msg.macroProgress);
+        assertEquals(2, msg.macroCurrentStep);
+        assertEquals("Waiting...", msg.macroStatusChip);
+    }
+
+    // ── PLAN with isHidMode roundtrip ────────────────────────────────────
+
+    /**
+     * Test: save/load preserves PLAN messages including isHidMode flag.
+     */
+    @Test
+    public void testSaveLoadPlanWithHidMode() {
+        List<AgentPlanStep> steps = Arrays.asList(
+                new AgentPlanStep(1, "List files", "ls -la", AgentPlanStep.Kind.TERMINAL),
+                new AgentPlanStep(2, "Show pwd", "pwd", AgentPlanStep.Kind.TERMINAL));
+
+        session.addMessage(AgentMessage.plan(steps, true));
+        session.save();
+
+        AgentSession session2 = new AgentSession(RuntimeEnvironment.getApplication());
+        session2.load();
+        assertEquals(1, session2.size());
+
+        AgentMessage msg = session2.getMessages().get(0);
+        assertEquals(AgentMessage.Type.PLAN, msg.type);
+        assertTrue("isHidMode should be preserved", msg.isHidMode);
+        assertEquals(2, msg.planSteps.size());
+    }
+
+    // ── ASSISTANT error state roundtrip ──────────────────────────────────
+
+    /**
+     * Test: save/load preserves ASSISTANT error state with canRetry flag.
+     */
+    @Test
+    public void testSaveLoadAssistantError() {
+        session.addMessage(AgentMessage.assistantError("Something failed", true));
+        session.save();
+
+        AgentSession session2 = new AgentSession(RuntimeEnvironment.getApplication());
+        session2.load();
+        assertEquals(1, session2.size());
+
+        AgentMessage msg = session2.getMessages().get(0);
+        assertEquals(AgentMessage.Type.ASSISTANT, msg.type);
+        assertTrue("isError should be preserved", msg.isError);
+        assertTrue("canRetry should be preserved", msg.canRetry);
+    }
+
+    // ── Transient type fallback ──────────────────────────────────────────
+
+    /**
+     * Test: ACT_BAR and THINKING messages are transient — after save/load
+     * they should be restored as ASSISTANT messages.
+     */
+    @Test
+    public void testSaveLoadTransientTypes() {
+        session.addActBarMessage();
+        session.addMessage(AgentMessage.thinking("Processing..."));
+        session.save();
+
+        AgentSession session2 = new AgentSession(RuntimeEnvironment.getApplication());
+        session2.load();
+        assertEquals(2, session2.size());
+
+        // ACT_BAR → ASSISTANT
+        assertEquals(AgentMessage.Type.ASSISTANT, session2.getMessages().get(0).type);
+        // THINKING → ASSISTANT
+        assertEquals(AgentMessage.Type.ASSISTANT, session2.getMessages().get(1).type);
+    }
+
+    // ── Empty save/load ──────────────────────────────────────────────────
+
+    /**
+     * Test: save() with empty messages and load() should preserve empty state.
+     */
+    @Test
+    public void testSaveLoadEmpty() {
+        session.save();
+
+        AgentSession session2 = new AgentSession(RuntimeEnvironment.getApplication());
+        session2.load();
+        assertEquals(0, session2.size());
+        assertTrue(session2.getMessages().isEmpty());
+    }
+
+    /**
+     * Test: clear() + save() followed by load() in new session should be empty.
+     */
+    @Test
+    public void testClearThenSaveAndLoad() {
+        session.addUserMessage("Hello");
+        session.addAssistantMessage("Hi");
+        session.save();
+
+        // Clear and re-save
+        session.clear();
+
+        AgentSession session2 = new AgentSession(RuntimeEnvironment.getApplication());
+        session2.load();
+        assertEquals(0, session2.size());
+    }
 }

@@ -1334,4 +1334,17 @@
     <string name="touch_pad_compact_initial">Сенсорная панель\nКнопки: вверх (без перетаскивания)\nПрикосновение: режим ожидания</string>
     <string name="touch_pad_brand_content_description">Openterface</string>
     <string name="touch_pad_info_content_description">Показать справку по жестам сенсорной панели</string>
+    <!-- KM Pro keyboard layout names -->
+    <string name="km_pro_settings_section_keyboard_layout">Раскладка клавиатуры</string>
+    <string name="km_pro_settings_section_keyboard_layout_summary">Выберите раскладку, соответствующую вашей физической клавиатуре. Раскладка определяет, какие символы generates каждая клавиша и как вводятся символы с диакритикой.</string>
+    <string name="km_pro_layout_us">US (ANSI)</string>
+    <string name="km_pro_layout_uk">UK (ISO)</string>
+    <string name="km_pro_layout_it">IT QWERTY</string>
+    <string name="km_pro_layout_es_latam">ES (Латинская Америка)</string>
+    <string name="km_pro_layout_es_spain">ES (Испания)</string>
+    <string name="km_pro_layout_de">DE QWERTZ</string>
+    <string name="km_pro_layout_fr">FR AZERTY</string>
+    <string name="km_pro_layout_be">BE AZERTY</string>
+    <string name="km_pro_layout_jp">JP JIS</string>
+    <string name="km_pro_layout_dk">DK QWERTY</string>
 </resources>

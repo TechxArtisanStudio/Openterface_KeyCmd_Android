@@ -47,7 +47,8 @@ import com.openterface.keymod.ConnectionManager;
 import com.openterface.keymod.MainActivity;
 import com.openterface.keymod.ThemeManager;
 import com.openterface.keymod.agent.settings.AIConfigProvider;
-import com.openterface.keymod.util.HidTextKeystrokeSender;
+import com.openterface.keymod.keymap.UnicodePolicy;
+import com.openterface.keymod.util.KmProTextSender;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -868,9 +869,10 @@ public class VoiceInputFragment extends Fragment implements TextToSpeech.OnInitL
             return;
         }
 
+        final android.content.Context sendCtx = requireContext();
         executor.execute(() -> {
             try {
-                HidTextKeystrokeSender.send(text, connectionManager, targetOs, true, null);
+                KmProTextSender.send(text, connectionManager, sendCtx, UnicodePolicy.ON, null, null);
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
             }

@@ -13,6 +13,7 @@ import android.widget.LinearLayout;
 import android.widget.RadioButton;
 import android.widget.RadioGroup;
 import android.widget.SeekBar;
+import android.widget.Spinner;
 import android.widget.TextView;
 
 import androidx.activity.OnBackPressedCallback;
@@ -32,6 +33,7 @@ import com.openterface.keymod.ShortcutProfileManager;
 import com.openterface.keymod.basic.KmBasicKeyboardPrefs;
 import com.openterface.keymod.prefs.KeyboardAlternatesHintsPrefs;
 import com.openterface.keymod.prefs.KmProEmbeddedComposeDraftHolder;
+import com.openterface.keymod.prefs.KmProKeyboardLayoutPrefs;
 import com.openterface.keymod.prefs.KmProKeyTapPreviewPrefs;
 import com.openterface.keymod.prefs.KmProTouchpadPrefs;
 import com.openterface.keymod.prefs.TopShortcutDisplayModePrefs;
@@ -65,6 +67,11 @@ public class KmProSettingsFragment extends Fragment {
     private MaterialAutoCompleteTextView profileDropdown;
     private OnBackPressedCallback rootBackCallback;
 
+    // Keyboard layout
+    private Spinner keyboardLayoutSpinner;
+    private final List<String> layoutValues = new ArrayList<>();
+    private final List<String> layoutLabels = new ArrayList<>();
+
     private ShortcutProfileManager profileManager;
     private final List<ShortcutProfileManager.ShortcutProfile> pickerProfiles = new ArrayList<>();
     private ArrayAdapter<String> profileAdapter;
@@ -77,6 +84,7 @@ public class KmProSettingsFragment extends Fragment {
     private boolean suppressChordSustainCallback;
     private boolean suppressTouchpadModeToggleCallback;
     private boolean suppressScrollStripPrefsCallback;
+    private boolean suppressKeyboardLayoutCallback;
     private boolean loadingModifierPrefs;
 
     @Nullable
@@ -101,11 +109,17 @@ public class KmProSettingsFragment extends Fragment {
         profileInputLayout = view.findViewById(R.id.km_pro_profile_input_layout);
         profileDropdown = view.findViewById(R.id.km_pro_profile_dropdown);
 
+        // Keyboard layout spinner
+        keyboardLayoutSpinner = view.findViewById(R.id.km_pro_keyboard_layout_spinner);
+
         profileAdapter = new ArrayAdapter<>(requireContext(),
                 android.R.layout.simple_dropdown_item_1line, new ArrayList<>());
         if (profileDropdown != null) {
             profileDropdown.setAdapter(profileAdapter);
         }
+
+        // Setup keyboard layout spinner
+        setupKeyboardLayoutSpinner();
 
         if (closeButton != null) {
             closeButton.setOnClickListener(v -> dismissKmProSettings());
@@ -305,6 +319,7 @@ public class KmProSettingsFragment extends Fragment {
         syncGamingKeyBehaviorToggleFromPrefs();
         syncModifierBehaviorFromPrefs();
         bindProfileDropdown();
+        syncKeyboardLayoutFromPrefs();
     }
 
     private void dismissKmProSettings() {
@@ -544,6 +559,57 @@ public class KmProSettingsFragment extends Fragment {
             chordSustainSwitch.setChecked(KmBasicKeyboardPrefs.isChordSustainHidEnabled(requireContext()));
             suppressChordSustainCallback = false;
         }
+    }
+
+    private void setupKeyboardLayoutSpinner() {
+        if (keyboardLayoutSpinner == null) {
+            return;
+        }
+        layoutValues.clear();
+        layoutValues.addAll(java.util.Arrays.asList(KmProKeyboardLayoutPrefs.getLayoutOrder()));
+
+        layoutLabels.clear();
+        for (String layout : layoutValues) {
+            layoutLabels.add(KmProKeyboardLayoutPrefs.getLayoutDisplayName(requireContext(), layout));
+        }
+
+        ArrayAdapter<String> adapter = new ArrayAdapter<>(
+                requireContext(),
+                android.R.layout.simple_spinner_item,
+                layoutLabels);
+        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        keyboardLayoutSpinner.setAdapter(adapter);
+
+        keyboardLayoutSpinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override
+            public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
+                if (suppressKeyboardLayoutCallback || position < 0 || position >= layoutValues.size()) {
+                    return;
+                }
+                String selectedLayout = layoutValues.get(position);
+                KmProKeyboardLayoutPrefs.setLayout(requireContext(), selectedLayout);
+                notifyCompositeKeyboardLayoutFromKmProSetup();
+            }
+
+            @Override
+            public void onNothingSelected(AdapterView<?> parent) {
+                // no-op
+            }
+        });
+    }
+
+    private void syncKeyboardLayoutFromPrefs() {
+        if (keyboardLayoutSpinner == null || layoutValues.isEmpty()) {
+            return;
+        }
+        String currentLayout = KmProKeyboardLayoutPrefs.getLayout(requireContext());
+        int index = layoutValues.indexOf(currentLayout);
+        if (index < 0) {
+            index = 0;
+        }
+        suppressKeyboardLayoutCallback = true;
+        keyboardLayoutSpinner.setSelection(index);
+        suppressKeyboardLayoutCallback = false;
     }
 
     private void updateChordSustainCardVisibility(boolean chordModeSelected) {

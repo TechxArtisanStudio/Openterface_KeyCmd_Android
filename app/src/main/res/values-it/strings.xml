@@ -1334,4 +1334,41 @@ di TechxArtisan</string>
     <string name="touch_pad_compact_initial">TouchPad\nPulsanti: su (senza trascinamento)\nTouch: inattivo</string>
     <string name="touch_pad_brand_content_description">Openterface</string>
     <string name="touch_pad_info_content_description">Mostra guida per i gesti del touchpad</string>
+
+    <!-- KM Basic Keyboard Layout -->
+    <string name="settings_km_basic_keyboard_layout_title">Layout tastiera</string>
+    <string name="settings_km_basic_keyboard_layout_desc">Seleziona il layout della tastiera in base alla tua tastiera fisica</string>
+    <string name="settings_km_basic_layout_us">US QWERTY</string>
+    <string name="settings_km_basic_layout_us_desc">Layout inglese statunitense</string>
+    <string name="settings_km_basic_layout_uk">UK QWERTY</string>
+    <string name="settings_km_basic_layout_uk_desc">Layout inglese britannico</string>
+    <string name="settings_km_basic_layout_it">Italiano QWERTY</string>
+    <string name="settings_km_basic_layout_it_desc">Layout ISO italiano con vocali accentate (à/è/é/ì/ò/ù) e livello AltGr</string>
+    <string name="settings_km_basic_layout_es_latam">Spagnolo (America Latina)</string>
+    <string name="settings_km_basic_layout_es_latam_desc">Layout spagnolo latinoamericano</string>
+    <string name="settings_km_basic_layout_es_spain">Spagnolo (Spagna)</string>
+    <string name="settings_km_basic_layout_es_spain_desc">Layout ISO spagnolo</string>
+    <string name="settings_km_basic_layout_de">Tedesco QWERTZ</string>
+    <string name="settings_km_basic_layout_de_desc">Layout ISO tedesco con Ü/Ö/Ä/ß, Z/Y scambiati, livello AltGr</string>
+    <string name="settings_km_basic_layout_fr">Francese AZERTY</string>
+    <string name="settings_km_basic_layout_fr_desc">Layout ISO francese AZERTY con tasti accento e livello AltGr</string>
+    <string name="settings_km_basic_layout_jp">Giapponese JIS</string>
+    <string name="settings_km_basic_layout_jp_desc">Layout JIS giapponese con annotazioni kana, tasti dedicati 無変換/変換/カナ</string>
+    <string name="settings_km_basic_layout_dk">Danese QWERTY</string>
+    <string name="settings_km_basic_layout_dk_desc">Layout ISO danese con tasti æ/ø/å e livello AltGr</string>
+    <string name="settings_km_basic_layout_be">Belga AZERTY</string>
+    <string name="settings_km_basic_layout_be_desc">Layout ISO belga AZERTY con tasti accento e livello AltGr</string>
+    <!-- KM Pro keyboard layout names -->
+    <string name="km_pro_settings_section_keyboard_layout">Layout tastiera</string>
+    <string name="km_pro_settings_section_keyboard_layout_summary">Seleziona il layout corrispondente alla tastiera fisica. Il layout determina i caratteri prodotti da ciascun tasto e l\'immissione dei caratteri accentati.</string>
+    <string name="km_pro_layout_us">US (ANSI)</string>
+    <string name="km_pro_layout_uk">UK (ISO)</string>
+    <string name="km_pro_layout_it">IT QWERTY</string>
+    <string name="km_pro_layout_es_latam">ES (America Latina)</string>
+    <string name="km_pro_layout_es_spain">ES (Spagna)</string>
+    <string name="km_pro_layout_de">DE QWERTZ</string>
+    <string name="km_pro_layout_fr">FR AZERTY</string>
+    <string name="km_pro_layout_be">BE AZERTY</string>
+    <string name="km_pro_layout_jp">JP JIS</string>
+    <string name="km_pro_layout_dk">DK QWERTY</string>
 </resources>

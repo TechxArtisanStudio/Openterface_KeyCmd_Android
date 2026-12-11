@@ -1776,4 +1776,17 @@ por TechxArtisan</string>
     <string name="header_km_pro_input_compose_disabled_landscape_cd">La redacción solo está disponible en vertical en Teclado y ratón Pro.</string>
     <string name="shortcut_hub_cd_create_profile">Crear perfil</string>
     <string name="shortcut_hub_cd_import_profile">Importar perfil</string>
+    <!-- KM Pro keyboard layout names -->
+    <string name="km_pro_settings_section_keyboard_layout">Distribución del teclado</string>
+    <string name="km_pro_settings_section_keyboard_layout_summary">Seleccione la distribución que coincide con su teclado físico. La distribución determina los caracteres que produce cada tecla y cómo se introducen los caracteres acentuados.</string>
+    <string name="km_pro_layout_us">US (ANSI)</string>
+    <string name="km_pro_layout_uk">UK (ISO)</string>
+    <string name="km_pro_layout_it">IT QWERTY</string>
+    <string name="km_pro_layout_es_latam">ES (Latinoamérica)</string>
+    <string name="km_pro_layout_es_spain">ES (España)</string>
+    <string name="km_pro_layout_de">DE QWERTZ</string>
+    <string name="km_pro_layout_fr">FR AZERTY</string>
+    <string name="km_pro_layout_be">BE AZERTY</string>
+    <string name="km_pro_layout_jp">JP JIS</string>
+    <string name="km_pro_layout_dk">DK QWERTY</string>
 </resources>

@@ -122,28 +122,10 @@ final class SummaryUseCase {
         // Each command capped at 800 chars, total capped at 3000 chars.
         final int MAX_PER_COMMAND = 800;
         final int MAX_TOTAL = 3000;
-        List<String[]> cappedResults = new ArrayList<>();
-        int totalChars = 0;
-        boolean wasTruncated = false;
-        for (String[] pair : results) {
-            String output = pair[1];
-            if (totalChars >= MAX_TOTAL) {
-                wasTruncated = true;
-                break;
-            }
-            if (output.length() > MAX_PER_COMMAND) {
-                output = output.substring(0, MAX_PER_COMMAND)
-                        + "\n... (" + (output.length() - MAX_PER_COMMAND) + " chars truncated)";
-                wasTruncated = true;
-            }
-            int remaining = MAX_TOTAL - totalChars;
-            if (output.length() > remaining) {
-                output = output.substring(0, remaining) + "\n... (truncated)";
-                wasTruncated = true;
-            }
-            cappedResults.add(new String[]{pair[0], output});
-            totalChars += output.length() + pair[0].length() + 10;
-        }
+        CapResult capResult = capResults(results, MAX_PER_COMMAND, MAX_TOTAL);
+        List<String[]> cappedResults = capResult.cappedList;
+        boolean wasTruncated = capResult.wasTruncated;
+        int totalChars = capResult.totalChars;
 
         if (wasTruncated) {
             Log.i(TAG, "summarize: data capped to " + totalChars + " chars for small model");
@@ -157,8 +139,8 @@ final class SummaryUseCase {
         request.temperature = 0.3;
         request.maxTokens = 1024;
 
-        traceManager.newTrace("summarize");
-        Log.i(TAG, traceManager.formatLogMessage(
+        String summarizeTraceId = traceManager.newTrace("summarize");
+        Log.i(TAG, traceManager.formatLogMessage(summarizeTraceId,
                 "summarize: calling LLM, results=" + cappedResults.size()
                         + ", totalChars=" + totalChars));
 
@@ -172,6 +154,7 @@ final class SummaryUseCase {
                 session.addAssistantMessage("✅ Completed " + totalSteps + " step(s).");
             });
             callback.onSummarizeDone();
+            traceManager.endTrace(summarizeTraceId, true, "skipped", "hid_or_empty");
             traceManager.endSession(true, null);
             return;
         }
@@ -218,12 +201,14 @@ final class SummaryUseCase {
                                 if (listener != null) listener.onSummaryReset();
                                 if (listener != null) listener.onSummaryToken(syncResponse.content);
                                 if (listener != null) listener.onSummaryComplete();
+                                traceManager.endTrace(summarizeTraceId, true, "method", "chatSync_fallback");
                                 traceManager.endSession(true, null);
                             });
                         }
                     } catch (Exception syncErr) {
                         Log.e(TAG, "summarize: chatSync also failed", syncErr);
                         String fallback = buildClientSideFallback(finalResults, finalWasTruncated);
+                        traceManager.endTrace(summarizeTraceId, true, "method", "client_fallback");
                         traceManager.endSession(true, "error_fallback");
                         postToMain(() -> {
                             session.addAssistantMessage(fallback);
@@ -238,6 +223,7 @@ final class SummaryUseCase {
 
                 postToMain(() -> {
                     session.addAssistantMessage(fullResponse.content);
+                    traceManager.endTrace(summarizeTraceId, true, "method", "streaming");
                     traceManager.endSession(true, null);
                     if (listener != null) listener.onSummaryComplete();
                 });
@@ -250,6 +236,8 @@ final class SummaryUseCase {
                 Log.e(TAG, "summarize: LLM error", e);
                 // Use client-side fallback instead of raw error
                 String fallback = buildClientSideFallback(finalResults, finalWasTruncated);
+                traceManager.endTrace(summarizeTraceId, false, "error",
+                        e.getMessage() != null ? e.getMessage() : "llm_error");
                 traceManager.endSession(true, "error_fallback");
                 postToMain(() -> {
                     session.addAssistantMessage(fallback);
@@ -345,5 +333,59 @@ final class SummaryUseCase {
     /** Callback for state transition when summarize completes. */
     interface Callback {
         void onSummarizeDone();
+    }
+
+    /**
+     * Result holder for {@link #capResults} — carries both the capped list
+     * and metadata about whether truncation occurred.
+     */
+    static class CapResult {
+        final List<String[]> cappedList;
+        final boolean wasTruncated;
+        final int totalChars;
+
+        CapResult(List<String[]> cappedList, boolean wasTruncated, int totalChars) {
+            this.cappedList = cappedList;
+            this.wasTruncated = wasTruncated;
+            this.totalChars = totalChars;
+        }
+    }
+
+    /**
+     * Cap execution results for small LLM context windows.
+     *
+     * <p>Each command's output is capped at {@code maxPerCommand} chars.
+     * The total across all commands is capped at {@code maxTotal} chars.
+     * Commands beyond the total limit are dropped.</p>
+     *
+     * @param results       list of [command, output] pairs
+     * @param maxPerCommand max chars per command output
+     * @param maxTotal      max total chars across all commands
+     * @return {@link CapResult} with capped list, truncation flag, and actual total
+     */
+    static CapResult capResults(List<String[]> results, int maxPerCommand, int maxTotal) {
+        List<String[]> cappedResults = new ArrayList<>();
+        int totalChars = 0;
+        boolean wasTruncated = false;
+        for (String[] pair : results) {
+            String output = pair[1];
+            if (totalChars >= maxTotal) {
+                wasTruncated = true;
+                break;
+            }
+            if (output.length() > maxPerCommand) {
+                output = output.substring(0, maxPerCommand)
+                        + "\n... (" + (output.length() - maxPerCommand) + " chars truncated)";
+                wasTruncated = true;
+            }
+            int remaining = maxTotal - totalChars;
+            if (output.length() > remaining) {
+                output = output.substring(0, remaining) + "\n... (truncated)";
+                wasTruncated = true;
+            }
+            cappedResults.add(new String[]{pair[0], output});
+            totalChars += output.length() + pair[0].length() + 10;
+        }
+        return new CapResult(cappedResults, wasTruncated, totalChars);
     }
 }

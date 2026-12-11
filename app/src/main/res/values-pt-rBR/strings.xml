@@ -1334,4 +1334,17 @@ por TechxArtisan</string>
     <string name="touch_pad_compact_initial">TouchPad\nBotões: para cima (sem arrastar)\nToque: inativo</string>
     <string name="touch_pad_brand_content_description">Openterface</string>
     <string name="touch_pad_info_content_description">Mostrar ajuda de gestos do touchpad</string>
+    <!-- KM Pro keyboard layout names -->
+    <string name="km_pro_settings_section_keyboard_layout">Layout do teclado</string>
+    <string name="km_pro_settings_section_keyboard_layout_summary">Selecione o layout correspondente ao seu teclado físico. O layout determina os caracteres produzidos por cada tecla e a entrada de caracteres acentuados.</string>
+    <string name="km_pro_layout_us">US (ANSI)</string>
+    <string name="km_pro_layout_uk">UK (ISO)</string>
+    <string name="km_pro_layout_it">IT QWERTY</string>
+    <string name="km_pro_layout_es_latam">ES (América Latina)</string>
+    <string name="km_pro_layout_es_spain">ES (Espanha)</string>
+    <string name="km_pro_layout_de">DE QWERTZ</string>
+    <string name="km_pro_layout_fr">FR AZERTY</string>
+    <string name="km_pro_layout_be">BE AZERTY</string>
+    <string name="km_pro_layout_jp">JP JIS</string>
+    <string name="km_pro_layout_dk">DK QWERTY</string>
 </resources>

@@ -64,7 +64,6 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.fragment.app.FragmentActivity;
 import androidx.appcompat.app.AlertDialog;
-import androidx.core.graphics.ColorUtils;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.ContextCompat;
 import androidx.core.widget.TextViewCompat;
@@ -75,10 +74,9 @@ import com.openterface.keymod.hid.Ch9329PacketUtil;
 import com.openterface.keymod.hid.HidKeyboardTransport;
 import com.openterface.keymod.hid.KeyboardHidTransport;
 import com.openterface.keymod.hid.KeyboardTransport;
-import com.openterface.keymod.util.HidTextKeystrokeSender;
+import com.openterface.keymod.util.KmProTextSender;
 import com.openterface.keymod.util.KeyParser;
 import com.openterface.keymod.util.TopModeShortcutPrefs;
-import com.google.android.material.color.MaterialColors;
 import com.hoho.android.usbserial.driver.UsbSerialPort;
 import com.openterface.keymod.basic.BasicHoldLockPopup;
 import com.openterface.keymod.basic.BasicKeyFeedback;
@@ -86,15 +84,22 @@ import com.openterface.keymod.basic.BasicKeyPreview;
 import com.openterface.keymod.basic.KmBasicHoldLockController;
 import com.openterface.keymod.basic.KmBasicHoldLockTiming;
 import com.openterface.keymod.basic.KmBasicKeyboardPrefs;
+import com.openterface.keymod.keyboard.Modifier;
+import com.openterface.keymod.keymap.KeyCapModel;
+import com.openterface.keymod.keymap.KeyStroke;
+import com.openterface.keymod.keymap.LayoutId;
+import com.openterface.keymod.keymap.LayoutTable;
+import com.openterface.keymod.keymap.TargetOs;
+import com.openterface.keymod.keymap.UnicodePolicy;
 import com.openterface.keymod.preset.FixedStripLayoutCatalog;
 import com.openterface.keymod.preset.Rows23StripProfile;
 import com.openterface.keymod.prefs.KeyboardAlternatesHintsPrefs;
 import com.openterface.keymod.prefs.KmProKeyTapPreviewPrefs;
 import com.openterface.keymod.prefs.KmProSubmodePrefs;
+import com.openterface.keymod.prefs.LayoutSettings;
 import com.openterface.keymod.prefs.TopShortcutDisplayModePrefs;
 import com.openterface.keymod.preset.Rows23StripProfileManager;
 import com.openterface.keymod.preset.StripSlotMapStore;
-import com.openterface.target.CH9329MSKBMap;
 
 import org.xmlpull.v1.XmlPullParser;
 import org.xmlpull.v1.XmlPullParserException;
@@ -168,7 +173,7 @@ public class CustomKeyboardView extends LinearLayout {
     private static final int TOP_FIXED_ROWS_CUSTOM_GLYPH_MIN_SP = 14;
     private static final int TOP_FIXED_ROWS_CUSTOM_GLYPH_MAX_SP = 22;
     private static final int TOP_FIXED_ROWS_CUSTOM_GLYPH_STEP_SP = 1;
-    /** Fixed rows 2–3: Fn-layer alternate (same placement as main-keyboard {@code keyCornerHint}; stronger alpha for strip). */
+    /** Fixed rows 2–3: Fn-layer alternate (same placement as main-keyboard corner hint; stronger alpha for strip). */
     private static final float TOP_FIXED_ROWS_FN_HINT_SP = 7f;
     private static final float TOP_FIXED_ROWS_FN_HINT_ALPHA = 0.36f;
     private static final int TOP_FIXED_ROWS_FN_HINT_MAX_CHARS = 8;
@@ -328,6 +333,12 @@ public class CustomKeyboardView extends LinearLayout {
     @Nullable private ImageView kmProPortraitBrandFooter;
 
     private List<List<Key>> lowerKeys;
+    /**
+     * The layout table the caps and long-press candidates were painted from. Set by
+     * {@link #applyKmProKeyCaps(Context)}, so a candidate resolves to the strokes the selected
+     * layout needs on the target instead of being assumed ANSI.
+     */
+    @Nullable private LayoutTable activeLayoutTable;
     private UsbSerialPort port;
     private volatile KeyboardTransport transport;
     private volatile boolean useCustomTransport = false;
@@ -352,13 +363,12 @@ public class CustomKeyboardView extends LinearLayout {
     private static final int MODIFIER_RAPID_TAP_HINT_THRESHOLD = 2;
     /** Inside this radius from touch-down, release commits the default alternate (center). */
     private static final int ALT_GESTURE_R_MIN_DP = 12;
-    /** Beyond this radius from touch-down, release cancels (no character). */
-    private static final int ALT_GESTURE_R_CANCEL_DP = 228;
-    /** Half-width of neutral band on X/Y for 3×3 classification (cardinal vs diagonal vs default cross). */
-    private static final int ALT_GESTURE_AXIS_DEADZONE_DP = 18;
     private static final int ALT_POPUP_VERTICAL_OFFSET_DP = 96;
-    /** Additional upward shift when bottom-row alternates are present (finger otherwise covers row-3). */
-    private static final int ALT_POPUP_BOTTOM_ROW_EXTRA_OFFSET_DP = 18;
+    /**
+     * Downward travel that cancels a long-press pick. Picking follows the finger's position over
+     * the drawn cells, so pulling the finger away from the popup is the only cancel gesture.
+     */
+    private static final int ALT_ROW_PULL_AWAY_CANCEL_DP = 72;
     private static final int ALT_POPUP_CONTAINER_PADDING_DP_PORTRAIT = 6;
     private static final int ALT_POPUP_CONTAINER_PADDING_DP_LANDSCAPE = 8;
     private static final int ALT_POPUP_OPTION_MARGIN_DP_PORTRAIT = 2;
@@ -371,6 +381,14 @@ public class CustomKeyboardView extends LinearLayout {
     private static final int ALT_POPUP_OPTION_PADDING_VERTICAL_DP_LANDSCAPE = 7;
     /** Minimum width/height so cardinal wash pills read clearly (single glyphs otherwise shrink too small). */
     private static final int ALT_POPUP_CELL_MIN_SIZE_DP = 40;
+    /**
+     * Long-press candidates written back onto a KM Pro cap. The popup wraps them over as many
+     * rows as the screen holds (see {@link AlternatePopupGeometry#MAX_ROWS}), so the cap is the
+     * model's own limit instead of the width of one row.
+     */
+    private static final int MAX_CAP_CANDIDATES = KeyCapModel.MAX_CANDIDATES;
+    /** Cells the popup can address: {@link AlternatePopupGeometry#MAX_ROWS} rows of ten. */
+    private static final int ALT_POPUP_MAX_CELLS = AlternatePopupGeometry.MAX_ROWS * 10;
     private static final float BASE_KEYCAP_TEXT_SP_PORTRAIT = 17f;
     private static final float BASE_KEYCAP_TEXT_SP_LANDSCAPE = 19f;
     /**
@@ -384,20 +402,28 @@ public class CustomKeyboardView extends LinearLayout {
     private PopupWindow alternatePopupWindow;
     private ViewGroup alternatePopupContainer;
     private View alternateAnchorView;
-    /** TextView per slot index {@link AlternatePopupGeometry#SLOT_CENTER}…{@link AlternatePopupGeometry#SLOT_DOWN_RIGHT}. */
-    private final TextView[] alternateSlotViews = new TextView[AlternatePopupGeometry.SLOT_COUNT];
-    private AlternatePopupModel currentAlternatePopupModel;
-    /** Latest pick from {@link AlternatePopupGeometry#pickSlot}. */
+    /** One cell per popup position, in reading order (row-major). */
+    private final TextView[] alternateCellViews = new TextView[ALT_POPUP_MAX_CELLS];
+    private final AlternateOption[] alternateCellOptions = new AlternateOption[ALT_POPUP_MAX_CELLS];
+    private int alternateCellCount;
+    /** Cell a release without sliding commits (capital / base); -1 when the key has none. */
+    private int alternateDefaultCellIndex = -1;
+    /** Latest pick: a cell index, or {@link AlternatePopupGeometry#RESULT_DEFAULT}/{@code RESULT_CANCEL}. */
     private int currentAlternatePick = AlternatePopupGeometry.RESULT_DEFAULT;
     private int lastAlternatePickForHaptic = Integer.MIN_VALUE;
     private float alternatesGestureStartRawX;
     private float alternatesGestureStartRawY;
+    /** Screen centre of each cell, cached once the popup is laid out; see {@link #alternateCellCentresReady}. */
+    private final float[] alternateCellCentreX = new float[ALT_POPUP_MAX_CELLS];
+    private final float[] alternateCellCentreY = new float[ALT_POPUP_MAX_CELLS];
+    private boolean alternateCellCentresReady;
     private int topPanelPageIndex = 0;
     private int fixedTopRowsPageIndex = FIXED_TOP_ROWS_DEFAULT_PAGE_INDEX;
     private int rapidTapModifierCode = -1;
     private int rapidTapModifierCount = 0;
     private long rapidTapModifierLastTapMs = 0L;
     private long lastModifierLockHintToastMs = 0L;
+    private static ShortcutProfileManager cachedShortcutProfileManager;
     private ShortcutProfileManager shortcutProfileManager;
     private final List<TopShortcutPanel> topShortcutPanels = new ArrayList<>();
     private final List<List<Key>> fixedTopRowsPanels = new ArrayList<>();
@@ -453,7 +479,7 @@ public class CustomKeyboardView extends LinearLayout {
     private static class Key {
         String label;
         String symbolLabel;
-        String alternates;
+        @NonNull List<String> alternates;
         String cornerHint;
         int code;
         String codeStr;
@@ -489,7 +515,7 @@ public class CustomKeyboardView extends LinearLayout {
          */
         boolean isConsumerControl;
 
-        Key(String label, String symbolLabel, String alternates, String cornerHint, int code, String codeStr, float widthPercent, int iconResId,
+        Key(String label, String symbolLabel, @NonNull List<String> alternates, String cornerHint, int code, String codeStr, float widthPercent, int iconResId,
             float horizontalGap, boolean isRepeatable, boolean requiresShift, int shortcutModifiers, boolean isTopPanelKey) {
             this.label = label;
             this.symbolLabel = symbolLabel;
@@ -510,11 +536,11 @@ public class CustomKeyboardView extends LinearLayout {
 
         Key(String label, String symbolLabel, int code, String codeStr, float widthPercent, int iconResId,
             float horizontalGap, boolean isRepeatable, boolean requiresShift, int shortcutModifiers, boolean isTopPanelKey) {
-            this(label, symbolLabel, "", "", code, codeStr, widthPercent, iconResId, horizontalGap, isRepeatable, requiresShift, shortcutModifiers, isTopPanelKey);
+            this(label, symbolLabel, Collections.<String>emptyList(), "", code, codeStr, widthPercent, iconResId, horizontalGap, isRepeatable, requiresShift, shortcutModifiers, isTopPanelKey);
         }
 
         Key(String label, String symbolLabel, int code, String codeStr, float widthPercent, int iconResId, float horizontalGap, boolean isRepeatable, boolean requiresShift) {
-            this(label, symbolLabel, "", "", code, codeStr, widthPercent, iconResId, horizontalGap, isRepeatable, requiresShift, -1, false);
+            this(label, symbolLabel, Collections.<String>emptyList(), "", code, codeStr, widthPercent, iconResId, horizontalGap, isRepeatable, requiresShift, -1, false);
         }
 
         Key(String label, String symbolLabel, int code, String codeStr, float widthPercent, int iconResId, float horizontalGap, boolean isRepeatable) {
@@ -523,6 +549,11 @@ public class CustomKeyboardView extends LinearLayout {
     }
 
     private static class AlternateOption {
+        /** How long a stroke in a resolved sequence stays pressed. */
+        static final int SEQUENCE_HOLD_MS = 30;
+        /** Pause between two strokes of a resolved sequence; a dead key needs it to settle. */
+        static final int SEQUENCE_GAP_MS = 20;
+
         final String display;
         final int keyCode;
         final boolean requiresShift;
@@ -532,97 +563,38 @@ public class CustomKeyboardView extends LinearLayout {
          * {@link HidTextKeystrokeSender} (Unicode entry) instead of {@link #keyCode}.
          */
         final int unicodeCodePoint;
+        /**
+         * When non-null, the active layout table resolved this candidate into the exact strokes
+         * a host configured for that layout needs: {@code â} becomes {@code ^} then {@code a},
+         * {@code 1} becomes Shift+{@code &} on AZERTY, {@code m} moves to usage 0x33. Plain HID,
+         * so nothing has to be enabled on the target. Played in order with a release between.
+         */
+        @Nullable final KeyStroke[] sequence;
 
         AlternateOption(String display, int keyCode, boolean requiresShift) {
-            this(display, keyCode, requiresShift, 0, 0);
+            this(display, keyCode, requiresShift, 0, 0, null);
         }
 
         AlternateOption(String display, int keyCode, boolean requiresShift, int modifierMask) {
-            this(display, keyCode, requiresShift, modifierMask, 0);
+            this(display, keyCode, requiresShift, modifierMask, 0, null);
         }
 
         AlternateOption(String display, int keyCode, boolean requiresShift, int modifierMask, int unicodeCodePoint) {
+            this(display, keyCode, requiresShift, modifierMask, unicodeCodePoint, null);
+        }
+
+        AlternateOption(String display, @NonNull KeyStroke[] sequence) {
+            this(display, 0, false, 0, 0, sequence);
+        }
+
+        private AlternateOption(String display, int keyCode, boolean requiresShift, int modifierMask,
+                                int unicodeCodePoint, @Nullable KeyStroke[] sequence) {
             this.display = display;
             this.keyCode = keyCode;
             this.requiresShift = requiresShift;
             this.modifierMask = modifierMask;
             this.unicodeCodePoint = unicodeCodePoint;
-        }
-    }
-
-    /** Long-press popup: 3×3 grid (see {@link AlternatePopupGeometry}). */
-    private static class AlternatePopupModel {
-        final AlternateOption[] slotOptions = new AlternateOption[AlternatePopupGeometry.SLOT_COUNT];
-        /** Center cell: lift-in-inner-radius default (capital for a–z, primary label otherwise). */
-        final AlternateOption defaultOption;
-
-        AlternatePopupModel(AlternateOption[] srcSlots) {
-            System.arraycopy(srcSlots, 0, this.slotOptions, 0, AlternatePopupGeometry.SLOT_COUNT);
-            this.defaultOption = slotOptions[AlternatePopupGeometry.SLOT_CENTER];
-        }
-
-        int countSelectable() {
-            int c = 0;
-            for (AlternateOption o : slotOptions) {
-                if (o != null) {
-                    c++;
-                }
-            }
-            return c;
-        }
-
-        boolean[] slotOccupiedForGestureFlags() {
-            boolean[] b = new boolean[AlternatePopupGeometry.SLOT_COUNT];
-            for (int i = 0; i < AlternatePopupGeometry.SLOT_COUNT; i++) {
-                b[i] = slotOptions[i] != null;
-            }
-            // Empty diagonals inherit vertical cardinal for gesture tolerance only.
-            if (!b[AlternatePopupGeometry.SLOT_UP_LEFT] && b[AlternatePopupGeometry.SLOT_UP]) {
-                b[AlternatePopupGeometry.SLOT_UP_LEFT] = true;
-            }
-            if (!b[AlternatePopupGeometry.SLOT_UP_RIGHT] && b[AlternatePopupGeometry.SLOT_UP]) {
-                b[AlternatePopupGeometry.SLOT_UP_RIGHT] = true;
-            }
-            if (!b[AlternatePopupGeometry.SLOT_DOWN_LEFT] && b[AlternatePopupGeometry.SLOT_DOWN]) {
-                b[AlternatePopupGeometry.SLOT_DOWN_LEFT] = true;
-            }
-            if (!b[AlternatePopupGeometry.SLOT_DOWN_RIGHT] && b[AlternatePopupGeometry.SLOT_DOWN]) {
-                b[AlternatePopupGeometry.SLOT_DOWN_RIGHT] = true;
-            }
-            return b;
-        }
-
-        int resolveGesturePick(int pick) {
-            if (pick < 0 || pick >= AlternatePopupGeometry.SLOT_COUNT) {
-                return pick;
-            }
-            if (slotOptions[pick] != null) {
-                return pick;
-            }
-            if ((pick == AlternatePopupGeometry.SLOT_UP_LEFT || pick == AlternatePopupGeometry.SLOT_UP_RIGHT)
-                    && slotOptions[AlternatePopupGeometry.SLOT_UP] != null) {
-                return AlternatePopupGeometry.SLOT_UP;
-            }
-            if ((pick == AlternatePopupGeometry.SLOT_DOWN_LEFT || pick == AlternatePopupGeometry.SLOT_DOWN_RIGHT)
-                    && slotOptions[AlternatePopupGeometry.SLOT_DOWN] != null) {
-                return AlternatePopupGeometry.SLOT_DOWN;
-            }
-            return pick;
-        }
-
-        AlternateOption resolveCommittedOption(int pick) {
-            if (pick == AlternatePopupGeometry.RESULT_DEFAULT) {
-                return defaultOption;
-            }
-            int resolvedPick = resolveGesturePick(pick);
-            if (resolvedPick < 0 || resolvedPick >= AlternatePopupGeometry.SLOT_COUNT) {
-                return null;
-            }
-            return slotOptions[resolvedPick];
-        }
-
-        int defaultHighlightSlot() {
-            return AlternatePopupGeometry.SLOT_CENTER;
+            this.sequence = sequence;
         }
     }
 
@@ -687,7 +659,11 @@ public class CustomKeyboardView extends LinearLayout {
     private void init(Context context) {
         setOrientation(VERTICAL);
         setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
-        shortcutProfileManager = new ShortcutProfileManager(context.getApplicationContext());
+        // Use cached ShortcutProfileManager to avoid re-initialization lag when switching layouts
+        if (cachedShortcutProfileManager == null) {
+            cachedShortcutProfileManager = new ShortcutProfileManager(context.getApplicationContext());
+        }
+        shortcutProfileManager = cachedShortcutProfileManager;
         loadTopShortcutDisplayModeFromPrefs(context);
         SharedPreferences appPrefs = context.getSharedPreferences(APP_PREFS_NAME, Context.MODE_PRIVATE);
         if (appPrefs.getBoolean(KEY_SYSTEM_IME_CAPTURE, false)
@@ -719,21 +695,19 @@ public class CustomKeyboardView extends LinearLayout {
     private void loadKeyboardForCurrentState(Context context) {
         int keyboardResId;
         if (showGuiHidKey) {
+            // The GUI frames keep their hand-written ANSI caps, so candidates must not be
+            // resolved through a layout table left behind by a previous KM Pro rebuild.
+            activeLayoutTable = null;
             keyboardResId = isLandscape(context)
                     ? R.xml.keyboard_lower_landscape
                     : R.xml.keyboard_lower_portrait;
         } else {
             if (isLandscape(context)) {
-                String targetOs =
-                        context.getSharedPreferences("AppPrefs", Context.MODE_PRIVATE)
-                                .getString("target_os", "macos");
-                if ("macos".equals(targetOs)) {
-                    keyboardResId = R.xml.keyboard_lower_landscape_no_gui_mac;
-                } else if ("windows".equals(targetOs) || "linux".equals(targetOs)) {
-                    keyboardResId = R.xml.keyboard_lower_landscape_no_gui_pc;
-                } else {
-                    keyboardResId = R.xml.keyboard_lower_landscape_no_gui;
-                }
+                // macOS keeps Option and Cmd in different places than Windows/Linux, so the
+                // frame itself differs; the OS comes from the one settings reader.
+                keyboardResId = LayoutSettings.targetOs(context) == TargetOs.MACOS
+                        ? R.xml.keyboard_lower_landscape_no_gui_mac
+                        : R.xml.keyboard_lower_landscape_no_gui_pc;
             } else {
                 keyboardResId = R.xml.keyboard_lower_portrait_no_gui;
             }
@@ -742,7 +716,74 @@ public class CustomKeyboardView extends LinearLayout {
         applyTargetOsLabels(context);
         if (!showGuiHidKey) {
             applyProQwertyDisplayModePresentation(context);
+            applyKmProKeyCaps(context);
         }
+    }
+
+    /**
+     * Paints the KM Pro key caps from the layout table: letter, shift glyph, corner hint and
+     * long-press candidates all come from one source, so a French cap can never print {@code z}
+     * while its candidates still offer the American number row.
+     *
+     * <p>The frame keeps geometry, widths and roles. Anything the table does not declare stays as
+     * the frame wrote it, which keeps the US layout untouched.
+     */
+    private void applyKmProKeyCaps(Context context) {
+        if (lowerKeys == null) {
+            return;
+        }
+        LayoutSettings.Resolved resolved = LayoutSettings.resolve(context);
+        LayoutTable table = resolved.table;
+        activeLayoutTable = table;
+        for (List<Key> row : lowerKeys) {
+            for (Key key : row) {
+                if (key == null) {
+                    continue;
+                }
+                KeyCapModel cap = KeyCapModel.forHid(table, key.code);
+                if (cap == null) {
+                    continue;
+                }
+                if (cap.label != null) {
+                    key.label = cap.label;
+                }
+                if (cap.shiftLabel != null) {
+                    key.symbolLabel = cap.shiftLabel;
+                }
+                // The table owns the cap: a key it leaves bare must not keep the ANSI frame's
+                // alternates or corner badge.
+                key.cornerHint = cap.cornerHint;
+                key.alternates = alternatesFor(cap);
+            }
+        }
+    }
+
+    /**
+     * Returns the model's candidates in popup order.
+     *
+     * <p>The letter's own case is already printed in the centre slot, so it is dropped. A comma
+     * is kept: it is only a separator in XML, and German needs {@code ,} on a key the phone frame
+     * actually shows.
+     *
+     * <p>At most {@link #MAX_CAP_CANDIDATES} tokens are kept. That is the popup's own cell limit,
+     * not a row width: the popup wraps whatever survives over the rows the screen holds.
+     */
+    @NonNull
+    private static List<String> alternatesFor(KeyCapModel cap) {
+        List<String> out = new ArrayList<>(MAX_CAP_CANDIDATES);
+        for (String candidate : cap.candidates) {
+            if (out.size() >= MAX_CAP_CANDIDATES) {
+                break;
+            }
+            if (candidate.codePointCount(0, candidate.length()) != 1) {
+                continue;
+            }
+            if (cap.label != null && candidate.equalsIgnoreCase(cap.label)) {
+                continue;
+            }
+            out.add(candidate);
+        }
+        return out;
     }
 
     /** Update key labels based on target OS (Win → Cmd for macOS) */
@@ -756,8 +797,7 @@ public class CustomKeyboardView extends LinearLayout {
     }
 
     private void applyTargetOsLabels(Context context) {
-        String targetOs = context.getSharedPreferences("AppPrefs", Context.MODE_PRIVATE)
-                .getString("target_os", "macos");
+        String targetOs = LayoutSettings.targetOsPref(context);
 
         String guiLabel;
         int guiIconResId;
@@ -816,8 +856,7 @@ public class CustomKeyboardView extends LinearLayout {
         if (showGuiHidKey || lowerKeys == null) {
             return;
         }
-        String targetOs = context.getSharedPreferences("AppPrefs", Context.MODE_PRIVATE)
-                .getString("target_os", "macos");
+        String targetOs = LayoutSettings.targetOsPref(context);
         final int mode = topShortcutDisplayMode;
 
         String guiNameLabel;
@@ -1160,26 +1199,9 @@ public class CustomKeyboardView extends LinearLayout {
     }
 
     private int bootModifierMaskForBuiltInExtendedKey(int extKey) {
-        switch (extKey) {
-            case 0xE0:
-                return parseHex(CH9329MSKBMap.KBShortCutKey().get("Ctrl"));
-            case 0xE1:
-                return parseHex(CH9329MSKBMap.KBShortCutKey().get("Shift"));
-            case 0xE2:
-                return parseHex(CH9329MSKBMap.KBShortCutKey().get("Alt"));
-            case 0xE3:
-                return parseHex(CH9329MSKBMap.KBShortCutKey().get("Win"));
-            case 0xE4:
-                return parseHex(CH9329MSKBMap.KBShortCutKey().get("CtrlR"));
-            case 0xE5:
-                return parseHex(CH9329MSKBMap.KBShortCutKey().get("ShiftR"));
-            case 0xE6:
-                return parseHex(CH9329MSKBMap.KBShortCutKey().get("AltR"));
-            case 0xE7:
-                return parseHex(CH9329MSKBMap.KBShortCutKey().get("WinR"));
-            default:
-                return 0;
-        }
+        // 0xE0..0xE7 are exactly the modifier usages, so the enum already knows the bit.
+        Modifier modifier = Modifier.fromHidUsageCode(extKey);
+        return modifier != null ? modifier.mask : 0;
     }
 
     private int proChordSustainAggregateBootMaskOr0() {
@@ -1238,14 +1260,14 @@ public class CustomKeyboardView extends LinearLayout {
      */
     private int getKmProLockedModifierMask() {
         int m = 0;
-        m += isCtrlLeftLocked  ? parseHex(CH9329MSKBMap.KBShortCutKey().get("Ctrl"))  : 0;
-        m += isShiftLeftLocked ? parseHex(CH9329MSKBMap.KBShortCutKey().get("Shift")) : 0;
-        m += isAltLeftLocked   ? parseHex(CH9329MSKBMap.KBShortCutKey().get("Alt"))   : 0;
-        m += isWinLeftLocked   ? parseHex(CH9329MSKBMap.KBShortCutKey().get("Win"))   : 0;
-        m += isCtrlRightLocked ? parseHex(CH9329MSKBMap.KBShortCutKey().get("CtrlR")) : 0;
+        m |= isCtrlLeftLocked  ? Modifier.LEFT_CTRL.mask   : 0;
+        m |= isShiftLeftLocked ? Modifier.LEFT_SHIFT.mask  : 0;
+        m |= isAltLeftLocked   ? Modifier.LEFT_ALT.mask    : 0;
+        m |= isWinLeftLocked   ? Modifier.LEFT_GUI.mask    : 0;
+        m |= isCtrlRightLocked ? Modifier.RIGHT_CTRL.mask  : 0;
         // 0xE5 (ShiftR) is not currently latched by KM Pro but keep the slot for symmetry.
-        m += isAltRightLocked  ? parseHex(CH9329MSKBMap.KBShortCutKey().get("AltR"))  : 0;
-        m += isWinRightLocked  ? parseHex(CH9329MSKBMap.KBShortCutKey().get("WinR"))  : 0;
+        m |= isAltRightLocked  ? Modifier.RIGHT_ALT.mask   : 0;
+        m |= isWinRightLocked  ? Modifier.RIGHT_GUI.mask   : 0;
         return m & 0xFF;
     }
 
@@ -1917,6 +1939,12 @@ public class CustomKeyboardView extends LinearLayout {
 
     /** Full layout rebuild after KM Pro setup (e.g. long-press repeat vs hold). */
     public void rebuildKeyboardFromKmProSetup() {
+        Context context = getContext();
+        if (context != null && !showGuiHidKey) {
+            // Re-parse before painting: a language switch must drop the labels applied for the
+            // previous table instead of layering a second set on top.
+            loadKeyboardForCurrentState(context);
+        }
         updateKeyboard();
     }
 
@@ -2129,172 +2157,11 @@ public class CustomKeyboardView extends LinearLayout {
         context.bindService(intent, serviceConnection, Context.BIND_AUTO_CREATE);
     }
 
-    /**
-     * {@link XmlPullParser#getAttributeValue} does not expand {@code &#...;} / named entities in
-     * custom namespace attrs. Decode the subset used in keyboard XML so corner hints, symbols,
-     * and alternates match real characters (e.g. {@code &#92;} → {@code \} for {@code /}).
-     */
-    private static String decodeKeyboardXmlEntities(String input) {
-        if (input == null || input.isEmpty()) {
-            return input == null ? "" : input;
-        }
-        if (input.indexOf('&') < 0) {
-            return input;
-        }
-        StringBuilder sb = new StringBuilder(input.length());
-        int i = 0;
-        while (i < input.length()) {
-            if (input.charAt(i) == '&') {
-                int semi = input.indexOf(';', i);
-                if (semi > i && semi - i <= 14) {
-                    String ent = input.substring(i, semi + 1);
-                    String repl = decodeSingleKeyboardEntity(ent);
-                    if (repl != null) {
-                        sb.append(repl);
-                        i = semi + 1;
-                        continue;
-                    }
-                }
-            }
-            sb.append(input.charAt(i));
-            i++;
-        }
-        return sb.toString();
-    }
-
-    private static String decodeSingleKeyboardEntity(String ent) {
-        if ("&amp;".equals(ent)) {
-            return "&";
-        }
-        if ("&lt;".equals(ent)) {
-            return "<";
-        }
-        if ("&gt;".equals(ent)) {
-            return ">";
-        }
-        if ("&quot;".equals(ent)) {
-            return "\"";
-        }
-        if ("&apos;".equals(ent)) {
-            return "'";
-        }
-        if (ent.startsWith("&#") && ent.endsWith(";") && ent.length() >= 4) {
-            String inner = ent.substring(2, ent.length() - 1);
-            try {
-                int cp;
-                if (inner.startsWith("x") || inner.startsWith("X")) {
-                    cp = Integer.parseInt(inner.substring(1), 16);
-                } else {
-                    cp = Integer.parseInt(inner, 10);
-                }
-                if (cp >= 0 && cp <= 0xFFFF) {
-                    return String.valueOf((char) cp);
-                }
-            } catch (NumberFormatException ignored) {
-                // fall through
-            }
-        }
-        return null;
-    }
-
-    /**
-     * Splits {@code keyAlternates} on commas without regex quirks.
-     * Empty segments are kept so token indices align with picker slots (Up…Right, then corners).
-     */
-    private static List<String> splitAlternatesTokens(String alternates) {
-        if (TextUtils.isEmpty(alternates)) {
-            return Collections.emptyList();
-        }
-        int len = alternates.length();
-        // A lone comma is one Up-slot token; naive comma-split would yield two empty segments.
-        if (len == 1) {
-            return Collections.singletonList(alternates);
-        }
-        // Shorthand for comma or period on Up when the next character is not a delimiter comma.
-        if (len == 2) {
-            char c0 = alternates.charAt(0);
-            if (c0 == ',' && alternates.charAt(1) != ',') {
-                return Arrays.asList(",", alternates.substring(1));
-            }
-            if (c0 == '.') {
-                return Arrays.asList(".", alternates.substring(1));
-            }
-        }
-        List<String> out = new ArrayList<>();
-        int start = 0;
-        for (int i = 0; i < alternates.length(); i++) {
-            if (alternates.charAt(i) == ',') {
-                out.add(alternates.substring(start, i).trim());
-                start = i + 1;
-            }
-        }
-        out.add(alternates.substring(start).trim());
-        // Legacy ",9,," style: leading comma + digit meant comma on Up and digit on Down (comma is the separator).
-        if (out.size() >= 2 && out.get(0).isEmpty()) {
-            String second = out.get(1);
-            if (second.length() == 1 && Character.isDigit(second.charAt(0))) {
-                String d = second;
-                if (alternates.startsWith("," + d)) {
-                    out.set(0, ",");
-                } else if (alternates.startsWith("." + d)) {
-                    out.set(0, ".");
-                }
-            }
-        }
-        return out;
-    }
-
-    /**
-     * {@code @package:string/name} as emitted for some compiled {@code res/xml} attrs (not only
-     * {@code @string/name}). Optional package defaults to the app package.
-     */
-    private static final Pattern KEYBOARD_LAYOUT_STRING_RES =
-            Pattern.compile("^@(?:([^:]+):)?string/(.+)$");
-
-    /**
-     * Resolves string resource references in keyboard layout XML: {@code @string/name},
-     * {@code @package:string/name}, or numeric {@code @12345}. Raw literals are returned unchanged.
-     */
-    private static String resolveKeyboardLayoutStringAttr(Context context, String value) {
-        if (value == null || value.isEmpty()) {
-            return "";
-        }
-        if (!value.startsWith("@")) {
-            return value;
-        }
-        try {
-            if (value.length() > 1) {
-                String idStr = value.substring(1);
-                try {
-                    int resId = Integer.parseInt(idStr);
-                    return context.getResources().getString(resId);
-                } catch (NumberFormatException ignored) {
-                    // fall through
-                }
-            }
-            Matcher m = KEYBOARD_LAYOUT_STRING_RES.matcher(value);
-            if (m.matches()) {
-                String pkg = m.group(1);
-                String name = m.group(2);
-                if (pkg == null || pkg.isEmpty()) {
-                    pkg = context.getPackageName();
-                }
-                int resId = context.getResources().getIdentifier(name, "string", pkg);
-                if (resId != 0) {
-                    return context.getResources().getString(resId);
-                }
-            }
-        } catch (Resources.NotFoundException e) {
-            Log.w(TAG, "resolveKeyboardLayoutStringAttr: not found: " + value, e);
-        }
-        return value;
-    }
 
     private List<List<Key>> parseKeyboard(Context context, int resourceId) {
         List<List<Key>> rows = new ArrayList<>();
         List<Key> currentRow = null;
         final String ANDROID_NS = "http://schemas.android.com/apk/res/android";
-        final String CUSTOM_NS = "http://schemas.android.com/apk/res-auto";
 
         try {
             XmlPullParser parser = context.getResources().getXml(resourceId);
@@ -2340,28 +2207,6 @@ public class CustomKeyboardView extends LinearLayout {
                             }
                         }
 
-                        String symbolLabel = parser.getAttributeValue(CUSTOM_NS, "keySymbolLabel");
-                        if (symbolLabel == null) {
-                            symbolLabel = "";
-                            System.out.println("Warning: custom:keySymbolLabel is missing");
-                        }
-                        String alternates = parser.getAttributeValue(CUSTOM_NS, "keyAlternates");
-                        if (alternates == null) {
-                            alternates = "";
-                        }
-                        String cornerHint = parser.getAttributeValue(CUSTOM_NS, "keyCornerHint");
-                        if (cornerHint == null) {
-                            cornerHint = "";
-                        }
-
-                        symbolLabel = resolveKeyboardLayoutStringAttr(context, symbolLabel);
-                        alternates = resolveKeyboardLayoutStringAttr(context, alternates);
-                        cornerHint = resolveKeyboardLayoutStringAttr(context, cornerHint);
-
-                        symbolLabel = decodeKeyboardXmlEntities(symbolLabel);
-                        alternates = decodeKeyboardXmlEntities(alternates);
-                        cornerHint = decodeKeyboardXmlEntities(cornerHint);
-
                         String codeStr = parser.getAttributeValue(ANDROID_NS, "codes");
                         int code = 0;
                         try {
@@ -2405,12 +2250,6 @@ public class CustomKeyboardView extends LinearLayout {
                             isRepeatable = Boolean.parseBoolean(isRepeatableStr);
                         }
 
-                        String requiresShiftStr = parser.getAttributeValue(CUSTOM_NS, "keyRequiresShift");
-                        boolean requiresShift = false;
-                        if (requiresShiftStr != null) {
-                            requiresShift = Boolean.parseBoolean(requiresShiftStr);
-                        }
-
                         int iconResId = 0;
                         if (label.equals("Win")) {
                             iconResId = R.drawable.windows;
@@ -2445,7 +2284,7 @@ public class CustomKeyboardView extends LinearLayout {
                         }
 
 //                        Log.v(TAG,"Parsed Key: label=" + label + ", symbolLabel=" + symbolLabel + ", code=0x" + Integer.toHexString(code).toUpperCase() + ", codeStr=" + codeStr + ", width=" + widthPercent + ", icon=" + iconResId + ", gap=" + horizontalGap + ", repeatable=" + isRepeatable);
-                        currentRow.add(new Key(label, symbolLabel, alternates, cornerHint, code, codeStr, widthPercent, iconResId, horizontalGap, isRepeatable, requiresShift, -1, false));
+                        currentRow.add(new Key(label, "", Collections.emptyList(), "", code, codeStr, widthPercent, iconResId, horizontalGap, isRepeatable, false, -1, false));
                     }
                 } else if (eventType == XmlPullParser.END_TAG) {
                     if ("Row".equals(parser.getName()) && currentRow != null) {
@@ -3444,7 +3283,7 @@ public class CustomKeyboardView extends LinearLayout {
         if ("Space".equalsIgnoreCase(key.label) || "Enter".equalsIgnoreCase(key.label)) {
             return false;
         }
-        return key.label.length() == 1 || key.symbolLabel.length() == 1 || !TextUtils.isEmpty(key.alternates);
+        return key.label.length() == 1 || key.symbolLabel.length() == 1 || !key.alternates.isEmpty();
     }
 
     private boolean shouldEnableAlternates(Key key) {
@@ -3582,122 +3421,84 @@ public class CustomKeyboardView extends LinearLayout {
     }
 
     /**
-     * Fills {@code slots[0..8]} for the 3×3 alternate grid. Comma tokens map in order to
-     * Up, Down, Left, Right; optional tokens 5–8 map to Up-Left, Up-Right, Down-Left, Down-Right.
-     * Center is capital for {@code a–z} or the mappable base label.
+     * The long-press candidates in reading order: index 0 is the top-left cell. The key's own
+     * glyph is not repeated here — it is the default cell, which a release without sliding
+     * commits.
      */
-    private void fillAlternateSlotOptions(Key key, AlternateOption[] slots) {
-        Arrays.fill(slots, null);
+    @NonNull
+    private List<AlternateOption> alternateOptionsFor(@Nullable Key key) {
+        List<AlternateOption> out = new ArrayList<>();
         if (key == null) {
-            return;
+            return out;
         }
-        if (!TextUtils.isEmpty(key.alternates)) {
-            List<String> tokens = splitAlternatesTokens(key.alternates);
-            int[] cardinalSlots = {
-                    AlternatePopupGeometry.SLOT_UP,
-                    AlternatePopupGeometry.SLOT_DOWN,
-                    AlternatePopupGeometry.SLOT_LEFT,
-                    AlternatePopupGeometry.SLOT_RIGHT
-            };
-            for (int t = 0; t < tokens.size() && t < 4; t++) {
-                String trimmed = tokens.get(t).trim();
-                if (trimmed.isEmpty() || trimmed.codePointCount(0, trimmed.length()) != 1) {
-                    continue;
-                }
-                String symbol = new String(Character.toChars(trimmed.codePointAt(0)));
-                AlternateOption mapped = mapAsciiAlternate(symbol);
-                if (mapped != null) {
-                    slots[cardinalSlots[t]] = mapped;
-                }
+        for (String token : key.alternates) {
+            String trimmed = token.trim();
+            if (trimmed.isEmpty()) {
+                continue;
             }
-            int[] cornerSlots = {
-                    AlternatePopupGeometry.SLOT_UP_LEFT,
-                    AlternatePopupGeometry.SLOT_UP_RIGHT,
-                    AlternatePopupGeometry.SLOT_DOWN_LEFT,
-                    AlternatePopupGeometry.SLOT_DOWN_RIGHT
-            };
-            for (int i = 0; i < cornerSlots.length && i + 4 < tokens.size(); i++) {
-                String trimmed = tokens.get(i + 4).trim();
-                if (trimmed.isEmpty() || trimmed.codePointCount(0, trimmed.length()) != 1) {
-                    continue;
-                }
-                String symbol = new String(Character.toChars(trimmed.codePointAt(0)));
-                AlternateOption mapped = mapAsciiAlternate(symbol);
-                if (mapped != null) {
-                    slots[cornerSlots[i]] = mapped;
-                }
+            AlternateOption mapped = mapAsciiAlternate(trimmed);
+            if (mapped != null) {
+                out.add(mapped);
             }
         }
-        if (!TextUtils.isEmpty(key.label) && key.label.length() == 1) {
-            char c = key.label.charAt(0);
-            if (c >= 'a' && c <= 'z') {
-                AlternateOption cap = mapAsciiAlternate(String.valueOf(Character.toUpperCase(c)));
-                if (cap != null) {
-                    slots[AlternatePopupGeometry.SLOT_CENTER] = cap;
-                }
-            } else {
-                AlternateOption baseOpt = mapAsciiAlternate(key.label);
-                if (baseOpt != null) {
-                    slots[AlternatePopupGeometry.SLOT_CENTER] = baseOpt;
-                }
-            }
+        normalizeSlashKeyAlternates(key, out);
+        return out;
+    }
+
+    /** Default cell: the capital of an {@code a–z} key, else the glyph the cap already prints. */
+    @Nullable
+    private AlternateOption defaultAlternateFor(@Nullable Key key) {
+        if (key == null || TextUtils.isEmpty(key.label) || key.label.length() != 1) {
+            return null;
         }
-        normalizeSlashKeyAlternates(key, slots);
+        char c = key.label.charAt(0);
+        if (c >= 'a' && c <= 'z') {
+            return mapAsciiAlternate(String.valueOf(Character.toUpperCase(c)));
+        }
+        return mapAsciiAlternate(key.label);
     }
 
     /**
-     * Ensures {@code /} offers backslash on Up when missing or wrongly set to pipe; adds pipe on
-     * Down only for the classic Up=\ pairing (not when Up is already another glyph such as €).
+     * Keeps the classic {@code /} pairing usable. The popup has no direction cells any more, so
+     * backslash and pipe stand on their own instead of riding on Up and Down.
      */
-    private void normalizeSlashKeyAlternates(Key key, AlternateOption[] slots) {
-        if (key == null || TextUtils.isEmpty(key.label) || key.label.length() != 1 || key.label.charAt(0) != '/') {
+    private void normalizeSlashKeyAlternates(Key key, List<AlternateOption> out) {
+        if (key == null || TextUtils.isEmpty(key.label) || key.label.length() != 1
+                || key.label.charAt(0) != '/') {
             return;
         }
-        AlternateOption bs = mapAsciiAlternate("\\");
-        AlternateOption pipe = mapAsciiAlternate("|");
-        if (bs != null) {
-            AlternateOption up = slots[AlternatePopupGeometry.SLOT_UP];
-            // Keep explicit "?" on Up (shift-/); do not replace with "\" (KM Pro portrait / key).
-            if (up != null && "?".equals(up.display)) {
-                // leave Up as-is
-            } else if (up == null || "|".equals(up.display)) {
-                slots[AlternatePopupGeometry.SLOT_UP] = bs;
+        if (!containsAlternateDisplay(out, "\\")) {
+            AlternateOption backslash = mapAsciiAlternate("\\");
+            if (backslash != null) {
+                out.add(backslash);
             }
         }
-        AlternateOption upAfter = slots[AlternatePopupGeometry.SLOT_UP];
-        if (slots[AlternatePopupGeometry.SLOT_DOWN] == null
-                && pipe != null
-                && slots[AlternatePopupGeometry.SLOT_UP_LEFT] == null
-                && upAfter != null
-                && "\\".equals(upAfter.display)) {
-            slots[AlternatePopupGeometry.SLOT_DOWN] = pipe;
+        if (!containsAlternateDisplay(out, "|")) {
+            AlternateOption pipe = mapAsciiAlternate("|");
+            if (pipe != null) {
+                out.add(pipe);
+            }
         }
     }
 
-    private AlternatePopupModel buildAlternatePopupModel(Key key) {
-        AlternateOption[] slots = new AlternateOption[AlternatePopupGeometry.SLOT_COUNT];
-        fillAlternateSlotOptions(key, slots);
-        return new AlternatePopupModel(slots);
+    private static boolean containsAlternateDisplay(List<AlternateOption> options, String display) {
+        for (AlternateOption option : options) {
+            if (display.equals(option.display)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private String buildAlternateHintsLineForKeycap(Key key, boolean compactHintRow) {
-        AlternateOption[] slots = new AlternateOption[AlternatePopupGeometry.SLOT_COUNT];
-        fillAlternateSlotOptions(key, slots);
+        List<AlternateOption> options = alternateOptionsFor(key);
         StringBuilder sb = new StringBuilder();
         String sep = compactHintRow ? "" : " ";
-        int[] cardinalOrder = {
-                AlternatePopupGeometry.SLOT_UP,
-                AlternatePopupGeometry.SLOT_DOWN,
-                AlternatePopupGeometry.SLOT_LEFT,
-                AlternatePopupGeometry.SLOT_RIGHT
-        };
-        for (int s : cardinalOrder) {
-            if (slots[s] != null) {
-                if (sb.length() > 0) {
-                    sb.append(sep);
-                }
-                sb.append(slots[s].display);
+        for (int i = 0; i < options.size() && i < 4; i++) {
+            if (sb.length() > 0) {
+                sb.append(sep);
             }
+            sb.append(options.get(i).display);
         }
         return sb.toString();
     }
@@ -3714,46 +3515,6 @@ public class CustomKeyboardView extends LinearLayout {
         anchor.performHapticFeedback(feedbackType, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
     }
 
-    /**
-     * Long-press picker slots {@link AlternatePopupGeometry#SLOT_UP}…{@link AlternatePopupGeometry#SLOT_RIGHT}
-     * (first four {@code keyAlternates} tokens), as opposed to diagonals 5–8.
-     */
-    private static boolean isAlternateCardinalSlot(int slot) {
-        return slot == AlternatePopupGeometry.SLOT_UP
-                || slot == AlternatePopupGeometry.SLOT_DOWN
-                || slot == AlternatePopupGeometry.SLOT_LEFT
-                || slot == AlternatePopupGeometry.SLOT_RIGHT;
-    }
-
-    /**
-     * Idle fill for cardinal long-press cells (Up/Down/Left/Right): opaque blend of
-     * {@code colorPrimaryContainer} toward the popup card color so it always paints reliably
-     * (translucent {@link GradientDrawable} can appear invisible on some devices with
-     * {@link PopupWindow}). Corners/center stay on the plain popup until selected.
-     */
-    private int resolveAlternateCardinalWashArgb() {
-        Context ctx = getContext();
-        if (ctx == null) {
-            return 0;
-        }
-        int container = MaterialColors.getColor(
-                ctx,
-                com.google.android.material.R.attr.colorPrimaryContainer,
-                ThemeManager.getColorPrimaryContainer(ctx));
-        int popupBg = ContextCompat.getColor(ctx, R.color.background_light);
-        // Heavily toward popup base with a faint primary-container tint (opaque blend; translucent
-        // fills can fail on some PopupWindow surfaces).
-        return ColorUtils.blendARGB(container, popupBg, 0.72f);
-    }
-
-    private static void setAlternateCardinalIdleBackground(TextView tv, int washArgb, float cornerRadiusPx) {
-        GradientDrawable gd = new GradientDrawable();
-        gd.setShape(GradientDrawable.RECTANGLE);
-        gd.setColor(washArgb);
-        gd.setCornerRadius(cornerRadiusPx);
-        tv.setBackground(gd);
-    }
-
     private void onAlternatePickChanged(View anchor, int newPick) {
         int old = lastAlternatePickForHaptic;
         if (newPick == old) {
@@ -3764,47 +3525,40 @@ public class CustomKeyboardView extends LinearLayout {
             performAlternatesPopupHaptic(anchor, HapticFeedbackConstants.REJECT);
         } else if (newPick != AlternatePopupGeometry.RESULT_CANCEL && old == AlternatePopupGeometry.RESULT_CANCEL) {
             performAlternatesPopupHaptic(anchor, HapticFeedbackConstants.VIRTUAL_KEY);
-        } else if (newPick >= 0 && newPick < AlternatePopupGeometry.SLOT_COUNT && old >= 0 && old < AlternatePopupGeometry.SLOT_COUNT && newPick != old) {
+        } else if (newPick >= 0 && newPick < alternateCellCount && old >= 0 && old < alternateCellCount && newPick != old) {
             performAlternatesPopupHaptic(anchor, HapticFeedbackConstants.KEYBOARD_TAP);
-        } else if (newPick >= 0 && newPick < AlternatePopupGeometry.SLOT_COUNT && old == AlternatePopupGeometry.RESULT_DEFAULT) {
+        } else if (newPick >= 0 && newPick < alternateCellCount && old == AlternatePopupGeometry.RESULT_DEFAULT) {
             performAlternatesPopupHaptic(anchor, HapticFeedbackConstants.VIRTUAL_KEY);
-        } else if (newPick == AlternatePopupGeometry.RESULT_DEFAULT && old >= 0 && old < AlternatePopupGeometry.SLOT_COUNT) {
+        } else if (newPick == AlternatePopupGeometry.RESULT_DEFAULT && old >= 0 && old < alternateCellCount) {
             performAlternatesPopupHaptic(anchor, HapticFeedbackConstants.VIRTUAL_KEY);
         }
     }
 
     private void applyAlternatePickHighlight() {
-        if (currentAlternatePopupModel == null) {
+        if (alternateCellCount <= 0 || alternatePopupContainer == null) {
             return;
         }
-        int highlightSlot;
+        int highlightCell;
         if (currentAlternatePick == AlternatePopupGeometry.RESULT_CANCEL) {
-            highlightSlot = -1;
+            highlightCell = -1;
             alternatePopupContainer.setAlpha(0.42f);
         } else {
             alternatePopupContainer.setAlpha(1f);
             if (currentAlternatePick == AlternatePopupGeometry.RESULT_DEFAULT) {
-                highlightSlot = currentAlternatePopupModel.defaultHighlightSlot();
+                highlightCell = alternateDefaultCellIndex;
             } else {
-                highlightSlot = currentAlternatePick;
+                highlightCell = currentAlternatePick;
             }
         }
-        int cardinalWashArgb = resolveAlternateCardinalWashArgb();
-        float cardinalCornerPx = dpToPx(10);
-        for (int s = 0; s < AlternatePopupGeometry.SLOT_COUNT; s++) {
-            TextView tv = alternateSlotViews[s];
+        // Cells carry no direction affordance: the grid is ordered by reading order, not by
+        // gesture direction, so only the cell that a release would commit is marked.
+        for (int index = 0; index < alternateCellCount; index++) {
+            TextView tv = alternateCellViews[index];
             if (tv == null) {
                 continue;
             }
-            AlternateOption opt = currentAlternatePopupModel.slotOptions[s];
-            if (opt == null) {
-                tv.setBackgroundResource(android.R.color.transparent);
-                continue;
-            }
-            if (highlightSlot >= 0 && s == highlightSlot) {
+            if (highlightCell >= 0 && index == highlightCell) {
                 tv.setBackgroundResource(R.drawable.alternate_popup_option_selected_background);
-            } else if (isAlternateCardinalSlot(s) && cardinalWashArgb != 0) {
-                setAlternateCardinalIdleBackground(tv, cardinalWashArgb, cardinalCornerPx);
             } else {
                 tv.setBackgroundResource(android.R.color.transparent);
             }
@@ -3812,8 +3566,10 @@ public class CustomKeyboardView extends LinearLayout {
     }
 
     private void showAlternatesPopup(View anchor, Key key) {
-        AlternatePopupModel model = buildAlternatePopupModel(key);
-        if (model.countSelectable() < 2) {
+        List<AlternateOption> options = alternateOptionsFor(key);
+        AlternateOption defaultOption = defaultAlternateFor(key);
+        int totalCells = options.size() + (defaultOption != null ? 1 : 0);
+        if (totalCells < 1) {
             return;
         }
         boolean landscape = isLandscape(getContext());
@@ -3833,98 +3589,89 @@ public class CustomKeyboardView extends LinearLayout {
                 ? ALT_POPUP_OPTION_PADDING_VERTICAL_DP_LANDSCAPE
                 : ALT_POPUP_OPTION_PADDING_VERTICAL_DP_PORTRAIT;
 
+        int marginPx = dpToPx(optionMarginDp);
+        int cellStepPx = dpToPx(ALT_POPUP_CELL_MIN_SIZE_DP) + 2 * marginPx;
+        int edgePx = dpToPx(4);
+        int containerPaddingPx = dpToPx(containerPaddingDp);
+        int screenWidthPx = getResources().getDisplayMetrics().widthPixels;
+        float touchStartX = alternatesGestureStartRawX;
+        if (touchStartX <= 0f) {
+            int[] anchorLoc = new int[2];
+            anchor.getLocationOnScreen(anchorLoc);
+            touchStartX = anchorLoc[0] + anchor.getWidth() / 2f;
+        }
+        final float touchX = touchStartX;
+
+        // Wrap into as many rows as the screen holds. The last row is the one nearest the finger,
+        // so the default cell stays under the pointer and the candidates that did not fit a single
+        // row read upwards instead of being dropped.
+        int usableWidthPx = screenWidthPx - 2 * edgePx - 2 * containerPaddingPx;
+        int fittingColumns = Math.max(1, usableWidthPx / cellStepPx);
+        int columns = AlternatePopupGeometry.columnsFor(totalCells, fittingColumns);
+        if (columns <= 0) {
+            return;
+        }
+        int rows = AlternatePopupGeometry.rowsFor(totalCells, columns);
+        // A narrow screen may still need a fourth row; widen first, then drop the tail, because the
+        // last candidates are the ones the model itself ranked lowest.
+        while (rows > AlternatePopupGeometry.MAX_ROWS && columns < fittingColumns) {
+            columns++;
+            rows = AlternatePopupGeometry.rowsFor(totalCells, columns);
+        }
+        if (rows > AlternatePopupGeometry.MAX_ROWS) {
+            rows = AlternatePopupGeometry.MAX_ROWS;
+        }
+        int cellTotal = Math.min(totalCells,
+                Math.min(columns * rows, ALT_POPUP_MAX_CELLS));
+        int optionTotal = defaultOption != null ? cellTotal - 1 : cellTotal;
+
+        int lastRowStart = (rows - 1) * columns;
+        int lastRowCount = Math.max(1, cellTotal - lastRowStart);
+        final int defaultColumn = (lastRowCount - 1) / 2;
+        int defaultCell = defaultOption != null ? lastRowStart + defaultColumn : -1;
+
         dismissAlternatesPopup();
         alternateAnchorView = anchor;
-        currentAlternatePopupModel = model;
         currentAlternatePick = AlternatePopupGeometry.RESULT_DEFAULT;
         lastAlternatePickForHaptic = AlternatePopupGeometry.RESULT_DEFAULT;
-        Arrays.fill(alternateSlotViews, null);
+        Arrays.fill(alternateCellViews, null);
+        Arrays.fill(alternateCellOptions, null);
+        alternateCellCount = 0;
+        alternateDefaultCellIndex = -1;
+        alternateCellCentresReady = false;
 
         GridLayout grid = new GridLayout(getContext());
-        grid.setColumnCount(3);
-        grid.setRowCount(3);
+        grid.setRowCount(rows);
+        grid.setColumnCount(columns);
         grid.setBackgroundResource(R.drawable.alternate_popup_background);
-        int containerPaddingPx = dpToPx(containerPaddingDp);
         grid.setPadding(containerPaddingPx, containerPaddingPx, containerPaddingPx, containerPaddingPx);
 
-        int[][] slotPlacement = {
-                {
-                        AlternatePopupGeometry.SLOT_UP_LEFT,
-                        AlternatePopupGeometry.SLOT_UP,
-                        AlternatePopupGeometry.SLOT_UP_RIGHT,
-                },
-                {
-                        AlternatePopupGeometry.SLOT_LEFT,
-                        AlternatePopupGeometry.SLOT_CENTER,
-                        AlternatePopupGeometry.SLOT_RIGHT,
-                },
-                {
-                        AlternatePopupGeometry.SLOT_DOWN_LEFT,
-                        AlternatePopupGeometry.SLOT_DOWN,
-                        AlternatePopupGeometry.SLOT_DOWN_RIGHT,
-                }
-        };
-        int minRow = 2;
-        int maxRow = 0;
-        int minCol = 2;
-        int maxCol = 0;
-        boolean hasAnyDisplayedCell = false;
-        for (int row = 0; row < 3; row++) {
-            for (int col = 0; col < 3; col++) {
-                int slot = slotPlacement[row][col];
-                if (model.slotOptions[slot] != null) {
-                    hasAnyDisplayedCell = true;
-                    if (row < minRow) minRow = row;
-                    if (row > maxRow) maxRow = row;
-                    if (col < minCol) minCol = col;
-                    if (col > maxCol) maxCol = col;
-                }
+        int optionIndex = 0;
+        for (int cell = 0; cell < cellTotal; cell++) {
+            AlternateOption option;
+            if (cell == defaultCell) {
+                option = defaultOption;
+            } else if (optionIndex < optionTotal) {
+                option = options.get(optionIndex++);
+            } else {
+                break;
+            }
+            if (option == null) {
+                continue;
+            }
+            TextView view = createAlternateCell(option.display, cell / columns, cell % columns,
+                    marginPx, optionTextSp, optionPadHorizontalDp, optionPadVerticalDp);
+            grid.addView(view);
+            alternateCellViews[cell] = view;
+            alternateCellOptions[cell] = option;
+            alternateCellCount = cell + 1;
+            if (cell == defaultCell) {
+                alternateDefaultCellIndex = cell;
             }
         }
-        if (!hasAnyDisplayedCell) {
-            minRow = 1;
-            maxRow = 1;
-            minCol = 1;
-            maxCol = 1;
-        }
-        boolean hasBottomRowAlternates =
-                model.slotOptions[AlternatePopupGeometry.SLOT_DOWN_LEFT] != null
-                        || model.slotOptions[AlternatePopupGeometry.SLOT_DOWN] != null
-                        || model.slotOptions[AlternatePopupGeometry.SLOT_DOWN_RIGHT] != null;
-        grid.setRowCount(maxRow - minRow + 1);
-        grid.setColumnCount(maxCol - minCol + 1);
-        int marginPx = dpToPx(optionMarginDp);
-        for (int row = minRow; row <= maxRow; row++) {
-            for (int col = minCol; col <= maxCol; col++) {
-                int slot = slotPlacement[row][col];
-                TextView cell = new TextView(getContext());
-                GridLayout.LayoutParams glp = new GridLayout.LayoutParams(
-                        GridLayout.spec(row - minRow),
-                        GridLayout.spec(col - minCol));
-                glp.width = LayoutParams.WRAP_CONTENT;
-                glp.height = LayoutParams.WRAP_CONTENT;
-                glp.setMargins(marginPx, marginPx, marginPx, marginPx);
-                cell.setLayoutParams(glp);
-                AlternateOption shown = model.slotOptions[slot];
-                cell.setText(shown != null ? shown.display : "");
-                cell.setTextSize(TypedValue.COMPLEX_UNIT_SP, optionTextSp);
-                cell.setTypeface(Typeface.SANS_SERIF);
-                int ph = dpToPx(optionPadHorizontalDp);
-                int pv = dpToPx(optionPadVerticalDp);
-                cell.setPadding(ph, pv, ph, pv);
-                cell.setGravity(Gravity.CENTER);
-                cell.setTextColor(resolveThemeTextColor());
-                int minCell = dpToPx(ALT_POPUP_CELL_MIN_SIZE_DP);
-                cell.setMinimumWidth(minCell);
-                cell.setMinimumHeight(minCell);
-                if (shown == null) {
-                    cell.setAlpha(0.35f);
-                } else {
-                    cell.setAlpha(1f);
-                }
-                grid.addView(cell);
-                alternateSlotViews[slot] = cell;
-            }
+        if (alternateCellCount == 0) {
+            dismissAlternatesPopup();
+            return;
         }
         alternatePopupContainer = grid;
         applyAlternatePickHighlight();
@@ -3941,31 +3688,105 @@ public class CustomKeyboardView extends LinearLayout {
                 View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
                 View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
         );
+        final int popupHeightPx = grid.getMeasuredHeight();
         anchor.post(() -> {
             int[] loc = new int[2];
             anchor.getLocationOnScreen(loc);
-            int popupX = (int) (loc[0] + (anchor.getWidth() / 2f) - (grid.getMeasuredWidth() / 2f));
-            int verticalOffsetDp = ALT_POPUP_VERTICAL_OFFSET_DP
-                    + (hasBottomRowAlternates ? ALT_POPUP_BOTTOM_ROW_EXTRA_OFFSET_DP : 0);
-            int popupY = loc[1] - dpToPx(verticalOffsetDp);
+            int popupWidth = grid.getMeasuredWidth();
+            // Centre the default cell on the finger, so the glyph under the pointer is the one a
+            // plain release commits; clamping only ever pushes the grid away from a screen edge.
+            float defaultCellCentre = containerPaddingPx + defaultColumn * cellStepPx + cellStepPx / 2f;
+            int popupX = Math.round(touchX - defaultCellCentre);
+            // Extra rows grow upwards: the row nearest the finger keeps the old gap to the key.
+            int popupY = loc[1] - dpToPx(ALT_POPUP_VERTICAL_OFFSET_DP)
+                    - Math.max(0, popupHeightPx - cellStepPx);
+            int maxX = Math.max(edgePx, screenWidthPx - popupWidth - edgePx);
+            popupX = Math.max(edgePx, Math.min(popupX, maxX));
+            popupY = Math.max(edgePx, popupY);
             alternatePopupWindow.showAtLocation(anchor, Gravity.NO_GRAVITY, popupX, popupY);
+            cacheAlternateCellCentres();
             applyAlternatePickHighlight();
         });
     }
 
+    /** One popup cell: a single glyph, sized so a fingertip can hit it. */
+    private TextView createAlternateCell(String display, int row, int column, int marginPx,
+                                        int optionTextSp, int optionPadHorizontalDp,
+                                        int optionPadVerticalDp) {
+        TextView cell = new TextView(getContext());
+        GridLayout.LayoutParams glp = new GridLayout.LayoutParams(
+                GridLayout.spec(row),
+                GridLayout.spec(column));
+        glp.width = LayoutParams.WRAP_CONTENT;
+        glp.height = LayoutParams.WRAP_CONTENT;
+        glp.setMargins(marginPx, marginPx, marginPx, marginPx);
+        cell.setLayoutParams(glp);
+        cell.setText(display);
+        cell.setTextSize(TypedValue.COMPLEX_UNIT_SP, optionTextSp);
+        cell.setTypeface(Typeface.SANS_SERIF);
+        int ph = dpToPx(optionPadHorizontalDp);
+        int pv = dpToPx(optionPadVerticalDp);
+        cell.setPadding(ph, pv, ph, pv);
+        cell.setGravity(Gravity.CENTER);
+        cell.setTextColor(resolveThemeTextColor());
+        int minCell = dpToPx(ALT_POPUP_CELL_MIN_SIZE_DP);
+        cell.setMinimumWidth(minCell);
+        cell.setMinimumHeight(minCell);
+        cell.setAlpha(1f);
+        return cell;
+    }
+
+    /**
+     * Records where each cell sits on screen. Selection compares the finger's position against
+     * those centres (see {@link AlternatePopupGeometry#gridIndexAt}), which needs one frame of
+     * layout first, so this re-posts itself until the popup reports real sizes.
+     */
+    private void cacheAlternateCellCentres() {
+        if (alternateCellCount <= 0) {
+            return;
+        }
+        int[] loc = new int[2];
+        for (int index = 0; index < alternateCellCount; index++) {
+            TextView cell = alternateCellViews[index];
+            if (cell == null) {
+                return;
+            }
+            if (cell.getWidth() == 0) {
+                if (alternatePopupContainer != null) {
+                    alternatePopupContainer.post(this::cacheAlternateCellCentres);
+                }
+                return;
+            }
+            cell.getLocationOnScreen(loc);
+            alternateCellCentreX[index] = loc[0] + cell.getWidth() / 2f;
+            alternateCellCentreY[index] = loc[1] + cell.getHeight() / 2f;
+        }
+        alternateCellCentresReady = true;
+    }
+
     private void updateAlternateSelection(float rawX, float rawY) {
-        if (alternatePopupContainer == null || currentAlternatePopupModel == null || alternateAnchorView == null) {
+        if (alternatePopupContainer == null || alternateCellCount <= 0 || alternateAnchorView == null) {
             return;
         }
         float dx = rawX - alternatesGestureStartRawX;
         float dy = rawY - alternatesGestureStartRawY;
-        boolean[] occ = currentAlternatePopupModel.slotOccupiedForGestureFlags();
-        int pick = AlternatePopupGeometry.pickSlot(dx, dy,
-                dpToPx(ALT_GESTURE_R_MIN_DP),
-                dpToPx(ALT_GESTURE_R_CANCEL_DP),
-                dpToPx(ALT_GESTURE_AXIS_DEADZONE_DP),
-                occ);
-        pick = currentAlternatePopupModel.resolveGesturePick(pick);
+        int pick;
+        if (dy > dpToPx(ALT_ROW_PULL_AWAY_CANCEL_DP)) {
+            // Pulling away from the popup is the cancel gesture; horizontal travel never cancels,
+            // otherwise a cell at the far end of a row would be unreachable.
+            pick = AlternatePopupGeometry.RESULT_CANCEL;
+        } else if (Math.hypot(dx, dy) <= dpToPx(ALT_GESTURE_R_MIN_DP)) {
+            // Hold and release without sliding keeps the default (capital / base glyph).
+            pick = AlternatePopupGeometry.RESULT_DEFAULT;
+        } else if (!alternateCellCentresReady) {
+            pick = AlternatePopupGeometry.RESULT_DEFAULT;
+        } else {
+            int index = AlternatePopupGeometry.gridIndexAt(rawX, rawY,
+                    alternateCellCentreX, alternateCellCentreY, alternateCellCount);
+            pick = index >= 0 && index < alternateCellCount
+                    ? index
+                    : AlternatePopupGeometry.RESULT_DEFAULT;
+        }
         if (pick != currentAlternatePick) {
             onAlternatePickChanged(alternateAnchorView, pick);
             currentAlternatePick = pick;
@@ -3974,19 +3795,29 @@ public class CustomKeyboardView extends LinearLayout {
     }
 
     private void commitCurrentAlternateSelection() {
-        if (currentAlternatePopupModel == null) {
+        if (alternateCellCount <= 0) {
             return;
         }
         if (currentAlternatePick == AlternatePopupGeometry.RESULT_CANCEL) {
             return;
         }
-        AlternateOption opt = currentAlternatePopupModel.resolveCommittedOption(currentAlternatePick);
+        int index = currentAlternatePick == AlternatePopupGeometry.RESULT_DEFAULT
+                ? alternateDefaultCellIndex
+                : currentAlternatePick;
+        if (index < 0 || index >= alternateCellCount) {
+            return;
+        }
+        AlternateOption opt = alternateCellOptions[index];
         if (opt != null) {
             sendAlternateOption(opt);
         }
     }
 
     private void sendAlternateOption(AlternateOption option) {
+        if (option.sequence != null && option.sequence.length > 0) {
+            playLayoutSequence(option.sequence);
+            return;
+        }
         if (option.unicodeCodePoint != 0) {
             ConnectionManager cm = peekConnectionManager();
             if (cm == null) {
@@ -3994,11 +3825,11 @@ public class CustomKeyboardView extends LinearLayout {
                         + Integer.toHexString(option.unicodeCodePoint));
                 return;
             }
-            String targetOs = getTargetOs();
             String ch = new String(Character.toChars(option.unicodeCodePoint));
+            Context keyCtx = getContext();
             imeTextExecutor.execute(() -> {
                 try {
-                    HidTextKeystrokeSender.send(ch, cm, targetOs, true, null);
+                    KmProTextSender.send(ch, cm, keyCtx, UnicodePolicy.ON, null, null);
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
                 }
@@ -4006,29 +3837,81 @@ public class CustomKeyboardView extends LinearLayout {
             return;
         }
         int combinedValue = 0;
-        combinedValue += isCtrlLeftLocked ? parseHex(CH9329MSKBMap.KBShortCutKey().get("Ctrl")) : 0;
-        combinedValue += isShiftLeftLocked ? parseHex(CH9329MSKBMap.KBShortCutKey().get("Shift")) : 0;
-        combinedValue += isAltLeftLocked ? parseHex(CH9329MSKBMap.KBShortCutKey().get("Alt")) : 0;
-        combinedValue += isWinLeftLocked ? parseHex(CH9329MSKBMap.KBShortCutKey().get("Win")) : 0;
-        combinedValue += isCtrlRightLocked ? parseHex(CH9329MSKBMap.KBShortCutKey().get("CtrlR")) : 0;
-        combinedValue += isAltRightLocked ? parseHex(CH9329MSKBMap.KBShortCutKey().get("AltR")) : 0;
-        combinedValue += isWinRightLocked ? parseHex(CH9329MSKBMap.KBShortCutKey().get("WinR")) : 0;
+        combinedValue += isCtrlLeftLocked ? Modifier.LEFT_CTRL.mask : 0;
+        combinedValue += isShiftLeftLocked ? Modifier.LEFT_SHIFT.mask : 0;
+        combinedValue += isAltLeftLocked ? Modifier.LEFT_ALT.mask : 0;
+        combinedValue += isWinLeftLocked ? Modifier.LEFT_GUI.mask : 0;
+        combinedValue += isCtrlRightLocked ? Modifier.RIGHT_CTRL.mask : 0;
+        combinedValue += isAltRightLocked ? Modifier.RIGHT_ALT.mask : 0;
+        combinedValue += isWinRightLocked ? Modifier.RIGHT_GUI.mask : 0;
         if ((option.modifierMask & MOD_CTRL) != 0) {
-            combinedValue |= parseHex(CH9329MSKBMap.KBShortCutKey().get("Ctrl"));
+            combinedValue |= Modifier.LEFT_CTRL.mask;
         }
         if ((option.modifierMask & MOD_SHIFT) != 0) {
-            combinedValue |= parseHex(CH9329MSKBMap.KBShortCutKey().get("Shift"));
+            combinedValue |= Modifier.LEFT_SHIFT.mask;
         }
         if ((option.modifierMask & MOD_ALT) != 0) {
-            combinedValue |= parseHex(CH9329MSKBMap.KBShortCutKey().get("Alt"));
+            combinedValue |= Modifier.LEFT_ALT.mask;
         }
         if ((option.modifierMask & MOD_WIN) != 0) {
-            combinedValue |= parseHex(CH9329MSKBMap.KBShortCutKey().get("Win"));
+            combinedValue |= Modifier.LEFT_GUI.mask;
         }
         if (option.requiresShift) {
-            combinedValue |= parseHex(CH9329MSKBMap.KBShortCutKey().get("Shift"));
+            combinedValue |= Modifier.LEFT_SHIFT.mask;
         }
         sendKeyData(combinedValue, option.keyCode);
+        releaseAlternateKeyAsync();
+    }
+
+    /**
+     * Plays a layout-resolved stroke sequence off the UI thread. Each stroke merges the locked
+     * modifiers, is held briefly, then released before the next one: a dead key only stays armed
+     * on the host when it sees a clean press/release pair ahead of the letter.
+     */
+    private void playLayoutSequence(@NonNull KeyStroke[] strokes) {
+        if (transport == null || !transport.isConnected()) {
+            Log.w(TAG, "Layout sequence needs a connected transport; skipping "
+                    + strokes.length + " stroke(s)");
+            return;
+        }
+        imeTextExecutor.execute(() -> {
+            try {
+                for (KeyStroke stroke : strokes) {
+                    sendKeyData(stroke.modifiers, stroke.hid);
+                    Thread.sleep(AlternateOption.SEQUENCE_HOLD_MS);
+                    releaseHeldKeys();
+                    Thread.sleep(AlternateOption.SEQUENCE_GAP_MS);
+                }
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                releaseHeldKeys();
+            }
+        });
+    }
+
+    /**
+     * Releases a one-shot alternate after its hold window. A tapped candidate has no key-up event
+     * of its own, so without this the host keeps seeing the modifier and the key asserted.
+     */
+    private void releaseAlternateKeyAsync() {
+        if (transport == null || !transport.isConnected()) {
+            return;
+        }
+        imeTextExecutor.execute(() -> {
+            try {
+                Thread.sleep(AlternateOption.SEQUENCE_HOLD_MS);
+                releaseHeldKeys();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        });
+    }
+
+    private void releaseHeldKeys() {
+        KeyboardTransport t = transport;
+        if (t != null && t.isConnected()) {
+            t.sendAllKeysReleased();
+        }
     }
 
     private void dismissAlternatesPopup() {
@@ -4041,8 +3924,11 @@ public class CustomKeyboardView extends LinearLayout {
             alternateAnchorView = null;
         }
         alternatePopupContainer = null;
-        Arrays.fill(alternateSlotViews, null);
-        currentAlternatePopupModel = null;
+        Arrays.fill(alternateCellViews, null);
+        Arrays.fill(alternateCellOptions, null);
+        alternateCellCount = 0;
+        alternateDefaultCellIndex = -1;
+        alternateCellCentresReady = false;
         currentAlternatePick = AlternatePopupGeometry.RESULT_DEFAULT;
         lastAlternatePickForHaptic = Integer.MIN_VALUE;
         kmProKeyPreview.dismiss();
@@ -4052,11 +3938,36 @@ public class CustomKeyboardView extends LinearLayout {
         BasicKeyFeedback.performKeyHaptic(view);
     }
 
+    /**
+     * Resolves a candidate through the layout the caps were painted from, so the strokes match
+     * the keyboard the user says the target has: {@code â} becomes {@code ^} then {@code a},
+     * {@code 1} becomes Shift+{@code &} on AZERTY, {@code m} moves to usage 0x33.
+     *
+     * <p>Returns {@code null} when no layout is active or the character has no stroke on that
+     * layout ({@code €} on US), which leaves the legacy ANSI-vs-Unicode mapping in charge.
+     */
+    @Nullable
+    private AlternateOption resolveFromActiveLayout(@NonNull String token, char c) {
+        LayoutTable table = activeLayoutTable;
+        if (table == null) {
+            return null;
+        }
+        KeyStroke[] strokes = table.resolve(c);
+        if (strokes == null || strokes.length == 0) {
+            return null;
+        }
+        return new AlternateOption(token, strokes);
+    }
+
     private AlternateOption mapAsciiAlternate(String token) {
         if (TextUtils.isEmpty(token) || token.length() != 1) {
             return null;
         }
         char c = token.charAt(0);
+        AlternateOption fromLayout = resolveFromActiveLayout(token, c);
+        if (fromLayout != null) {
+            return fromLayout;
+        }
         if (c >= 'a' && c <= 'z') {
             return new AlternateOption(token, 0x04 + (c - 'a'), false);
         }
@@ -4116,7 +4027,11 @@ public class CustomKeyboardView extends LinearLayout {
             case '₩': return new AlternateOption(token, 0, false, 0, 0x20A9);
             case '₽': return new AlternateOption(token, 0, false, 0, 0x20BD);
             case '₺': return new AlternateOption(token, 0, false, 0, 0x20BA);
-            default: return null;
+            default:
+                // Anything the American table does not cover still has to stay usable, otherwise
+                // the candidates this build now derives (accented letters, AltGr glyphs) would
+                // print correctly and then do nothing when tapped.
+                return new AlternateOption(token, 0, false, 0, c);
         }
     }
 
@@ -5162,9 +5077,7 @@ public class CustomKeyboardView extends LinearLayout {
 
     private String getTargetOs() {
         Context ctx = getContext();
-        if (ctx == null) return "macos";
-        return ctx.getSharedPreferences("AppPrefs", Context.MODE_PRIVATE)
-                .getString("target_os", "macos");
+        return ctx != null ? LayoutSettings.targetOsPref(ctx) : TargetOs.MACOS.prefId();
     }
 
     /**
@@ -5670,24 +5583,24 @@ public class CustomKeyboardView extends LinearLayout {
         int effectiveKeyCode = fixedTopLocalFn != null ? fixedTopLocalFn.keyCode : key.code;
         int fnModifierMask = fixedTopLocalFn != null ? fixedTopLocalFn.modifierMask : 0;
         int combinedValue = 0;
-        combinedValue += isCtrlLeftLocked ? parseHex(CH9329MSKBMap.KBShortCutKey().get("Ctrl")) : 0;
-        combinedValue += isShiftLeftLocked ? parseHex(CH9329MSKBMap.KBShortCutKey().get("Shift")) : 0;
-        combinedValue += isAltLeftLocked ? parseHex(CH9329MSKBMap.KBShortCutKey().get("Alt")) : 0;
-        combinedValue += isWinLeftLocked ? parseHex(CH9329MSKBMap.KBShortCutKey().get("Win")) : 0;
-        combinedValue += isCtrlRightLocked ? parseHex(CH9329MSKBMap.KBShortCutKey().get("CtrlR")) : 0;
-        combinedValue += isAltRightLocked ? parseHex(CH9329MSKBMap.KBShortCutKey().get("AltR")) : 0;
-        combinedValue += isWinRightLocked ? parseHex(CH9329MSKBMap.KBShortCutKey().get("WinR")) : 0;
+        combinedValue += isCtrlLeftLocked ? Modifier.LEFT_CTRL.mask : 0;
+        combinedValue += isShiftLeftLocked ? Modifier.LEFT_SHIFT.mask : 0;
+        combinedValue += isAltLeftLocked ? Modifier.LEFT_ALT.mask : 0;
+        combinedValue += isWinLeftLocked ? Modifier.LEFT_GUI.mask : 0;
+        combinedValue += isCtrlRightLocked ? Modifier.RIGHT_CTRL.mask : 0;
+        combinedValue += isAltRightLocked ? Modifier.RIGHT_ALT.mask : 0;
+        combinedValue += isWinRightLocked ? Modifier.RIGHT_GUI.mask : 0;
         if ((fnModifierMask & MOD_CTRL) != 0) {
-            combinedValue |= parseHex(CH9329MSKBMap.KBShortCutKey().get("Ctrl"));
+            combinedValue |= Modifier.LEFT_CTRL.mask;
         }
         if ((fnModifierMask & MOD_SHIFT) != 0) {
-            combinedValue |= parseHex(CH9329MSKBMap.KBShortCutKey().get("Shift"));
+            combinedValue |= Modifier.LEFT_SHIFT.mask;
         }
         if ((fnModifierMask & MOD_ALT) != 0) {
-            combinedValue |= parseHex(CH9329MSKBMap.KBShortCutKey().get("Alt"));
+            combinedValue |= Modifier.LEFT_ALT.mask;
         }
         if ((fnModifierMask & MOD_WIN) != 0) {
-            combinedValue |= parseHex(CH9329MSKBMap.KBShortCutKey().get("Win"));
+            combinedValue |= Modifier.LEFT_GUI.mask;
         }
         sendKeyData(combinedValue, effectiveKeyCode);
     }
@@ -8005,10 +7918,6 @@ public class CustomKeyboardView extends LinearLayout {
         repeatHandler.postDelayed(keyboardTapReleaseRunnable, delayMs);
     }
 
-    private int parseHex(String hex) {
-        return hex != null ? Integer.parseInt(hex.replace("0x", ""), 16) : 0;
-    }
-
     private int resolveExtraNumpadLabelColor(String label) {
         // NUM has two visual states on local Fn layer:
         // State A -> normal text color (black light / white dark)
@@ -8226,29 +8135,29 @@ public class CustomKeyboardView extends LinearLayout {
         boolean effectiveShiftLocked = isShiftLeftLocked && !backspaceForwardDelete;
 
         int combinedValue = 0;
-        combinedValue += isCtrlLeftLocked ? parseHex(CH9329MSKBMap.KBShortCutKey().get("Ctrl")) : 0;
-        combinedValue += effectiveShiftLocked ? parseHex(CH9329MSKBMap.KBShortCutKey().get("Shift")) : 0;
-        combinedValue += isAltLeftLocked ? parseHex(CH9329MSKBMap.KBShortCutKey().get("Alt")) : 0;
-        combinedValue += isWinLeftLocked ? parseHex(CH9329MSKBMap.KBShortCutKey().get("Win")) : 0;
-        combinedValue += isCtrlRightLocked ? parseHex(CH9329MSKBMap.KBShortCutKey().get("CtrlR")) : 0;
-        combinedValue += isAltRightLocked ? parseHex(CH9329MSKBMap.KBShortCutKey().get("AltR")) : 0;
-        combinedValue += isWinRightLocked ? parseHex(CH9329MSKBMap.KBShortCutKey().get("WinR")) : 0;
+        combinedValue += isCtrlLeftLocked ? Modifier.LEFT_CTRL.mask : 0;
+        combinedValue += effectiveShiftLocked ? Modifier.LEFT_SHIFT.mask : 0;
+        combinedValue += isAltLeftLocked ? Modifier.LEFT_ALT.mask : 0;
+        combinedValue += isWinLeftLocked ? Modifier.LEFT_GUI.mask : 0;
+        combinedValue += isCtrlRightLocked ? Modifier.RIGHT_CTRL.mask : 0;
+        combinedValue += isAltRightLocked ? Modifier.RIGHT_ALT.mask : 0;
+        combinedValue += isWinRightLocked ? Modifier.RIGHT_GUI.mask : 0;
         // Extra numpad Fn mapping replaces the keycap meaning (e.g. Tab→Save); do not add base requiresShift
         // or we would send Shift+Tab instead of Tab, Shift+# alongside Fn modifiers, etc.
         if (key.requiresShift && extraNumpadFn == null) {
-            combinedValue |= parseHex(CH9329MSKBMap.KBShortCutKey().get("Shift"));
+            combinedValue |= Modifier.LEFT_SHIFT.mask;
         }
         if ((fnModifierMask & 0x01) != 0) {
-            combinedValue |= parseHex(CH9329MSKBMap.KBShortCutKey().get("Ctrl"));
+            combinedValue |= Modifier.LEFT_CTRL.mask;
         }
         if ((fnModifierMask & 0x02) != 0) {
-            combinedValue |= parseHex(CH9329MSKBMap.KBShortCutKey().get("Shift"));
+            combinedValue |= Modifier.LEFT_SHIFT.mask;
         }
         if ((fnModifierMask & 0x04) != 0) {
-            combinedValue |= parseHex(CH9329MSKBMap.KBShortCutKey().get("Alt"));
+            combinedValue |= Modifier.LEFT_ALT.mask;
         }
         if ((fnModifierMask & 0x08) != 0) {
-            combinedValue |= parseHex(CH9329MSKBMap.KBShortCutKey().get("Win"));
+            combinedValue |= Modifier.LEFT_GUI.mask;
         }
 
         if (extraNumpadFn != null && "000".equals(extraNumpadFn.label)) {
@@ -8338,16 +8247,16 @@ public class CustomKeyboardView extends LinearLayout {
     private void sendShortcutWithModifiers(int shortcutModifiers, int keyCode) {
         int combinedValue = 0;
         if ((shortcutModifiers & MOD_CTRL) != 0) {
-            combinedValue |= parseHex(CH9329MSKBMap.KBShortCutKey().get("Ctrl"));
+            combinedValue |= Modifier.LEFT_CTRL.mask;
         }
         if ((shortcutModifiers & MOD_SHIFT) != 0) {
-            combinedValue |= parseHex(CH9329MSKBMap.KBShortCutKey().get("Shift"));
+            combinedValue |= Modifier.LEFT_SHIFT.mask;
         }
         if ((shortcutModifiers & MOD_ALT) != 0) {
-            combinedValue |= parseHex(CH9329MSKBMap.KBShortCutKey().get("Alt"));
+            combinedValue |= Modifier.LEFT_ALT.mask;
         }
         if ((shortcutModifiers & MOD_WIN) != 0) {
-            combinedValue |= parseHex(CH9329MSKBMap.KBShortCutKey().get("Win"));
+            combinedValue |= Modifier.LEFT_GUI.mask;
         }
         sendKeyData(combinedValue, keyCode);
     }
@@ -8355,9 +8264,10 @@ public class CustomKeyboardView extends LinearLayout {
     /**
      * Strip-cap dispatch for Rows 2–3 shortcuts whose
      * {@link com.openterface.keymod.ShortcutProfileManager.Shortcut#unicodeCodePoint} is set:
-     * forwards the BMP code point to the host through {@link HidTextKeystrokeSender} on the
+     * forwards the BMP code point to the host through {@link KmProTextSender} on the
      * shared {@link #imeTextExecutor} thread (mirrors {@link #sendAlternateOption}'s Unicode
-     * branch). Requires Unicode Hex Input enabled on the host (Mac layout / Windows
+     * branch) and honours the layout of the current KM Pro keyboard.
+     * Requires Unicode Hex Input enabled on the host (Mac layout / Windows
      * EnableHexNumpad / Linux IBus); silently no-ops if there is no active connection.
      */
     private void sendStripUnicodeShortcut(int codePoint) {
@@ -8370,11 +8280,11 @@ public class CustomKeyboardView extends LinearLayout {
                     + Integer.toHexString(codePoint));
             return;
         }
-        String targetOs = getTargetOs();
         String ch = new String(Character.toChars(codePoint));
+        Context keyCtx = getContext();
         imeTextExecutor.execute(() -> {
             try {
-                HidTextKeystrokeSender.send(ch, cm, targetOs, true, null);
+                KmProTextSender.send(ch, cm, keyCtx, UnicodePolicy.ON, null, null);
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
             }

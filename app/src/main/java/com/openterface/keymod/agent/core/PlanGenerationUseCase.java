@@ -54,6 +54,9 @@ final class PlanGenerationUseCase {
     /** ConversationManager for multi-turn context — stored to record raw LLM response. */
     @Nullable private ConversationManager conversation;
 
+    /** Current trace ID for plan generation — shared between generatePlan and onStreamFinished. */
+    @Nullable private String currentTraceId;
+
     /**
      * @param appContext      application context
      * @param environment     host environment (SSH profile, SshClient, BLE)
@@ -222,14 +225,14 @@ final class PlanGenerationUseCase {
                 + ", estimated tokens=" + conversation.estimateTokenCount());
 
         // Start trace for plan generation
-        traceManager.newTrace("generate_plan");
+        currentTraceId = traceManager.newTrace("generate_plan");
 
-        Log.i(TAG, traceManager.formatLogMessage(
+        Log.i(TAG, traceManager.formatLogMessage(currentTraceId,
                 "generatePlan: mode=" + promptBuilder.getExecutionMode()
                         + ", model=" + model + ", messages=" + request.messages.size()));
 
         try {
-            Log.i(TAG, traceManager.formatLogMessage("generatePlan: calling LLM (streaming)..."));
+            Log.i(TAG, traceManager.formatLogMessage(currentTraceId, "generatePlan: calling LLM (streaming)..."));
 
             httpClient.chatStream(request, adapter, new LlmResult() {
                 private int chunkCount = 0;
@@ -307,7 +310,7 @@ final class PlanGenerationUseCase {
     private void onStreamFinished(@NonNull LlmResponse response) {
         try {
             // Log full response for debugging parsing issues
-            Log.i(TAG, traceManager.formatLogMessage(
+            Log.i(TAG, traceManager.formatLogMessage(currentTraceId,
                     "onStreamFinished: content length=" + response.content.length()
                             + ", finishReason=" + response.finishReason));
             if (response.content.length() <= 2000) {
@@ -320,7 +323,10 @@ final class PlanGenerationUseCase {
                 plan = planParser.parseFromResponse(response);
             } catch (AgentPlanParser.PlanParseException e) {
                 Log.e(TAG, "Plan parse failed. Raw response: " + response.content);
-                traceManager.endTrace(false, "error", "parse_failed");
+                if (currentTraceId != null) {
+                    traceManager.endTrace(currentTraceId, false, "error", "parse_failed");
+                    currentTraceId = null;
+                }
                 throw e;
             }
 
@@ -368,7 +374,10 @@ final class PlanGenerationUseCase {
             postToMain(() -> session.addAssistantMessage(finalPlan.summary));
 
             // End trace with success
-            traceManager.endTrace(true, "steps", String.valueOf(finalPlan.steps.size()));
+            if (currentTraceId != null) {
+                traceManager.endTrace(currentTraceId, true, "steps", String.valueOf(finalPlan.steps.size()));
+                currentTraceId = null;
+            }
 
             // Notify controller → transitions to WAITING_APPROVE on main thread
             callback.onPlanReady(finalPlan);
@@ -380,9 +389,10 @@ final class PlanGenerationUseCase {
             }
             Log.e(TAG, "Plan parsing failed", e);
             // End trace with failure (if not already ended)
-            if (traceManager.getCurrentTraceId() != null) {
-                traceManager.endTrace(false, "error",
+            if (currentTraceId != null) {
+                traceManager.endTrace(currentTraceId, false, "error",
                         e.getMessage() != null ? e.getMessage() : "unknown");
+                currentTraceId = null;
             }
             callback.onError(e.getMessage() != null ? e.getMessage() : "Failed to parse plan");
         }

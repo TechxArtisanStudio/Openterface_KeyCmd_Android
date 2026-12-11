@@ -1787,4 +1787,17 @@ TechxArtisan により</string>
     <string name="terminal_connect_title">SSH に接続</string>
     <string name="terminal_transport_label">転送方式</string>
     <string name="terminal_host_username_required">ホストとユーザー名は必須です</string>
+    <!-- KM Pro keyboard layout names -->
+    <string name="km_pro_settings_section_keyboard_layout">キーボードレイアウト</string>
+    <string name="km_pro_settings_section_keyboard_layout_summary">物理キーボードに合ったレイアウトを選択してください。レイアウトによって各キーが生成する文字とアクセント付き文字の入力方法が決まります。</string>
+    <string name="km_pro_layout_us">英語 (ANSI)</string>
+    <string name="km_pro_layout_uk">英語 (ISO)</string>
+    <string name="km_pro_layout_it">イタリア語 QWERTY</string>
+    <string name="km_pro_layout_es_latam">スペイン語（ラテンアメリカ）</string>
+    <string name="km_pro_layout_es_spain">スペイン語（スペイン）</string>
+    <string name="km_pro_layout_de">ドイツ語 QWERTZ</string>
+    <string name="km_pro_layout_fr">フランス語 AZERTY</string>
+    <string name="km_pro_layout_be">ベルギー語 AZERTY</string>
+    <string name="km_pro_layout_jp">日本語 JIS</string>
+    <string name="km_pro_layout_dk">デンマーク語 QWERTY</string>
 </resources>

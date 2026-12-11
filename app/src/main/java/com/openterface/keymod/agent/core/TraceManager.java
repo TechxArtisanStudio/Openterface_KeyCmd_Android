@@ -13,6 +13,7 @@ import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
@@ -28,6 +29,11 @@ import java.util.concurrent.atomic.AtomicInteger;
  *   <li>{@link #endSession(boolean, String)} — called on completion or error</li>
  * </ul>
  *
+ * <p><b>Thread safety:</b> This class is thread-safe. Multiple threads can call
+ * {@link #newTrace(String)} concurrently, each receiving a unique trace_id that
+ * they must pass to {@link #endTrace(String, boolean, String...)} when done.
+ * Traces are independent — no global "current trace" state.</p>
+ *
  * <p>Audit logs are written to {@code <filesDir>/agent_audit.log} in JSON Lines format.
  */
 public final class TraceManager {
@@ -38,14 +44,13 @@ public final class TraceManager {
 
     private final Context appContext;
 
+    // Session state — protected by synchronized methods
     @Nullable private String sessionId;
     private final AtomicInteger traceCounter = new AtomicInteger(0);
     private long sessionStartTime;
 
-    // Current trace context
-    @Nullable private String currentTraceId;
-    @Nullable private String currentOperation;
-    private long traceStartTime;
+    // Active traces — keyed by trace_id, thread-safe
+    private final ConcurrentHashMap<String, TraceContext> activeTraces = new ConcurrentHashMap<>();
 
     public TraceManager(@NonNull Context context) {
         this.appContext = context.getApplicationContext();
@@ -59,7 +64,7 @@ public final class TraceManager {
      * @return the new session_id (UUID)
      */
     @NonNull
-    public String startSession() {
+    public synchronized String startSession() {
         sessionId = UUID.randomUUID().toString();
         sessionStartTime = System.currentTimeMillis();
         traceCounter.set(0);
@@ -73,7 +78,7 @@ public final class TraceManager {
      * @param success whether the session completed successfully
      * @param reason optional reason for early termination (null if successful)
      */
-    public void endSession(boolean success, @Nullable String reason) {
+    public synchronized void endSession(boolean success, @Nullable String reason) {
         if (sessionId == null) {
             return;
         }
@@ -89,13 +94,14 @@ public final class TraceManager {
                 "reason", reason != null ? reason : "completed");
 
         sessionId = null;
+        activeTraces.clear(); // Clear any orphaned traces
     }
 
     /**
      * Get the current session_id, or null if no session is active.
      */
     @Nullable
-    public String getSessionId() {
+    public synchronized String getSessionId() {
         return sessionId;
     }
 
@@ -104,39 +110,53 @@ public final class TraceManager {
     /**
      * Start a new trace for an operation (e.g., LLM call, step execution).
      *
+     * <p>Each call returns a unique trace_id. The caller MUST pass this trace_id
+     * to {@link #endTrace(String, boolean, String...)} when the operation completes.
+     * Traces are independent — multiple threads can have active traces simultaneously.</p>
+     *
      * @param operation operation name (e.g., "generate_plan", "execute_step", "retry_plan")
-     * @return the new trace_id (UUID)
+     * @return the new trace_id (UUID) — MUST be passed to endTrace()
      */
     @NonNull
     public String newTrace(@NonNull String operation) {
-        currentTraceId = UUID.randomUUID().toString();
-        currentOperation = operation;
-        traceStartTime = System.currentTimeMillis();
+        String traceId = UUID.randomUUID().toString();
+        TraceContext ctx = new TraceContext(operation, System.currentTimeMillis());
+        activeTraces.put(traceId, ctx);
         traceCounter.incrementAndGet();
-        return currentTraceId;
+        Log.d(TAG, "Trace started: " + traceId + ", op=" + operation);
+        return traceId;
     }
 
     /**
-     * End the current trace and record the result.
+     * End a trace and record the result.
      *
+     * @param traceId the trace_id returned by {@link #newTrace(String)}
      * @param success whether the operation succeeded
      * @param metadata optional key-value pairs for additional context
      */
-    public void endTrace(boolean success, @Nullable String... metadata) {
-        if (currentTraceId == null || sessionId == null) {
+    public void endTrace(@NonNull String traceId, boolean success, @Nullable String... metadata) {
+        TraceContext ctx = activeTraces.remove(traceId);
+        if (ctx == null) {
+            Log.w(TAG, "endTrace called with unknown traceId: " + traceId);
             return;
         }
-        long duration = System.currentTimeMillis() - traceStartTime;
-        Log.d(TAG, "Trace ended: " + currentTraceId
-                + ", op=" + currentOperation
+
+        String currentSessionId = getSessionId();
+        if (currentSessionId == null) {
+            Log.w(TAG, "endTrace called but no active session");
+            return;
+        }
+
+        long duration = System.currentTimeMillis() - ctx.startTime;
+        Log.d(TAG, "Trace ended: " + traceId
+                + ", op=" + ctx.operation
                 + ", success=" + success
                 + ", duration=" + duration + "ms");
 
-        // Build audit log entry: 6 base fields (op, success, duration_ms as key-value pairs)
-        // plus any caller-supplied metadata
+        // Build audit log entry
         String[] fullMetadata = new String[metadata != null ? metadata.length + 6 : 6];
         fullMetadata[0] = "operation";
-        fullMetadata[1] = currentOperation != null ? currentOperation : "unknown";
+        fullMetadata[1] = ctx.operation;
         fullMetadata[2] = "success";
         fullMetadata[3] = String.valueOf(success);
         fullMetadata[4] = "duration_ms";
@@ -145,18 +165,7 @@ public final class TraceManager {
             System.arraycopy(metadata, 0, fullMetadata, 6, metadata.length);
         }
 
-        writeAuditLog("trace_end", sessionId, currentTraceId, currentOperation, fullMetadata);
-
-        currentTraceId = null;
-        currentOperation = null;
-    }
-
-    /**
-     * Get the current trace_id, or null if no trace is active.
-     */
-    @Nullable
-    public String getCurrentTraceId() {
-        return currentTraceId;
+        writeAuditLog("trace_end", currentSessionId, traceId, ctx.operation, fullMetadata);
     }
 
     /**
@@ -169,25 +178,62 @@ public final class TraceManager {
     // ── Log Formatting ─────────────────────────────────────────────────
 
     /**
-     * Format a log message with trace context.
+     * Format a log message with session context.
      *
      * @param message the log message
-     * @return formatted message with [session_id][trace_id] prefix
+     * @return formatted message with [session_id] prefix
      */
     @NonNull
     public String formatLogMessage(@NonNull String message) {
         StringBuilder sb = new StringBuilder();
-        if (sessionId != null) {
-            sb.append("[session:").append(sessionId, 0, 8).append("]");
-        }
-        if (currentTraceId != null) {
-            sb.append("[trace:").append(currentTraceId, 0, 8).append("]");
+        String sid = getSessionId();
+        if (sid != null) {
+            sb.append("[session:").append(sid, 0, Math.min(8, sid.length())).append("]");
         }
         if (sb.length() > 0) {
             sb.append(" ");
         }
         sb.append(message);
         return sb.toString();
+    }
+
+    /**
+     * Format a log message with session and trace context.
+     *
+     * @param traceId the trace_id to include
+     * @param message the log message
+     * @return formatted message with [session_id][trace_id] prefix
+     */
+    @NonNull
+    public String formatLogMessage(@Nullable String traceId, @NonNull String message) {
+        StringBuilder sb = new StringBuilder();
+        String sid = getSessionId();
+        if (sid != null) {
+            sb.append("[session:").append(sid, 0, Math.min(8, sid.length())).append("]");
+        }
+        if (traceId != null) {
+            sb.append("[trace:").append(traceId, 0, Math.min(8, traceId.length())).append("]");
+        }
+        if (sb.length() > 0) {
+            sb.append(" ");
+        }
+        sb.append(message);
+        return sb.toString();
+    }
+
+    // ── Internal Classes ───────────────────────────────────────────────
+
+    /**
+     * Context for an active trace.
+     */
+    private static final class TraceContext {
+        final String operation;
+        final long startTime;
+
+        TraceContext(@NonNull String operation, long startTime) {
+            this.operation = operation;
+            this.startTime = startTime;
+        }
     }
 
     // ── Audit Log Writing ──────────────────────────────────────────────

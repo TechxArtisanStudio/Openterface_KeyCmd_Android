@@ -29,6 +29,24 @@
     <string name="settings_theme_mode_dark">深色</string>
     <string name="settings_general_section_feedback">反馈</string>
     <string name="settings_haptic_feedback">触感反馈</string>
+
+    <!-- Settings: BLE Name -->
+    <string name="settings_ble_name_label">蓝牙设备名称</string>
+    <string name="settings_ble_name_edit">修改</string>
+    <string name="settings_ble_name_unknown">未知（连接后读取）</string>
+    <string name="settings_ble_name_hint">最多 20 字符，修改后设备自动重启</string>
+    <string name="settings_ble_name_dialog_title">修改蓝牙设备名称</string>
+    <string name="settings_ble_name_dialog_message">输入新名称（最多 20 字符）。保存后设备将自动重启。</string>
+    <string name="settings_ble_name_dialog_hint">字母、数字、空格、连字符、下划线</string>
+    <string name="settings_ble_name_dialog_field_hint">设备名称</string>
+    <string name="settings_ble_name_too_long">名称过长（最多 20 字符）</string>
+    <string name="settings_ble_name_empty">名称不能为空</string>
+    <string name="settings_ble_name_sending">正在发送到设备…</string>
+    <string name="settings_ble_name_success">名称已修改，设备正在重启…</string>
+    <string name="settings_ble_name_error">修改失败：%s</string>
+    <string name="settings_ble_name_read_error">读取蓝牙名称失败</string>
+    <string name="settings_ble_name_char_count">%1$d / %2$d 字符</string>
+
     <string-array name="theme_color_family_names">
         <item>橙色</item>
         <item>蓝色</item>
@@ -385,6 +403,20 @@
     <string name="bt_disconnect_confirm">断开</string>
     <string name="bt_device_forgotten_toast">已忘记设备：%1$s</string>
     <string name="bt_disconnected_toast">已断开：%1$s</string>
+
+    <!-- BLE Rename -->
+    <string name="bt_rename">重命名</string>
+    <string name="bt_rename_title">重命名设备</string>
+    <string name="bt_rename_message">输入新名称（最多 20 字符）。保存后设备将自动重启。</string>
+    <string name="bt_rename_hint">设备名称</string>
+    <string name="bt_rename_confirm">确认</string>
+    <string name="bt_rename_success">已更名为 \"%1$s\"，设备正在重启…</string>
+    <string name="bt_rename_need_connected">请先连接设备再重命名</string>
+    <string name="bt_rename_empty">名称不能为空</string>
+    <string name="bt_rename_too_long">名称过长（最多 20 字符）</string>
+    <string name="bt_rename_sending">正在发送到设备…</string>
+    <string name="bt_rename_success_generic">名称已修改成功，设备正在重启…</string>
+    <string name="bt_rename_error">修改失败：%s</string>
 
     <string name="connection_signal_strength_cd">信号强度</string>
     <string name="connection_medium_usb">USB</string>
@@ -1529,4 +1561,57 @@
     <string name="edit_plan_hint_command">命令（如 ls -la）</string>
     <string name="edit_plan_hint_keys">按键（如 &lt;CMD&gt;s&lt;/CMD&gt;）</string>
     <string name="edit_plan_hint_macro">宏 ID 或名称</string>
+
+    <!-- KM Basic Keyboard Layout Settings -->
+    <string name="settings_km_basic_keyboard_layout_title">键盘布局</string>
+    <string name="settings_km_basic_keyboard_layout_desc">选择物理键盘的键盘布局。</string>
+    <string name="settings_km_basic_layout_us">英语 (美国) ANSI</string>
+    <string name="settings_km_basic_layout_us_desc">美国英语 ANSI 布局</string>
+    <string name="settings_km_basic_layout_uk">英语 (英国) ISO</string>
+    <string name="settings_km_basic_layout_uk_desc">英国英语 ISO 布局，带 £ 符号</string>
+    <string name="settings_km_basic_layout_de">德语 (德国) ISO</string>
+    <string name="settings_km_basic_layout_de_desc">德语 ISO 布局，带 Ü/Ö/Ä/ß，Z/Y 互换，AltGr 层</string>
+    <string name="settings_km_basic_layout_fr">法语 (法国) ISO</string>
+    <string name="settings_km_basic_layout_fr_desc">法语 AZERTY ISO 布局，带重音键和 AltGr 层</string>
+    <string name="settings_km_basic_layout_it">意大利语 (意大利) ISO</string>
+    <string name="settings_km_basic_layout_it_desc">意大利语 ISO 布局，带重音元音（à/è/é/ì/ò/ù）和 AltGr 层</string>
+    <string name="settings_km_basic_layout_es_spain">西班牙语 (西班牙) ISO</string>
+    <string name="settings_km_basic_layout_es_spain_desc">西班牙 ISO 布局，带 Ñ 键和 AltGr 层</string>
+    <string name="settings_km_basic_layout_es_latam">西班牙语 (拉丁美洲) ISO</string>
+    <string name="settings_km_basic_layout_es_latam_desc">拉丁美洲西班牙语布局，带 Ñ 键</string>
+    <string name="settings_km_basic_layout_pt">葡萄牙语 (葡萄牙) ISO</string>
+    <string name="settings_km_basic_layout_pt_desc">葡萄牙 ISO 布局，带 ç 键和 AltGr 层</string>
+    <string name="settings_km_basic_layout_au">英语 (澳大利亚) ISO</string>
+    <string name="settings_km_basic_layout_au_desc">澳大利亚英语 ISO 布局</string>
+    <string name="settings_km_basic_layout_ch">德语 (瑞士) ISO</string>
+    <string name="settings_km_basic_layout_ch_desc">瑞士德语 ISO 布局，带 ü/ö/ä 键，Z/Y 互换</string>
+    <string name="settings_km_basic_layout_be">法语 (比利时) ISO</string>
+    <string name="settings_km_basic_layout_be_desc">比利时 AZERTY ISO 布局，带重音键和 AltGr 层</string>
+    <string name="settings_km_basic_layout_jp">日语 (日本) JIS</string>
+    <string name="settings_km_basic_layout_jp_desc">日本 JIS 布局，带假名标注、無変換/変換/カナ 专用键</string>
+    <string name="settings_km_basic_layout_dk">丹麦语 (丹麦) ISO</string>
+    <string name="settings_km_basic_layout_dk_desc">丹麦语 ISO 布局，带 æ/ø/å 键和 AltGr 层</string>
+    <string name="settings_km_basic_layout_nordic">北欧语 (瑞典/挪威/芬兰) ISO</string>
+    <string name="settings_km_basic_layout_nordic_desc">北欧（瑞典/挪威/芬兰）ISO 布局，带 æ/ø/å 键和 AltGr 层</string>
+    <string name="settings_km_basic_layout_ca">英语 (加拿大) ISO</string>
+    <string name="settings_km_basic_layout_ca_desc">加拿大多语言标准布局，带法语重音</string>
+
+    <!-- KM Pro keyboard layout names -->
+    <string name="km_pro_settings_section_keyboard_layout">键盘布局</string>
+    <string name="km_pro_settings_section_keyboard_layout_summary">选择与物理键盘匹配的布局。布局决定每个按键产生的字符以及重音字符的输入方式。</string>
+    <string name="km_pro_layout_us">英语 (美国) ANSI</string>
+    <string name="km_pro_layout_uk">英语 (英国) ISO</string>
+    <string name="km_pro_layout_it">意大利语 (意大利) ISO</string>
+    <string name="km_pro_layout_es_latam">西班牙语 (拉丁美洲) ISO</string>
+    <string name="km_pro_layout_es_spain">西班牙语 (西班牙) ISO</string>
+    <string name="km_pro_layout_de">德语 (德国) ISO</string>
+    <string name="km_pro_layout_fr">法语 (法国) ISO</string>
+    <string name="km_pro_layout_be">法语 (比利时) ISO</string>
+    <string name="km_pro_layout_jp">日语 (日本) JIS</string>
+    <string name="km_pro_layout_dk">丹麦语 (丹麦) ISO</string>
+    <string name="km_pro_layout_pt">葡萄牙语 (葡萄牙) ISO</string>
+    <string name="km_pro_layout_au">英语 (澳大利亚) ISO</string>
+    <string name="km_pro_layout_ch">德语 (瑞士) ISO</string>
+    <string name="km_pro_layout_nordic">北欧语 (瑞典/挪威/芬兰) ISO</string>
+    <string name="km_pro_layout_ca">英语 (加拿大) ISO</string>
 </resources>

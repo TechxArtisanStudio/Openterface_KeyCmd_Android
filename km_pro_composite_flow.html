@@ -1,0 +1,324 @@
+<title>CompositeFragment 运行流程</title>
+
+<style>
+:root {
+  --bg: #fafafa;
+  --fg: #1a1a1a;
+  --muted: #666;
+  --accent: #2e7d32;
+  --accent2: #1565c0;
+  --accent3: #e65100;
+  --border: #ddd;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #1a1a1a; --fg: #e0e0e0; --muted: #999;
+    --accent: #66bb6a; --accent2: #64b5f6; --accent3: #ffb74d;
+    --border: #444;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #1a1a1a; --fg: #e0e0e0; --muted: #999;
+  --accent: #66bb6a; --accent2: #64b5f6; --accent3: #ffb74d;
+  --border: #444;
+}
+body {
+  background: var(--bg); color: var(--fg);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  max-width: 960px; margin: 0 auto; padding: 2rem 1rem; line-height: 1.6;
+}
+h1 { font-size: 1.5rem; margin: 0 0 0.5rem; }
+h2 { font-size: 1.1rem; color: var(--muted); font-weight: normal; margin: 0 0 2rem; }
+h3 { font-size: 1rem; margin: 2.5rem 0 1rem; color: var(--accent); }
+figure { margin: 2rem 0; overflow-x: auto; }
+svg { max-width: 100%; height: auto; display: block; margin: 0 auto; }
+figcaption { text-align: center; color: var(--muted); font-size: 0.85rem; margin-top: 0.75rem; }
+table { width: 100%; border-collapse: collapse; margin: 1rem 0; font-size: 0.9rem; }
+th, td { text-align: left; padding: 0.6rem 0.75rem; border-bottom: 1px solid var(--border); }
+th { color: var(--muted); font-weight: 500; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.05em; }
+td:first-child { font-family: monospace; color: var(--accent2); white-space: nowrap; }
+code { font-family: monospace; background: var(--border); padding: 0.1em 0.3em; border-radius: 3px; font-size: 0.85em; }
+</style>
+
+<h1>CompositeFragment 运行流程</h1>
+<h2>进入 KM Pro 后的完整生命周期与数据流</h2>
+
+<figure>
+  <svg viewBox="0 0 820 980" role="img" aria-label="CompositeFragment 生命周期流程图">
+    <defs>
+      <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+        <path d="M 0 0 L 10 5 L 0 10 z" fill="currentColor"/>
+      </marker>
+      <marker id="ag" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+        <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--accent)"/>
+      </marker>
+      <marker id="ab" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+        <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--accent2)"/>
+      </marker>
+    </defs>
+
+    <!-- ═══ Phase 1: 创建阶段 ═══ -->
+    <text x="410" y="24" text-anchor="middle" font-size="13" fill="var(--accent)" font-weight="600">Phase 1 — 创建阶段 (onCreateView)</text>
+
+    <!-- 入口 -->
+    <rect x="310" y="40" width="200" height="36" rx="18" fill="var(--accent)" fill-opacity="0.15" stroke="var(--accent)" stroke-width="1.5"/>
+    <text x="410" y="63" text-anchor="middle" font-size="11" fill="var(--accent)" font-weight="500">MainActivity.showCompositeFragment()</text>
+
+    <line x1="410" y1="76" x2="410" y2="96" stroke="var(--accent)" stroke-width="1.5" marker-end="url(#ag)"/>
+
+    <!-- Step 1 -->
+    <rect x="280" y="98" width="260" height="32" rx="4" fill="none" stroke="currentColor" stroke-width="1"/>
+    <text x="410" y="118" text-anchor="middle" font-size="11" fill="currentColor">bindService(BluetoothService)</text>
+
+    <line x1="410" y1="130" x2="410" y2="146" stroke="currentColor" stroke-width="1" marker-end="url(#a)"/>
+
+    <!-- Step 2 -->
+    <rect x="280" y="148" width="260" height="32" rx="4" fill="none" stroke="currentColor" stroke-width="1"/>
+    <text x="410" y="168" text-anchor="middle" font-size="11" fill="currentColor">inflate(fragment_composite) → contentContainer</text>
+
+    <line x1="410" y1="180" x2="410" y2="196" stroke="currentColor" stroke-width="1" marker-end="url(#a)"/>
+
+    <!-- Step 3-4: 恢复状态 -->
+    <rect x="200" y="198" width="200" height="32" rx="4" fill="none" stroke="var(--accent2)" stroke-width="1.5"/>
+    <text x="300" y="218" text-anchor="middle" font-size="11" fill="var(--accent2)">loadPersistedSubmode()</text>
+
+    <rect x="420" y="198" width="220" height="32" rx="4" fill="none" stroke="var(--accent2)" stroke-width="1.5"/>
+    <text x="530" y="218" text-anchor="middle" font-size="11" fill="var(--accent2)">loadPersistedLandscapeLayout()</text>
+
+    <line x1="410" y1="230" x2="410" y2="246" stroke="currentColor" stroke-width="1" marker-end="url(#a)"/>
+
+    <!-- Step 5: setupNormalViews -->
+    <rect x="260" y="248" width="300" height="48" rx="4" fill="none" stroke="currentColor" stroke-width="1"/>
+    <text x="410" y="268" text-anchor="middle" font-size="11" fill="currentColor">setupNormalViews(normalView)</text>
+    <text x="410" y="284" text-anchor="middle" font-size="9" fill="var(--muted)">绑定 keyboardView / touchPad / tips 引用</text>
+
+    <line x1="410" y1="296" x2="410" y2="312" stroke="currentColor" stroke-width="1" marker-end="url(#a)"/>
+
+    <!-- Step 6: applyOrientationLayout -->
+    <rect x="280" y="314" width="260" height="32" rx="4" fill="none" stroke="currentColor" stroke-width="1"/>
+    <text x="410" y="334" text-anchor="middle" font-size="11" fill="currentColor">applyOrientationLayout()</text>
+
+    <line x1="410" y1="346" x2="410" y2="362" stroke="currentColor" stroke-width="1" marker-end="url(#a)"/>
+
+    <!-- Step 7: applyDisplayMode — 核心 -->
+    <rect x="260" y="364" width="300" height="48" rx="4" fill="var(--accent)" fill-opacity="0.08" stroke="var(--accent)" stroke-width="2"/>
+    <text x="410" y="384" text-anchor="middle" font-size="12" fill="var(--accent)" font-weight="500">applyDisplayMode()</text>
+    <text x="410" y="400" text-anchor="middle" font-size="9" fill="var(--muted)">根据子模式 + 方向 → 决定布局</text>
+
+    <line x1="410" y1="412" x2="410" y2="428" stroke="currentColor" stroke-width="1" marker-end="url(#a)"/>
+
+    <!-- Step 8-9 -->
+    <rect x="260" y="430" width="300" height="32" rx="4" fill="none" stroke="currentColor" stroke-width="1"/>
+    <text x="410" y="450" text-anchor="middle" font-size="11" fill="currentColor">syncMainActivityKmProTabs()</text>
+
+    <line x1="410" y1="462" x2="410" y2="478" stroke="currentColor" stroke-width="1" marker-end="url(#a)"/>
+
+    <!-- Step 10: 设置端口和触摸板 -->
+    <rect x="260" y="480" width="300" height="48" rx="4" fill="none" stroke="currentColor" stroke-width="1"/>
+    <text x="410" y="500" text-anchor="middle" font-size="11" fill="currentColor">keyboardView.setPort(port)</text>
+    <text x="410" y="516" text-anchor="middle" font-size="11" fill="currentColor">setupTouchPad(touchPad, tips, infoBtn)</text>
+
+    <line x1="410" y1="528" x2="410" y2="544" stroke="currentColor" stroke-width="1" marker-end="url(#a)"/>
+
+    <!-- Step 11: 注册监听器 -->
+    <rect x="260" y="546" width="300" height="48" rx="4" fill="none" stroke="currentColor" stroke-width="1"/>
+    <text x="410" y="566" text-anchor="middle" font-size="11" fill="currentColor">registerKeyboardOsListener()</text>
+    <text x="410" y="582" text-anchor="middle" font-size="11" fill="currentColor">bindProHoldLockControllerToKeyboardViews()</text>
+
+    <line x1="410" y1="594" x2="410" y2="618" stroke="var(--accent)" stroke-width="1.5" marker-end="url(#ag)"/>
+
+    <!-- ═══ Phase 2: 运行阶段 ═══ -->
+    <text x="410" y="640" text-anchor="middle" font-size="13" fill="var(--accent2)" font-weight="600">Phase 2 — 运行阶段 (用户交互)</text>
+
+    <!-- 三个交互分支 -->
+    <!-- 键盘 -->
+    <rect x="40" y="660" width="220" height="100" rx="6" fill="var(--accent2)" fill-opacity="0.08" stroke="var(--accent2)" stroke-width="1.5"/>
+    <text x="150" y="682" text-anchor="middle" font-size="11" fill="var(--accent2)" font-weight="500">键盘输入</text>
+    <text x="150" y="700" text-anchor="middle" font-size="10" fill="currentColor">CustomKeyboardView.onTouchEvent()</text>
+    <text x="150" y="716" text-anchor="middle" font-size="10" fill="currentColor">→ sendHidKeyDataForKey(key)</text>
+    <text x="150" y="732" text-anchor="middle" font-size="10" fill="currentColor">→ KeyboardHidTransport.sendKeyReport()</text>
+    <text x="150" y="748" text-anchor="middle" font-size="9" fill="var(--muted)">modifierMask + keyCode → USB/BLE</text>
+
+    <!-- 触摸板 -->
+    <rect x="290" y="660" width="240" height="100" rx="6" fill="var(--accent2)" fill-opacity="0.08" stroke="var(--accent2)" stroke-width="1.5"/>
+    <text x="410" y="682" text-anchor="middle" font-size="11" fill="var(--accent2)" font-weight="500">触摸板手势</text>
+    <text x="410" y="700" text-anchor="middle" font-size="10" fill="currentColor">TouchPadView.OnTouchPadListener</text>
+    <text x="410" y="716" text-anchor="middle" font-size="10" fill="currentColor">→ onTouchMove / Click / DoubleClick</text>
+    <text x="410" y="732" text-anchor="middle" font-size="10" fill="currentColor">→ MouseRelHidTransport.sendRelMove()</text>
+    <text x="410" y="748" text-anchor="middle" font-size="9" fill="var(--muted)">deltaX/Y + buttons → USB/BLE</text>
+
+    <!-- 子模式切换 -->
+    <rect x="560" y="660" width="220" height="100" rx="6" fill="var(--accent3)" fill-opacity="0.08" stroke="var(--accent3)" stroke-width="1.5"/>
+    <text x="670" y="682" text-anchor="middle" font-size="11" fill="var(--accent3)" font-weight="500">子模式切换</text>
+    <text x="670" y="700" text-anchor="middle" font-size="10" fill="currentColor">MainActivity 头部 Tab 点击</text>
+    <text x="670" y="716" text-anchor="middle" font-size="10" fill="currentColor">→ applyKmProSubmodeFromHost()</text>
+    <text x="670" y="732" text-anchor="middle" font-size="10" fill="currentColor">→ applyDisplayMode()</text>
+    <text x="670" y="748" text-anchor="middle" font-size="9" fill="var(--muted)">更新布局 + 锁定方向</text>
+
+    <!-- 连线到 Phase 2 -->
+    <line x1="410" y1="618" x2="150" y2="658" stroke="var(--accent2)" stroke-width="1" marker-end="url(#ab)"/>
+    <line x1="410" y1="618" x2="410" y2="658" stroke="var(--accent2)" stroke-width="1" marker-end="url(#ab)"/>
+    <line x1="410" y1="618" x2="670" y2="658" stroke="var(--accent2)" stroke-width="1" marker-end="url(#ab)"/>
+
+    <!-- ═══ Phase 3: 销毁阶段 ═══ -->
+    <line x1="410" y1="770" x2="410" y2="800" stroke="currentColor" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#a)"/>
+
+    <text x="410" y="820" text-anchor="middle" font-size="13" fill="var(--muted)" font-weight="600">Phase 3 — 销毁阶段 (onDestroyView)</text>
+
+    <rect x="260" y="840" width="300" height="32" rx="4" fill="none" stroke="currentColor" stroke-width="1" stroke-dasharray="3,3"/>
+    <text x="410" y="860" text-anchor="middle" font-size="11" fill="var(--muted)">恢复屏幕方向 FULL_SENSOR</text>
+
+    <line x1="410" y1="872" x2="410" y2="884" stroke="var(--muted)" stroke-width="1" marker-end="url(#a)"/>
+
+    <rect x="260" y="886" width="300" height="32" rx="4" fill="none" stroke="currentColor" stroke-width="1" stroke-dasharray="3,3"/>
+    <text x="410" y="906" text-anchor="middle" font-size="11" fill="var(--muted)">detach 鼠标条 / HoldLock / IME / Compose</text>
+
+    <line x1="410" y1="918" x2="410" y2="930" stroke="var(--muted)" stroke-width="1" marker-end="url(#a)"/>
+
+    <rect x="260" y="932" width="300" height="32" rx="4" fill="none" stroke="currentColor" stroke-width="1" stroke-dasharray="3,3"/>
+    <text x="410" y="952" text-anchor="middle" font-size="11" fill="var(--muted)">unbindService(BluetoothService)</text>
+  </svg>
+  <figcaption>图1：CompositeFragment 完整生命周期 — 创建 → 运行 → 销毁</figcaption>
+</figure>
+
+<figure>
+  <svg viewBox="0 0 820 520" role="img" aria-label="applyDisplayMode 决策流程">
+    <defs>
+      <marker id="a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+        <path d="M 0 0 L 10 5 L 0 10 z" fill="currentColor"/>
+      </marker>
+      <marker id="ag2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+        <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--accent)"/>
+      </marker>
+    </defs>
+
+    <text x="410" y="24" text-anchor="middle" font-size="13" fill="var(--accent)" font-weight="600">applyDisplayMode() 决策树</text>
+
+    <!-- 入口 -->
+    <rect x="330" y="40" width="160" height="32" rx="16" fill="var(--accent)" fill-opacity="0.15" stroke="var(--accent)" stroke-width="1.5"/>
+    <text x="410" y="60" text-anchor="middle" font-size="11" fill="var(--accent)">applyDisplayMode()</text>
+
+    <line x1="410" y1="72" x2="410" y2="100" stroke="currentColor" stroke-width="1" marker-end="url(#a2)"/>
+
+    <!-- 判断1: 子模式 -->
+    <polygon points="410,102 510,132 410,162 310,132" fill="none" stroke="currentColor" stroke-width="1.5"/>
+    <text x="410" y="129" text-anchor="middle" font-size="10" fill="currentColor">currentSubmode?</text>
+    <text x="410" y="142" text-anchor="middle" font-size="9" fill="var(--muted)">(非 KEYBOARD 则隐藏 IME)</text>
+
+    <!-- NUMPAD 分支 -->
+    <line x1="510" y1="132" x2="680" y2="132" stroke="currentColor" stroke-width="1" marker-end="url(#a2)"/>
+    <text x="590" y="125" text-anchor="middle" font-size="9" fill="var(--muted)">NUMPAD</text>
+
+    <rect x="680" y="112" width="130" height="40" rx="4" fill="var(--accent3)" fill-opacity="0.08" stroke="var(--accent3)" stroke-width="1.5"/>
+    <text x="745" y="130" text-anchor="middle" font-size="10" fill="var(--accent3)">数字键盘条</text>
+    <text x="745" y="144" text-anchor="middle" font-size="9" fill="var(--muted)">竖屏锁定</text>
+
+    <!-- COMPOSE 分支 -->
+    <line x1="410" y1="162" x2="410" y2="196" stroke="currentColor" stroke-width="1"/>
+    <text x="420" y="180" font-size="9" fill="var(--muted)">KEYBOARD</text>
+
+    <!-- 判断2: 方向 -->
+    <polygon points="410,198 500,228 410,258 320,228" fill="none" stroke="currentColor" stroke-width="1.5"/>
+    <text x="410" y="232" text-anchor="middle" font-size="10" fill="currentColor">横屏?</text>
+
+    <!-- 竖屏 -->
+    <line x1="320" y1="228" x2="140" y2="228" stroke="currentColor" stroke-width="1" marker-end="url(#a2)"/>
+    <text x="230" y="220" text-anchor="middle" font-size="9" fill="var(--muted)">竖屏</text>
+
+    <rect x="40" y="208" width="100" height="40" rx="4" fill="var(--accent2)" fill-opacity="0.08" stroke="var(--accent2)" stroke-width="1.5"/>
+    <text x="90" y="226" text-anchor="middle" font-size="10" fill="var(--accent2)">BOTH</text>
+    <text x="90" y="240" text-anchor="middle" font-size="9" fill="var(--muted)">键盘+触摸板</text>
+
+    <!-- 横屏 -->
+    <line x1="500" y1="228" x2="580" y2="228" stroke="currentColor" stroke-width="1" marker-end="url(#a2)"/>
+    <text x="540" y="220" text-anchor="middle" font-size="9" fill="var(--muted)">横屏</text>
+
+    <!-- 判断3: SPLIT? -->
+    <polygon points="650,198 730,228 650,258 570,228" fill="none" stroke="currentColor" stroke-width="1.5"/>
+    <text x="650" y="232" text-anchor="middle" font-size="10" fill="currentColor">SPLIT?</text>
+
+    <!-- KEYBOARD -->
+    <line x1="570" y1="228" x2="500" y2="290" stroke="currentColor" stroke-width="1" marker-end="url(#a2)"/>
+    <text x="525" y="268" font-size="9" fill="var(--muted)">否</text>
+
+    <rect x="430" y="290" width="140" height="40" rx="4" fill="var(--accent2)" fill-opacity="0.08" stroke="var(--accent2)" stroke-width="1.5"/>
+    <text x="500" y="308" text-anchor="middle" font-size="10" fill="var(--accent2)">KEYBOARD</text>
+    <text x="500" y="322" text-anchor="middle" font-size="9" fill="var(--muted)">仅键盘</text>
+
+    <!-- SPLIT -->
+    <line x1="730" y1="228" x2="780" y2="290" stroke="currentColor" stroke-width="1" marker-end="url(#a2)"/>
+    <text x="762" y="268" font-size="9" fill="var(--muted)">是</text>
+
+    <rect x="710" y="290" width="110" height="40" rx="4" fill="var(--accent3)" fill-opacity="0.08" stroke="var(--accent3)" stroke-width="1.5"/>
+    <text x="765" y="308" text-anchor="middle" font-size="10" fill="var(--accent3)">SPLIT</text>
+    <text x="765" y="322" text-anchor="middle" font-size="9" fill="var(--muted)">左右分屏</text>
+
+    <!-- COMPOSE 分支 (从 KEYBOARD 判断下方) -->
+    <line x1="410" y1="258" x2="410" y2="290" stroke="currentColor" stroke-width="1"/>
+
+    <!-- 判断4: COMPOSE? -->
+    <polygon points="230,290 320,320 230,350 140,320" fill="none" stroke="currentColor" stroke-width="1.5"/>
+    <text x="230" y="324" text-anchor="middle" font-size="10" fill="currentColor">COMPOSE?</text>
+
+    <line x1="230" y1="350" x2="230" y2="380" stroke="currentColor" stroke-width="1" marker-end="url(#a2)"/>
+    <text x="240" y="368" font-size="9" fill="var(--muted)">否→普通</text>
+
+    <rect x="160" y="380" width="140" height="40" rx="4" fill="var(--accent2)" fill-opacity="0.08" stroke="var(--accent2)" stroke-width="1.5"/>
+    <text x="230" y="398" text-anchor="middle" font-size="10" fill="var(--accent2)">BOTH</text>
+    <text x="230" y="412" text-anchor="middle" font-size="9" fill="var(--muted)">触摸板隐藏</text>
+
+    <!-- COMPOSE 是 -->
+    <line x1="140" y1="320" x2="60" y2="320" stroke="currentColor" stroke-width="1" marker-end="url(#a2)"/>
+    <text x="100" y="312" font-size="9" fill="var(--muted)">是</text>
+
+    <rect x="0" y="300" width="60" height="40" rx="4" fill="var(--accent)" fill-opacity="0.08" stroke="var(--accent)" stroke-width="1.5"/>
+    <text x="30" y="318" text-anchor="middle" font-size="9" fill="var(--accent)">嵌入</text>
+    <text x="30" y="332" text-anchor="middle" font-size="9" fill="var(--accent)">Compose</text>
+
+    <!-- 底部汇总 -->
+    <line x1="410" y1="440" x2="410" y2="460" stroke="currentColor" stroke-width="1" marker-end="url(#a2)"/>
+    <text x="410" y="455" text-anchor="middle" font-size="9" fill="var(--muted)">所有分支</text>
+
+    <rect x="210" y="462" width="400" height="48" rx="6" fill="var(--accent)" fill-opacity="0.06" stroke="var(--accent)" stroke-width="1.5"/>
+    <text x="410" y="482" text-anchor="middle" font-size="11" fill="var(--accent)">统一收尾</text>
+    <text x="410" y="498" text-anchor="middle" font-size="9" fill="var(--muted)">syncMainActivityKmProTabs() + refreshSecondaryToggleLabels() + applyPortraitNumpadTouchpadChrome()</text>
+  </svg>
+  <figcaption>图2：applyDisplayMode() 决策树 — 根据子模式和屏幕方向选择布局</figcaption>
+</figure>
+
+<h3>生命周期方法调用顺序</h3>
+
+<table>
+  <tr><th>方法</th><th>调用时机</th><th>关键操作</th></tr>
+  <tr>
+    <td>onCreateView()</td>
+    <td>Fragment 首次创建视图</td>
+    <td>绑定蓝牙、加载布局、恢复状态、初始化键盘/触摸板、注册监听器</td>
+  </tr>
+  <tr>
+    <td>onResume()</td>
+    <td>Fragment 变为可见</td>
+    <td>同步头部 Tab、锁定屏幕方向</td>
+  </tr>
+  <tr>
+    <td>onConfigurationChanged()</td>
+    <td>屏幕旋转</td>
+    <td>重新 applyDisplayMode()、分屏时重载左右键盘</td>
+  </tr>
+  <tr>
+    <td>onDestroyView()</td>
+    <td>Fragment 视图销毁</td>
+    <td>恢复方向、解绑所有控制器、解绑蓝牙服务</td>
+  </tr>
+</table>
+
+<h3>applyDisplayMode() 输出汇总</h3>
+
+<table>
+  <tr><th>子模式</th><th>方向</th><th>DisplayMode</th><th>界面效果</th></tr>
+  <tr><td>NUMPAD</td><td>任意</td><td>KEYBOARD</td><td>数字键盘条 + 触摸板，竖屏锁定</td></tr>
+  <tr><td>COMPOSE</td><td>任意</td><td>BOTH</td><td>嵌入 BasicComposeFragment，触摸板隐藏</td></tr>
+  <tr><td>KEYBOARD</td><td>竖屏</td><td>BOTH</td><td>完整键盘 + 触摸板</td></tr>
+  <tr><td>KEYBOARD</td><td>横屏</td><td>KEYBOARD</td><td>仅键盘（默认）</td></tr>
+  <tr><td>KEYBOARD</td><td>横屏 + 切换</td><td>SPLIT</td><td>左右分屏键盘</td></tr>
+</table>

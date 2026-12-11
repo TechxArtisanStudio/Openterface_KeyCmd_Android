@@ -19,3 +19,26 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+
+# Rules for R8 minification (from missing_rules.txt)
+-dontwarn javax.management.MBeanException
+-dontwarn javax.management.ReflectionException
+-dontwarn org.slf4j.impl.StaticLoggerBinder
+
+# Keep TypeToken generic signatures for Gson
+-keep class com.google.gson.reflect.TypeToken { *; }
+-keep class * extends com.google.gson.reflect.TypeToken
+
+# Keep generic signatures for all TypeToken subclasses
+-keepattributes Signature
+-keepattributes *Annotation*
+
+# Keep gamepad preset classes for Gson deserialization
+-keep class com.openterface.keymod.gamepad.GamepadLayoutPresetDocument$* { *; }
+-keep class com.openterface.keymod.gamepad.GamepadLayoutPresetDocument { *; }
+-keep class com.openterface.keymod.gamepad.GamepadModule* { *; }
+-keep class com.openterface.keymod.gamepad.GamepadCapLabels { *; }
+
+# Keep help config classes for Gson deserialization
+-keep class com.openterface.keymod.help.HelpImageConfig { *; }
+-keep class com.openterface.keymod.help.HelpImageConfig$* { *; }

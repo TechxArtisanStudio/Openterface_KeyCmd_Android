@@ -1,0 +1,281 @@
+<title>KM Pro Architecture Flow</title>
+
+<style>
+:root {
+  --bg: #fafafa;
+  --fg: #1a1a1a;
+  --muted: #666;
+  --accent: #2e7d32;
+  --accent-light: #4caf50;
+  --border: #ddd;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #1a1a1a;
+    --fg: #e0e0e0;
+    --muted: #999;
+    --accent: #66bb6a;
+    --accent-light: #81c784;
+    --border: #444;
+  }
+}
+
+:root[data-theme="dark"] {
+  --bg: #1a1a1a;
+  --fg: #e0e0e0;
+  --muted: #999;
+  --accent: #66bb6a;
+  --accent-light: #81c784;
+  --border: #444;
+}
+
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  max-width: 900px;
+  margin: 0 auto;
+  padding: 2rem 1rem;
+  line-height: 1.5;
+}
+
+h1 {
+  font-size: 1.5rem;
+  margin: 0 0 0.5rem;
+}
+
+h2 {
+  font-size: 1.1rem;
+  color: var(--muted);
+  font-weight: normal;
+  margin: 0 0 2rem;
+}
+
+figure {
+  margin: 2rem 0;
+  overflow-x: auto;
+}
+
+svg {
+  max-width: 100%;
+  height: auto;
+  display: block;
+  margin: 0 auto;
+}
+
+figcaption {
+  text-align: center;
+  color: var(--muted);
+  font-size: 0.9rem;
+  margin-top: 1rem;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 2rem 0;
+  font-size: 0.9rem;
+}
+
+th, td {
+  text-align: left;
+  padding: 0.75rem;
+  border-bottom: 1px solid var(--border);
+}
+
+th {
+  color: var(--muted);
+  font-weight: 500;
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+td:first-child {
+  font-family: monospace;
+  color: var(--accent);
+}
+</style>
+
+<h1>KM Pro 架构流程图</h1>
+<h2>Keyboard & Mouse Pro 模式核心组件与数据流</h2>
+
+<figure>
+  <svg viewBox="0 0 800 520" role="img" aria-label="KM Pro 核心流程图：展示从启动到用户操作的完整数据流">
+    <defs>
+      <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5"
+          markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+        <path d="M 0 0 L 10 5 L 0 10 z" fill="currentColor"/>
+      </marker>
+      <marker id="arrow-accent" viewBox="0 0 10 10" refX="9" refY="5"
+          markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+        <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--accent)"/>
+      </marker>
+    </defs>
+
+    <!-- Entry point -->
+    <rect x="20" y="220" width="100" height="60" rx="8" fill="none" stroke="currentColor" stroke-width="1.5"/>
+    <text x="70" y="245" text-anchor="middle" font-size="12" fill="currentColor">LaunchPanel</text>
+    <text x="70" y="262" text-anchor="middle" font-size="12" fill="currentColor">Activity</text>
+
+    <!-- MainActivity -->
+    <rect x="170" y="220" width="100" height="60" rx="8" fill="none" stroke="currentColor" stroke-width="1.5"/>
+    <text x="220" y="245" text-anchor="middle" font-size="12" fill="currentColor">MainActivity</text>
+    <text x="220" y="262" text-anchor="middle" font-size="10" fill="var(--muted)">模式路由</text>
+
+    <!-- Arrow: Launch -> Main -->
+    <line x1="120" y1="250" x2="168" y2="250" stroke="currentColor" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+    <!-- KM Basic branch (top) -->
+    <rect x="330" y="100" width="130" height="50" rx="6" fill="none" stroke="currentColor" stroke-width="1" stroke-dasharray="4,3"/>
+    <text x="395" y="122" text-anchor="middle" font-size="11" fill="var(--muted)">KM Basic</text>
+    <text x="395" y="138" text-anchor="middle" font-size="10" fill="var(--muted)">KeyboardMouseFragment</text>
+
+    <!-- KM Pro branch (center) - highlighted -->
+    <rect x="330" y="215" width="130" height="70" rx="6" fill="none" stroke="var(--accent)" stroke-width="2"/>
+    <text x="395" y="242" text-anchor="middle" font-size="12" fill="var(--accent)" font-weight="500">KM Pro</text>
+    <text x="395" y="260" text-anchor="middle" font-size="10" fill="var(--accent)">CompositeFragment</text>
+    <text x="395" y="275" text-anchor="middle" font-size="9" fill="var(--muted)">键盘 + 触摸 + 组合</text>
+
+    <!-- Settings branch (bottom) -->
+    <rect x="330" y="340" width="130" height="50" rx="6" fill="none" stroke="currentColor" stroke-width="1" stroke-dasharray="4,3"/>
+    <text x="395" y="362" text-anchor="middle" font-size="11" fill="var(--muted)">Settings</text>
+    <text x="395" y="378" text-anchor="middle" font-size="10" fill="var(--muted)">KmProSettingsFragment</text>
+
+    <!-- Arrows from Main to branches -->
+    <path d="M 270 240 Q 300 180 328 130" fill="none" stroke="currentColor" stroke-width="1" marker-end="url(#arrow)"/>
+    <line x1="270" y1="250" x2="328" y2="250" stroke="var(--accent)" stroke-width="2" marker-end="url(#arrow-accent)"/>
+    <path d="M 270 260 Q 300 310 328 355" fill="none" stroke="currentColor" stroke-width="1" marker-end="url(#arrow)"/>
+
+    <!-- Submode expansion from KM Pro -->
+    <!-- Keyboard submode -->
+    <rect x="520" y="160" width="100" height="40" rx="4" fill="none" stroke="var(--accent)" stroke-width="1.5"/>
+    <text x="570" y="180" text-anchor="middle" font-size="11" fill="currentColor">KEYBOARD</text>
+    <text x="570" y="193" text-anchor="middle" font-size="9" fill="var(--muted)">完整键盘</text>
+
+    <!-- Numpad submode -->
+    <rect x="520" y="220" width="100" height="40" rx="4" fill="none" stroke="var(--accent)" stroke-width="1.5"/>
+    <text x="570" y="240" text-anchor="middle" font-size="11" fill="currentColor">NUMPAD</text>
+    <text x="570" y="253" text-anchor="middle" font-size="9" fill="var(--muted)">数字键盘条</text>
+
+    <!-- Compose submode -->
+    <rect x="520" y="280" width="100" height="40" rx="4" fill="none" stroke="var(--accent)" stroke-width="1.5"/>
+    <text x="570" y="300" text-anchor="middle" font-size="11" fill="currentColor">COMPOSE</text>
+    <text x="570" y="313" text-anchor="middle" font-size="9" fill="var(--muted)">组合输入区</text>
+
+    <!-- Arrows to submodes -->
+    <path d="M 460 240 L 518 180" fill="none" stroke="var(--accent)" stroke-width="1" marker-end="url(#arrow-accent)"/>
+    <line x1="460" y1="250" x2="518" y2="240" stroke="var(--accent)" stroke-width="1.5" marker-end="url(#arrow-accent)"/>
+    <path d="M 460 260 L 518 300" fill="none" stroke="var(--accent)" stroke-width="1" marker-end="url(#arrow-accent)"/>
+
+    <!-- Output stage -->
+    <rect x="680" y="210" width="100" height="60" rx="8" fill="var(--accent)" fill-opacity="0.1" stroke="var(--accent)" stroke-width="1.5"/>
+    <text x="730" y="235" text-anchor="middle" font-size="11" fill="var(--accent)" font-weight="500">HID 输出</text>
+    <text x="730" y="252" text-anchor="middle" font-size="9" fill="var(--muted)">USB / BLE</text>
+
+    <!-- Arrows from submodes to output -->
+    <path d="M 620 180 Q 660 180 678 225" fill="none" stroke="var(--accent)" stroke-width="1" marker-end="url(#arrow-accent)"/>
+    <line x1="620" y1="240" x2="678" y2="240" stroke="var(--accent)" stroke-width="1.5" marker-end="url(#arrow-accent)"/>
+    <path d="M 620 300 Q 660 300 678 255" fill="none" stroke="var(--accent)" stroke-width="1" marker-end="url(#arrow-accent)"/>
+
+    <!-- Prefs storage (below) -->
+    <rect x="520" y="400" width="260" height="50" rx="4" fill="none" stroke="currentColor" stroke-width="1" stroke-dasharray="3,3"/>
+    <text x="650" y="420" text-anchor="middle" font-size="10" fill="var(--muted)">SharedPreferences</text>
+    <text x="650" y="438" text-anchor="middle" font-size="9" fill="var(--muted)">KmProSubmodePrefs · KmProTouchpadPrefs · KmProKeyboardLayoutPrefs</text>
+
+    <!-- Bidirectional arrow: KM Pro <-> Prefs -->
+    <path d="M 440 285 L 520 410" fill="none" stroke="currentColor" stroke-width="1" stroke-dasharray="4,3"/>
+    <text x="460" y="350" font-size="9" fill="var(--muted)" transform="rotate(55, 460, 350)">读写</text>
+  </svg>
+  <figcaption>图1：KM Pro 核心流程 — 从启动面板进入 Pro 模式后，用户可在三个子模式间切换，所有输入最终通过 HID 发送到主机</figcaption>
+</figure>
+
+<figure>
+  <svg viewBox="0 0 700 280" role="img" aria-label="显示模式切换示意图">
+    <defs>
+      <marker id="arrow2" viewBox="0 0 10 10" refX="9" refY="5"
+          markerWidth="5" markerHeight="5" orient="auto">
+        <path d="M 0 0 L 10 5 L 0 10 z" fill="currentColor"/>
+      </marker>
+    </defs>
+
+    <!-- Display modes -->
+    <text x="350" y="30" text-anchor="middle" font-size="12" fill="var(--muted)">显示模式 (DisplayMode)</text>
+
+    <!-- BOTH -->
+    <g transform="translate(50, 60)">
+      <rect width="120" height="80" rx="4" fill="none" stroke="var(--accent)" stroke-width="1.5"/>
+      <rect x="10" y="10" width="100" height="25" rx="2" fill="none" stroke="currentColor" stroke-width="1"/>
+      <text x="60" y="27" text-anchor="middle" font-size="9" fill="currentColor">键盘</text>
+      <rect x="10" y="45" width="100" height="25" rx="2" fill="none" stroke="currentColor" stroke-width="1"/>
+      <text x="60" y="62" text-anchor="middle" font-size="9" fill="currentColor">触摸板</text>
+      <text x="60" y="100" text-anchor="middle" font-size="11" fill="currentColor" font-weight="500">BOTH</text>
+    </g>
+
+    <!-- KEYBOARD -->
+    <g transform="translate(210, 60)">
+      <rect width="120" height="80" rx="4" fill="none" stroke="var(--accent)" stroke-width="1.5"/>
+      <rect x="10" y="10" width="100" height="60" rx="2" fill="none" stroke="currentColor" stroke-width="1"/>
+      <text x="60" y="45" text-anchor="middle" font-size="9" fill="currentColor">键盘</text>
+      <text x="60" y="100" text-anchor="middle" font-size="11" fill="currentColor" font-weight="500">KEYBOARD</text>
+    </g>
+
+    <!-- TOUCHPAD -->
+    <g transform="translate(370, 60)">
+      <rect width="120" height="80" rx="4" fill="none" stroke="var(--accent)" stroke-width="1.5"/>
+      <rect x="10" y="10" width="100" height="60" rx="2" fill="none" stroke="currentColor" stroke-width="1"/>
+      <text x="60" y="45" text-anchor="middle" font-size="9" fill="currentColor">触摸板</text>
+      <text x="60" y="100" text-anchor="middle" font-size="11" fill="currentColor" font-weight="500">TOUCHPAD</text>
+    </g>
+
+    <!-- SPLIT -->
+    <g transform="translate(530, 60)">
+      <rect width="120" height="80" rx="4" fill="none" stroke="var(--accent)" stroke-width="1.5"/>
+      <rect x="10" y="10" width="45" height="60" rx="2" fill="none" stroke="currentColor" stroke-width="1"/>
+      <text x="32" y="45" text-anchor="middle" font-size="8" fill="currentColor">键盘L</text>
+      <rect x="65" y="10" width="45" height="60" rx="2" fill="none" stroke="currentColor" stroke-width="1"/>
+      <text x="87" y="45" text-anchor="middle" font-size="8" fill="currentColor">键盘R</text>
+      <text x="60" y="100" text-anchor="middle" font-size="11" fill="currentColor" font-weight="500">SPLIT</text>
+    </g>
+
+    <!-- Switch mechanism -->
+    <text x="350" y="190" text-anchor="middle" font-size="11" fill="var(--muted)">切换机制</text>
+
+    <rect x="150" y="210" width="400" height="50" rx="4" fill="none" stroke="currentColor" stroke-width="1"/>
+    <text x="350" y="232" text-anchor="middle" font-size="11" fill="currentColor">requestSubmode() → applyDisplayMode() → refreshProTouchpadChrome()</text>
+    <text x="350" y="248" text-anchor="middle" font-size="9" fill="var(--muted)">状态变更 → 应用布局 → 刷新UI</text>
+  </svg>
+  <figcaption>图2：四种显示模式布局对比 — BOTH 和 KEYBOARD 用于竖屏/横屏，SPLIT 仅用于横屏分屏</figcaption>
+</figure>
+
+<table>
+  <tr>
+    <th>组件</th>
+    <th>职责</th>
+  </tr>
+  <tr>
+    <td>CompositeFragment</td>
+    <td>KM Pro 主容器，管理键盘/触摸板/组合输入三个子模式的切换与协调</td>
+  </tr>
+  <tr>
+    <td>CustomKeyboardView</td>
+    <td>渲染键盘布局，处理按键事件，支持多布局切换（US/UK/DE/FR...）</td>
+  </tr>
+  <tr>
+    <td>TouchPadView</td>
+    <td>处理触摸手势，发送鼠标移动/点击/滚轮事件</td>
+  </tr>
+  <tr>
+    <td>BasicComposeFragment</td>
+    <td>文本组合输入区，支持编辑后批量发送</td>
+  </tr>
+  <tr>
+    <td>KmProSettingsFragment</td>
+    <td>设置界面：显示模式、触摸板行为、键盘布局、修饰键等</td>
+  </tr>
+  <tr>
+    <td>KmProSubmodePrefs</td>
+    <td>持久化当前子模式状态（KEYBOARD/NUMPAD/COMPOSE）</td>
+  </tr>
+</table>
