@@ -1539,7 +1539,7 @@ public class BasicPhysicalKeyboardView extends LinearLayout {
      */
     private void addLShapeEnterKey() {
         BasicKeyboardLayout layout = BasicKeyboardLayoutManager.get(getContext()).getCurrentLayout();
-        // ISO layouts with L-shaped Enter key (not US ANSI, not JP JIS)
+        // ISO layouts with L-shaped Enter key (not US ANSI)
         boolean isIsoEnterLayout = layout == BasicKeyboardLayout.UK_QWERTY
                 || layout == BasicKeyboardLayout.IT_QWERTY
                 || layout == BasicKeyboardLayout.ES_LATAM_QWERTY
@@ -1547,6 +1547,7 @@ public class BasicPhysicalKeyboardView extends LinearLayout {
                 || layout == BasicKeyboardLayout.DE_QWERTZ
                 || layout == BasicKeyboardLayout.FR_AZERTY
                 || layout == BasicKeyboardLayout.BE_AZERTY
+                || layout == BasicKeyboardLayout.JP_JIS
                 || layout == BasicKeyboardLayout.DK_QWERTY
                 || layout == BasicKeyboardLayout.PT_QWERTY
                 || layout == BasicKeyboardLayout.CH_QWERTZ
