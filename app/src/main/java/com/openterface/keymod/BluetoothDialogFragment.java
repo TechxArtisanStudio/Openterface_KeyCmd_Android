@@ -585,6 +585,10 @@ public class BluetoothDialogFragment extends DialogFragment {
             return;
         }
         showToast(getString(R.string.bt_toast_connecting_to, displayNameForToast));
+        // New (scanned) devices likely need pairing — hint the default PIN before the system dialog appears.
+        if (!getCm().isKnownBleMac(mac)) {
+            showToast(getString(R.string.bt_pairing_pin_hint, PairingCodeManager.DEFAULT_PIN));
+        }
         bluetoothService.connectToDevice(device);
     }
 

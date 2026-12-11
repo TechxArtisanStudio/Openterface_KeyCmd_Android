@@ -681,6 +681,7 @@ von TechxArtisan</string>
     ]]></string>
     <string name="bt_toast_connecting_to"><![CDATA[Connecting to %1$s…
     ]]></string>
+    <string name="bt_pairing_pin_hint">Standard-Pairing-PIN: %1$s</string>
     <string name="bt_toast_device_already_connected"><![CDATA[Device is already connected
     ]]></string>
     <string name="bt_toast_enable_bluetooth_first"><![CDATA[Please enable Bluetooth first

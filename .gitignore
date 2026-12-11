@@ -30,3 +30,6 @@ __pycache__/
 /artifacts/
 
 .codegraph/*
+
+# WorkBuddy agent workspace (local notes / memory, not for VCS)
+.workbuddy/

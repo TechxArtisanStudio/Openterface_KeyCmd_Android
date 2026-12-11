@@ -419,6 +419,7 @@
     <string name="bt_toast_service_unavailable">藍牙服務不可用</string>
     <string name="bt_toast_device_already_connected">裝置已連線</string>
     <string name="bt_toast_connecting_to">正在連線 %1$s…</string>
+    <string name="bt_pairing_pin_hint">預設配對碼：%1$s</string>
     <string name="bt_toast_bt_not_supported">此裝置不支援藍牙</string>
     <string name="bt_toast_already_connected_one_device">已連線到一個裝置</string>
     <string name="bt_toast_bt_permissions_required">需要藍牙許可權</string>

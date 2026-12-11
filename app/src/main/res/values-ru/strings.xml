@@ -481,6 +481,7 @@
     <string name="bt_toast_service_unavailable">Служба Bluetooth недоступна</string>
     <string name="bt_toast_device_already_connected">Устройство уже подключено</string>
     <string name="bt_toast_connecting_to">Подключение к %1$s…</string>
+    <string name="bt_pairing_pin_hint">PIN-код по умолчанию: %1$s</string>
     <string name="bt_toast_bt_not_supported">Bluetooth не поддерживается на этом устройстве</string>
     <string name="bt_toast_already_connected_one_device">Уже подключено к устройству</string>
     <string name="bt_toast_bt_permissions_required">Требуются разрешения Bluetooth</string>

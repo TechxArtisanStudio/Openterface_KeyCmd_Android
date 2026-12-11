@@ -481,6 +481,7 @@ di TechxArtisan</string>
     <string name="bt_toast_service_unavailable">Servizio Bluetooth non disponibile</string>
     <string name="bt_toast_device_already_connected">Il dispositivo è già connesso</string>
     <string name="bt_toast_connecting_to">Connessione a %1$s…</string>
+    <string name="bt_pairing_pin_hint">PIN di accoppiamento predefinito: %1$s</string>
     <string name="bt_toast_bt_not_supported">Bluetooth non supportato su questo dispositivo</string>
     <string name="bt_toast_already_connected_one_device">Già connesso a un dispositivo</string>
     <string name="bt_toast_bt_permissions_required">Autorizzazioni Bluetooth richieste</string>

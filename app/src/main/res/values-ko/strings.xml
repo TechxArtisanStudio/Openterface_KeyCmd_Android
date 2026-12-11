@@ -481,6 +481,7 @@ by TechxArtisan</string>
     <string name="bt_toast_service_unavailable">블루투스 서비스를 사용할 수 없습니다</string>
     <string name="bt_toast_device_already_connected">장치가 이미 연결되어 있습니다</string>
     <string name="bt_toast_connecting_to">%1$s에 연결 중입니다...</string>
+    <string name="bt_pairing_pin_hint">기본 페어링 PIN: %1$s</string>
     <string name="bt_toast_bt_not_supported">이 장치에서는 블루투스가 지원되지 않습니다</string>
     <string name="bt_toast_already_connected_one_device">이 장치에 이미 연결되어 있습니다</string>
     <string name="bt_toast_bt_permissions_required">블루투스 권한이 필요합니다</string>

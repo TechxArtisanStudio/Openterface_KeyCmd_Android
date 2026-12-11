@@ -614,6 +614,7 @@ by TechxArtisan</string>
     <string name="bt_toast_service_unavailable">Bluetooth service not available</string>
     <string name="bt_toast_device_already_connected">Device is already connected</string>
     <string name="bt_toast_connecting_to">Connecting to %1$s…</string>
+    <string name="bt_pairing_pin_hint">Default pairing PIN: %1$s</string>
     <string name="bt_toast_bt_not_supported">Bluetooth not supported on this device</string>
     <string name="bt_toast_already_connected_one_device">Already connected to a device</string>
     <string name="bt_toast_bt_permissions_required">Bluetooth permissions required</string>
