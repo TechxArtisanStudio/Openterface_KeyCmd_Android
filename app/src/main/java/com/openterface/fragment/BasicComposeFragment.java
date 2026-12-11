@@ -298,48 +298,57 @@ public class BasicComposeFragment extends Fragment implements ImeSavedTextFragme
 
                     switch (which) {
                         case 0: // QWERTY family
-                            detailedOptions = new String[] {
-                                    getString(R.string.layout_probe_layout_us),
-                                    getString(R.string.layout_probe_layout_uk),
-                                    getString(R.string.layout_probe_layout_it),
-                                    getString(R.string.layout_probe_layout_es),
-                                    getString(R.string.layout_probe_layout_dk),
-                                    getString(R.string.layout_probe_layout_jp),
-                                    getString(R.string.layout_probe_other)
-                            };
-                            detailedLayouts = new BasicKeyboardLayout[] {
+                            BasicKeyboardLayout[] qwertyLayouts = {
                                     BasicKeyboardLayout.US_QWERTY,
                                     BasicKeyboardLayout.UK_QWERTY,
+                                    BasicKeyboardLayout.AU_QWERTY,
+                                    BasicKeyboardLayout.CA_QWERTY,
                                     BasicKeyboardLayout.IT_QWERTY,
+                                    BasicKeyboardLayout.ES_LATAM_QWERTY,
                                     BasicKeyboardLayout.ES_SPAIN_QWERTY,
+                                    BasicKeyboardLayout.PT_QWERTY,
                                     BasicKeyboardLayout.DK_QWERTY,
-                                    BasicKeyboardLayout.JP_JIS,
-                                    null // Other
+                                    BasicKeyboardLayout.NORDIC_QWERTY,
+                                    BasicKeyboardLayout.JP_JIS
                             };
+                            detailedOptions = new String[qwertyLayouts.length + 1];
+                            detailedLayouts = new BasicKeyboardLayout[qwertyLayouts.length + 1];
+                            for (int i = 0; i < qwertyLayouts.length; i++) {
+                                detailedOptions[i] = getLayoutDisplayName(qwertyLayouts[i]);
+                                detailedLayouts[i] = qwertyLayouts[i];
+                            }
+                            detailedOptions[qwertyLayouts.length] = getString(R.string.layout_probe_other);
+                            detailedLayouts[qwertyLayouts.length] = null;
                             familyDefault = BasicKeyboardLayout.US_QWERTY;
                             break;
                         case 1: // AZERTY family
-                            detailedOptions = new String[] {
-                                    getString(R.string.layout_probe_layout_fr),
-                                    getString(R.string.layout_probe_layout_be),
-                                    getString(R.string.layout_probe_other)
-                            };
-                            detailedLayouts = new BasicKeyboardLayout[] {
+                            BasicKeyboardLayout[] azertyLayouts = {
                                     BasicKeyboardLayout.FR_AZERTY,
-                                    BasicKeyboardLayout.BE_AZERTY,
-                                    null // Other
+                                    BasicKeyboardLayout.BE_AZERTY
                             };
+                            detailedOptions = new String[azertyLayouts.length + 1];
+                            detailedLayouts = new BasicKeyboardLayout[azertyLayouts.length + 1];
+                            for (int i = 0; i < azertyLayouts.length; i++) {
+                                detailedOptions[i] = getLayoutDisplayName(azertyLayouts[i]);
+                                detailedLayouts[i] = azertyLayouts[i];
+                            }
+                            detailedOptions[azertyLayouts.length] = getString(R.string.layout_probe_other);
+                            detailedLayouts[azertyLayouts.length] = null;
                             familyDefault = BasicKeyboardLayout.FR_AZERTY;
                             break;
                         case 2: // QWERTZ family
-                            detailedOptions = new String[] {
-                                    getString(R.string.layout_probe_layout_de),
-                                    getString(R.string.layout_probe_other)
-                            };
-                            detailedLayouts = new BasicKeyboardLayout[] {
+                            BasicKeyboardLayout[] qwertzLayouts = {
                                     BasicKeyboardLayout.DE_QWERTZ,
-                                    null // Other
+                                    BasicKeyboardLayout.CH_QWERTZ
                             };
+                            detailedOptions = new String[qwertzLayouts.length + 1];
+                            detailedLayouts = new BasicKeyboardLayout[qwertzLayouts.length + 1];
+                            for (int i = 0; i < qwertzLayouts.length; i++) {
+                                detailedOptions[i] = getLayoutDisplayName(qwertzLayouts[i]);
+                                detailedLayouts[i] = qwertzLayouts[i];
+                            }
+                            detailedOptions[qwertzLayouts.length] = getString(R.string.layout_probe_other);
+                            detailedLayouts[qwertzLayouts.length] = null;
                             familyDefault = BasicKeyboardLayout.DE_QWERTZ;
                             break;
                         default: // Other - skip detailed, use US QWERTY
@@ -458,7 +467,7 @@ public class BasicComposeFragment extends Fragment implements ImeSavedTextFragme
     private void showDetailedProbeGroup4Dialog(ConnectionManager cm, String group2Result, String group3Result) {
         new MaterialAlertDialogBuilder(requireContext())
                 .setTitle(getString(R.string.layout_probe_step_of, 4))
-                .setItems(new String[] { "12345", "§!\"çà", getString(R.string.layout_probe_other) }, (dialog, which) -> {
+                .setItems(new String[] { "12345", "&é\"'(", getString(R.string.layout_probe_other) }, (dialog, which) -> {
                     String group4Result;
                     switch (which) {
                         case 0: group4Result = "12345"; break;
@@ -512,7 +521,7 @@ public class BasicComposeFragment extends Fragment implements ImeSavedTextFragme
     private void showDetailedProbeGroup6Dialog(ConnectionManager cm, String group2Result, String group3Result, String group4Result, String group5Result) {
         new MaterialAlertDialogBuilder(requireContext())
                 .setTitle(getString(R.string.layout_probe_step_of, 6))
-                .setItems(new String[] { "!@#$%", "!\"£$%", "!\"§$%", "!\"#¤%", "!\"·$%", "!\"#$%", getString(R.string.layout_probe_other) }, (dialog, which) -> {
+                .setItems(new String[] { "!@#$%", "!\"£$%", "!\"§$%", "!\"#¤%", "!\"·$%", "!\"#$%", "+\"*ç%", getString(R.string.layout_probe_other) }, (dialog, which) -> {
                     String group6Result;
                     switch (which) {
                         case 0: group6Result = "!@#$%"; break;
@@ -521,6 +530,7 @@ public class BasicComposeFragment extends Fragment implements ImeSavedTextFragme
                         case 3: group6Result = "!\"#¤%"; break;
                         case 4: group6Result = "!\"·$%"; break;
                         case 5: group6Result = "!\"#$%"; break;
+                        case 6: group6Result = "+\"*ç%"; break;
                         default: group6Result = "other"; break;
                     }
                     continueDetailedProbeGroup7(cm, group2Result, group3Result, group4Result, group5Result, group6Result);
@@ -543,11 +553,13 @@ public class BasicComposeFragment extends Fragment implements ImeSavedTextFragme
     private void showDetailedProbeGroup7Dialog(ConnectionManager cm, String group2Result, String group3Result, String group4Result, String group5Result, String group6Result) {
         new MaterialAlertDialogBuilder(requireContext())
                 .setTitle(getString(R.string.layout_probe_step_of, 7))
-                .setItems(new String[] { "!", "=", getString(R.string.layout_probe_other) }, (dialog, which) -> {
+                .setItems(new String[] { "/", "-", "!", "=", getString(R.string.layout_probe_other) }, (dialog, which) -> {
                     String group7Result;
                     switch (which) {
-                        case 0: group7Result = "!"; break;
-                        case 1: group7Result = "="; break;
+                        case 0: group7Result = "/"; break;
+                        case 1: group7Result = "-"; break;
+                        case 2: group7Result = "!"; break;
+                        case 3: group7Result = "="; break;
                         default: group7Result = "other"; break;
                     }
                     continueDetailedProbeGroup8(cm, group2Result, group3Result, group4Result, group5Result, group6Result, group7Result);
@@ -570,13 +582,15 @@ public class BasicComposeFragment extends Fragment implements ImeSavedTextFragme
     private void showDetailedProbeGroup8Dialog(ConnectionManager cm, String group2Result, String group3Result, String group4Result, String group5Result, String group6Result, String group7Result) {
         new MaterialAlertDialogBuilder(requireContext())
                 .setTitle(getString(R.string.layout_probe_step_of, 8))
-                .setItems(new String[] { ";=", "òì", "Ñ¡", "+^", getString(R.string.layout_probe_other) }, (dialog, which) -> {
+                .setItems(new String[] { ";=", "òì", "Ñ¡", ";^", "ç«", "æ´", getString(R.string.layout_probe_other) }, (dialog, which) -> {
                     String group8Result;
                     switch (which) {
                         case 0: group8Result = ";="; break;
                         case 1: group8Result = "òì"; break;
                         case 2: group8Result = "Ñ¡"; break;
-                        case 3: group8Result = "+^"; break;
+                        case 3: group8Result = ";^"; break;
+                        case 4: group8Result = "ç«"; break;
+                        case 5: group8Result = "æ´"; break;
                         default: group8Result = "other"; break;
                     }
                     finishDetailedProbe(cm, group2Result, group3Result, group4Result, group5Result, group6Result, group7Result, group8Result);
@@ -613,12 +627,12 @@ public class BasicComposeFragment extends Fragment implements ImeSavedTextFragme
     private BasicKeyboardLayout matchLayoutFromProbeResults(String group2, String group3, String group4, String group5, String group6, String group7, String group8) {
         // Verified probe results per layout (from BasicKeyboardLayout.java):
         //
-        // Group 1: qwerty (US/UK/IT/ES_LATAM/ES_SPAIN/JP/DK) / azerty (FR/BE) / qwertz (DE)
+        // Group 1: qwerty (US/UK/AU/CA/IT/ES_LATAM/ES_SPAIN/PT/DK/NORDIC/JP) / azerty (FR/BE) / qwertz (DE/CH)
         // Group 2: asdf (QWERTY/QWERTZ) / qsdf (AZERTY)
         // Group 3: zxcv (QWERTY) / wxcv (AZERTY) / yxcv (QWERTZ)
-        // Group 6 (Shift+1..5): !@#$% (US) / !"£$% (UK,IT) / !"§$% (DE) / !"#¤% (DK) / !"·$% (ES_SPAIN) / !"#$% (ES_LATAM,JP)
-        // Group 7 (HID 0x38): ! (FR) / = (BE) / - (IT/ES_LATAM/DE/ES_SPAIN/DK) / / (US/UK/JP)
-        // Group 8 (HID 0x33+0x2E): ;= (US,UK) / òì (IT) / Ñ¡ (ES_SPAIN,ES_LATAM) / +^ (JP) / æ´ (DK)
+        // Group 6 (Shift+1..5): !@#$% (US/AU/CA) / !"£$% (UK/IT) / !"§$% (DE) / !"#¤% (DK/NORDIC) / !"·$% (ES_SPAIN) / !"#$% (ES_LATAM/JP/PT) / +"*ç% (CH)
+        // Group 7 (HID 0x38): / (US/UK/AU/CA/JP) / - (IT/ES_LATAM/ES_SPAIN/DE/CH/DK/NORDIC/PT) / ! (FR) / = (BE)
+        // Group 8 (HID 0x33+0x2E): ;= (US/UK/AU/CA) / òì (IT) / Ñ¡ (ES_SPAIN/ES_LATAM) / ;^ (JP) / ç« (PT) / æ´ (DK/NORDIC) / ö^ (CH)
 
         // AZERTY family: Group 1 = "azerty" or Group 2 = "qsdf" or Group 3 = "wxcv"
         if ("azerty".equals(probeGroup1Result) || "qsdf".equals(group2) || "wxcv".equals(group3)) {
@@ -631,6 +645,10 @@ public class BasicComposeFragment extends Fragment implements ImeSavedTextFragme
 
         // QWERTZ family: Group 1 = "qwertz" or Group 3 = "yxcv"
         if ("qwertz".equals(probeGroup1Result) || "yxcv".equals(group3)) {
+            // Distinguish DE from CH via Group 6
+            if ("+\"*ç%".equals(group6)) {
+                return BasicKeyboardLayout.CH_QWERTZ;
+            }
             return BasicKeyboardLayout.DE_QWERTZ;
         }
 
@@ -638,10 +656,17 @@ public class BasicComposeFragment extends Fragment implements ImeSavedTextFragme
         if ("qwerty".equals(probeGroup1Result) || "asdf".equals(group2) || "zxcv".equals(group3)) {
             // Use Group 6 first for layouts with unique Shift+number patterns
             if ("!\"§$%".equals(group6)) {
-                return BasicKeyboardLayout.DE_QWERTZ;
+                return BasicKeyboardLayout.DE_QWERTZ; // fallback if QWERTZ detection missed
+            }
+            if ("+\"*ç%".equals(group6)) {
+                return BasicKeyboardLayout.CH_QWERTZ; // fallback if QWERTZ detection missed
             }
             if ("!\"#¤%".equals(group6)) {
-                return BasicKeyboardLayout.DK_QWERTY;
+                // DK and NORDIC share this G6 signature; distinguish via Group 8
+                if ("æ´".equals(group8)) {
+                    // DK and NORDIC are indistinguishable by probe; default to DK
+                    return BasicKeyboardLayout.DK_QWERTY;
+                }
             }
             if ("!\"·$%".equals(group6)) {
                 return BasicKeyboardLayout.ES_SPAIN_QWERTY;
@@ -651,18 +676,26 @@ public class BasicComposeFragment extends Fragment implements ImeSavedTextFragme
             if ("òì".equals(group8)) {
                 return BasicKeyboardLayout.IT_QWERTY;
             }
-            if ("+^".equals(group8)) {
+            if (";^".equals(group8)) {
                 return BasicKeyboardLayout.JP_JIS;
+            }
+            if ("ç«".equals(group8)) {
+                return BasicKeyboardLayout.PT_QWERTY;
+            }
+            if ("æ´".equals(group8)) {
+                // DK or NORDIC (fallback if G6 didn't match)
+                return BasicKeyboardLayout.DK_QWERTY;
             }
             if ("Ñ¡".equals(group8)) {
                 // ES_LATAM has Group 6 = !"#$% (same as US); ES_SPAIN already matched above
                 return BasicKeyboardLayout.ES_LATAM_QWERTY;
             }
-            // Group 8 = ";=" → US or UK: use Group 6
+            // Group 8 = ";=" → US, UK, AU, or CA
             if ("!\"£$%".equals(group6)) {
                 return BasicKeyboardLayout.UK_QWERTY;
             }
-            // Default to US QWERTY (Group 6 = "!@#$%")
+            // US/AU/CA all produce G6="!@#$%" and G8=";=" - indistinguishable by probe
+            // Default to US QWERTY; user can manually switch to AU/CA if needed
             return BasicKeyboardLayout.US_QWERTY;
         }
 

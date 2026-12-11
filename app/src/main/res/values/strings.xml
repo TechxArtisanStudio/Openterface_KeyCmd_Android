@@ -1957,15 +1957,6 @@ by TechxArtisan</string>
     <string name="layout_probe_family_azerty">AZERTY family</string>
     <string name="layout_probe_family_qwerty">QWERTY family</string>
     <string name="layout_probe_family_qwertz">QWERTZ family</string>
-    <string name="layout_probe_layout_be">Belgian AZERTY</string>
-    <string name="layout_probe_layout_de">German QWERTZ</string>
-    <string name="layout_probe_layout_dk">Danish</string>
-    <string name="layout_probe_layout_es">Spanish (Spain)</string>
-    <string name="layout_probe_layout_fr">French AZERTY</string>
-    <string name="layout_probe_layout_it">Italian</string>
-    <string name="layout_probe_layout_jp">Japanese JIS</string>
-    <string name="layout_probe_layout_uk">UK QWERTY</string>
-    <string name="layout_probe_layout_us">US QWERTY</string>
     <string name="layout_probe_need_precision">Need more precision?</string>
     <string name="layout_probe_not_connected">Not connected to target device</string>
     <string name="layout_probe_other">Other</string>
