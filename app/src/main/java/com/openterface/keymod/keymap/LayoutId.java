@@ -25,7 +25,7 @@ public enum LayoutId {
     US("us", "US (ANSI)", R.string.km_pro_layout_us, false),
     UK("uk", "UK (ISO)", R.string.km_pro_layout_uk, true),
     IT("it", "IT QWERTY", R.string.km_pro_layout_it, true),
-    ES_LATAM("es_latam", "ES (Latin America)", R.string.km_pro_layout_es_latam, false),
+    ES_LATAM("es_latam", "ES (Latin America)", R.string.km_pro_layout_es_latam, true),
     ES_SPAIN("es_spain", "ES (Spain)", R.string.km_pro_layout_es_spain, true),
     DE("de", "DE QWERTZ", R.string.km_pro_layout_de, true),
     FR("fr", "FR AZERTY", R.string.km_pro_layout_fr, true),
@@ -33,7 +33,7 @@ public enum LayoutId {
     JP("jp", "JP JIS", R.string.km_pro_layout_jp, true),
     DK("dk", "DK QWERTY", R.string.km_pro_layout_dk, true),
     PT("pt", "PT QWERTY", R.string.km_pro_layout_pt, true),
-    AU("au", "AU QWERTY", R.string.km_pro_layout_au, true),
+    AU("au", "AU QWERTY", R.string.km_pro_layout_au, false),
     CH("ch", "CH QWERTZ", R.string.km_pro_layout_ch, true),
     NORDIC("nordic", "NORDIC QWERTY", R.string.km_pro_layout_nordic, true),
     CA("ca", "CA QWERTY", R.string.km_pro_layout_ca, false);

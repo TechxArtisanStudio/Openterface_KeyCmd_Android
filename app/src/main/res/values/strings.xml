@@ -1999,13 +1999,13 @@ by TechxArtisan</string>
     <string name="km_pro_layout_es_spain">Spanish (ES) ISO</string>
     <string name="km_pro_layout_es_latam">Spanish (LatAm) ISO</string>
     <string name="km_pro_layout_pt">Portuguese (PT) ISO</string>
-    <string name="km_pro_layout_au">English (AU) ISO</string>
+    <string name="km_pro_layout_au">English (AU) ANSI</string>
     <string name="km_pro_layout_ch">German (CH) ISO</string>
     <string name="km_pro_layout_be">French (BE) ISO</string>
     <string name="km_pro_layout_jp">Japanese (JP) JIS</string>
     <string name="km_pro_layout_dk">Danish (DK) ISO</string>
     <string name="km_pro_layout_nordic">Nordic (NO/SE/FI) ISO</string>
-    <string name="km_pro_layout_ca">English (CA) ISO</string>
+    <string name="km_pro_layout_ca">English (CA) ANSI</string>
     <string name="layout_probe_auto_switched">Switched to %1$s</string>
     <string name="layout_probe_backspaces_sent">Backspaces sent.</string>
     <string name="layout_probe_check_message">Characters have been sent to the target device.\n\nPlease check what characters appeared in the input field.</string>
@@ -2070,8 +2070,8 @@ by TechxArtisan</string>
     <string name="settings_km_basic_layout_es_latam_desc">Latin American Spanish layout with Ñ key</string>
     <string name="settings_km_basic_layout_pt">Portuguese (PT) ISO</string>
     <string name="settings_km_basic_layout_pt_desc">Portugal ISO layout with ç key and AltGr layer</string>
-    <string name="settings_km_basic_layout_au">English (AU) ISO</string>
-    <string name="settings_km_basic_layout_au_desc">Australian English ISO layout</string>
+    <string name="settings_km_basic_layout_au">English (AU) ANSI</string>
+    <string name="settings_km_basic_layout_au_desc">Australian English ANSI layout</string>
     <string name="settings_km_basic_layout_ch">German (CH) ISO</string>
     <string name="settings_km_basic_layout_ch_desc">Swiss German ISO layout with ü/ö/ä keys, Z/Y swapped</string>
     <string name="settings_km_basic_layout_be">French (BE) ISO</string>
@@ -2082,6 +2082,6 @@ by TechxArtisan</string>
     <string name="settings_km_basic_layout_dk_desc">Danish ISO layout with æ/ø/å keys and AltGr layer</string>
     <string name="settings_km_basic_layout_nordic">Nordic (NO/SE/FI) ISO</string>
     <string name="settings_km_basic_layout_nordic_desc">Nordic (Swedish/Norwegian/Finnish) layout with æ/ø/å keys and AltGr layer</string>
-    <string name="settings_km_basic_layout_ca">English (CA) ISO</string>
-    <string name="settings_km_basic_layout_ca_desc">Canadian Multilingual Standard layout with French accents</string>
+    <string name="settings_km_basic_layout_ca">English (CA) ANSI</string>
+    <string name="settings_km_basic_layout_ca_desc">Canadian English ANSI layout</string>
 </resources>

@@ -1403,8 +1403,8 @@
     <string name="km_pro_layout_jp">日語 (日本) JIS</string>
     <string name="km_pro_layout_dk">丹麥語 (丹麥) ISO</string>
     <string name="km_pro_layout_pt">葡萄牙語 (葡萄牙) ISO</string>
-    <string name="km_pro_layout_au">英語 (澳洲) ISO</string>
+    <string name="km_pro_layout_au">英語 (澳洲) ANSI</string>
     <string name="km_pro_layout_ch">德語 (瑞士) ISO</string>
     <string name="km_pro_layout_nordic">北歐語 (瑞典/挪威/芬蘭) ISO</string>
-    <string name="km_pro_layout_ca">英語 (加拿大) ISO</string>
+    <string name="km_pro_layout_ca">英語 (加拿大) ANSI</string>
 </resources>

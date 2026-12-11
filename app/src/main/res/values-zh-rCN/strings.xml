@@ -1581,8 +1581,8 @@
     <string name="settings_km_basic_layout_es_latam_desc">拉丁美洲西班牙语布局，带 Ñ 键</string>
     <string name="settings_km_basic_layout_pt">葡萄牙语 (葡萄牙) ISO</string>
     <string name="settings_km_basic_layout_pt_desc">葡萄牙 ISO 布局，带 ç 键和 AltGr 层</string>
-    <string name="settings_km_basic_layout_au">英语 (澳大利亚) ISO</string>
-    <string name="settings_km_basic_layout_au_desc">澳大利亚英语 ISO 布局</string>
+    <string name="settings_km_basic_layout_au">英语 (澳大利亚) ANSI</string>
+    <string name="settings_km_basic_layout_au_desc">澳大利亚英语 ANSI 布局</string>
     <string name="settings_km_basic_layout_ch">德语 (瑞士) ISO</string>
     <string name="settings_km_basic_layout_ch_desc">瑞士德语 ISO 布局，带 ü/ö/ä 键，Z/Y 互换</string>
     <string name="settings_km_basic_layout_be">法语 (比利时) ISO</string>
@@ -1593,8 +1593,8 @@
     <string name="settings_km_basic_layout_dk_desc">丹麦语 ISO 布局，带 æ/ø/å 键和 AltGr 层</string>
     <string name="settings_km_basic_layout_nordic">北欧语 (瑞典/挪威/芬兰) ISO</string>
     <string name="settings_km_basic_layout_nordic_desc">北欧（瑞典/挪威/芬兰）ISO 布局，带 æ/ø/å 键和 AltGr 层</string>
-    <string name="settings_km_basic_layout_ca">英语 (加拿大) ISO</string>
-    <string name="settings_km_basic_layout_ca_desc">加拿大多语言标准布局，带法语重音</string>
+    <string name="settings_km_basic_layout_ca">英语 (加拿大) ANSI</string>
+    <string name="settings_km_basic_layout_ca_desc">加拿大英语 ANSI 布局</string>
 
     <!-- KM Pro keyboard layout names -->
     <string name="km_pro_settings_section_keyboard_layout">键盘布局</string>
@@ -1610,8 +1610,8 @@
     <string name="km_pro_layout_jp">日语 (日本) JIS</string>
     <string name="km_pro_layout_dk">丹麦语 (丹麦) ISO</string>
     <string name="km_pro_layout_pt">葡萄牙语 (葡萄牙) ISO</string>
-    <string name="km_pro_layout_au">英语 (澳大利亚) ISO</string>
+    <string name="km_pro_layout_au">英语 (澳大利亚) ANSI</string>
     <string name="km_pro_layout_ch">德语 (瑞士) ISO</string>
     <string name="km_pro_layout_nordic">北欧语 (瑞典/挪威/芬兰) ISO</string>
-    <string name="km_pro_layout_ca">英语 (加拿大) ISO</string>
+    <string name="km_pro_layout_ca">英语 (加拿大) ANSI</string>
 </resources>

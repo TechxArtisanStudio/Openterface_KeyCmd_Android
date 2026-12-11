@@ -73,7 +73,7 @@ public class LegacyPrefMappingTest {
     @Test
     public void isoFlagMatchesThePhysicalFamily() {
         assertFalse(LayoutId.US.isIso());
-        assertFalse(LayoutId.ES_LATAM.isIso());
+        assertTrue(LayoutId.ES_LATAM.isIso());
         assertTrue(LayoutId.UK.isIso());
         assertTrue(LayoutId.DE.isIso());
         assertTrue(LayoutId.JP.isIso());
