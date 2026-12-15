@@ -26,6 +26,9 @@ kmpro-touch-debug.log
 
 __pycache__/
 
+# Project memory / agent workspace notes
+.workbuddy/
+
 # Screenshot / action-test automation output (scripts/capture_*.sh)
 /artifacts/
 

@@ -6,6 +6,7 @@ import android.bluetooth.BluetoothGattCharacteristic;
 import android.content.Intent;
 import android.os.Binder;
 import android.os.IBinder;
+import android.os.SystemClock;
 import android.util.Log;
 
 import androidx.annotation.NonNull;
@@ -31,6 +32,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.CopyOnWriteArraySet;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -86,6 +89,19 @@ public class BluetoothService extends Service {
 
     private static final int BLE_ETH_TARGET_MTU = 247;
     private static final int BLE_ETH_WRITE_TIMEOUT_MS = 5000;
+    /**
+     * How long to let RxAndroidBle's priority-change operation occupy the GATT queue before the
+     * next operation may start.
+     *
+     * <p>RxAndroidBle models {@code requestConnectionPriority} as a queued operation whose
+     * Completable fires only after the timeout given by the caller (Android has no GATT callback
+     * for priority changes). The connection's operation queue is strictly serialized, so passing
+     * the old 30 s value meant MTU negotiation, service discovery, notification setup and every
+     * HID write sat frozen behind it for 30 seconds after each connect — the "silent stall after
+     * connecting" symptom. The HCI request itself is issued synchronously when the operation
+     * starts, so a short window is enough and keeps the queue moving.
+     */
+    private static final long BLE_CONNECTION_PRIORITY_TIMEOUT_MS = 200L;
     private static final int BLE_ETH_INTER_CHUNK_DELAY_MS = 10;
     // Firmware negotiates MTU=60 (ATT payload = 57 bytes).
     // Each BLE write must fit within ATT payload to avoid GATT timeout.
@@ -103,8 +119,98 @@ public class BluetoothService extends Service {
         return thread;
     });
     @Nullable
-    private BluetoothGattCharacteristic bleEthWriteCharacteristic;
+    private volatile BluetoothGattCharacteristic bleEthWriteCharacteristic;
+    /**
+     * Guards the lazy service discovery for {@link #bleEthWriteCharacteristic}. Only one
+     * discovery may be in flight per connection: the HID writer, the BLE-Eth executor and the
+     * host-lock poll all need the same characteristic, and each extra discoverServices() would
+     * queue behind the others on the single GATT operation slot, turning the first key/mouse
+     * report after connecting into a multi-second silent stall.
+     */
+    private final Object writeCharLock = new Object();
+    @Nullable
+    private CountDownLatch writeCharDiscoveryLatch;
+    private long writeCharDiscoveryStartedAt;
     private volatile boolean pollWriteFailureLogged;
+
+    /**
+     * Dedicated serialized writer for HID reports (keyboard 0x02, mouse 0x05).
+     *
+     * <p>These arrive at up to ~30 reports/s from {@code MouseReportSender}; running each one
+     * through its own {@code discoverServices()} round trip (the old implementation) floods the
+     * GATT stack and drops the connection outright. One thread, one cached characteristic,
+     * blocking writes — the latch wait doubles as natural backpressure.
+     *
+     * <p>An acknowledged BLE write costs one connection interval (tens of milliseconds), so the
+     * link can only carry roughly 15–30 reports per second in total. Sharing one FIFO between
+     * keyboard and mouse meant a burst of key repeats filled the queue and every mouse report
+     * behind it was dropped — the cursor simply froze while a key was being held.
+     *
+     * <p>So motion gets its own single slot: a new report is <em>merged</em> into the pending
+     * one (relative mouse reports are cumulative) instead of being dropped, and the writer always
+     * drains that slot first. Keyboard reports keep a FIFO because order matters there.
+     */
+    private final Object hidWriteLock = new Object();
+    @Nullable private byte[] hidPendingMotion;
+    private final java.util.ArrayDeque<byte[]> hidKeyQueue = new java.util.ArrayDeque<>();
+    private static final int HID_KEY_QUEUE_MAX = 24;
+
+    /**
+     * In-flight gate for the fire-and-forget motion path.
+     *
+     * <p>{@code writeCharacteristic().subscribe()} returns immediately and the actual GATT write is
+     * queued inside the stack, one operation at a time. Without a gate the writer pushed a frame
+     * every 5 ms into a queue the radio drains at one connection interval (15–30 ms), so the
+     * backlog grew without bound and the cursor froze while it drained — the "stuck for a second,
+     * then jumps to where I pointed" symptom.
+     *
+     * <p>Allowing a single outstanding motion frame turns the slot hand-off into real
+     * back-pressure: the link sets the pace, newer frames keep merging into the pending slot, and
+     * nothing queues up. A relative report only carries a delta, so dropping resolution under load
+     * is safe — travel distance is preserved by the merge.
+     */
+    private final AtomicInteger hidMotionInFlight = new AtomicInteger();
+    private static final int HID_MOTION_MAX_INFLIGHT = 1;
+    /** If a write never calls back, release the gate so motion cannot wedge forever. */
+    private static final long HID_MOTION_STALL_RESET_MS = 400L;
+    private volatile long hidMotionInFlightSince;
+    /** Diagnostic counters, dumped every 2 s while motion is flowing. */
+    private long hidMotionIn;
+    private long hidMotionSent;
+    private long hidMotionFailed;
+    private long hidMotionStallResets;
+    private long hidStatWindowStart;
+    @Nullable private Thread hidWriteThread;
+    private long hidMotionCoalesced;
+    private long hidKeyDropped;
+
+    /**
+     * Single-owner arbitration for the shared FFF2 characteristic's write type.
+     *
+     * <p>RxAndroidBle queues {@code writeCharacteristic(characteristic, data)} without cloning
+     * the characteristic, and the framework reads {@code getWriteType()} only when the operation
+     * reaches the front of the single GATT slot. Motion asks for WRITE_TYPE_NO_RESPONSE while
+     * keyboard/HID keys and BLE-Eth ask for WRITE_TYPE_DEFAULT; because all three share one cached
+     * object, mutating its write type while another write was still queued could silently
+     * downgrade a motion frame to an acknowledged write (one extra connection interval each) or
+     * turn a host-lock poll into a droppable no-response write. Ownership is taken before the
+     * write type is touched and only handed back from the write's callback (or a watchdog expiry),
+     * so no other writer can interleave between setWriteType() and the framework write.
+     */
+    private final Object fff2WriteLock = new Object();
+    private boolean fff2WriteBusy;
+    @Nullable private Object fff2WriteToken;
+    private long fff2WriteExpiresAt;
+    private long fff2WriteStaleReleases;
+    private long hidPollSkipped;
+    /** Upper bound on how long a poll write may hold FFF2 if its callback never arrives. */
+    private static final long FFF2_WRITE_POLL_EXPIRY_MS = 300L;
+    /** Acknowledged writes may legitimately wait one BLE_ETH_WRITE_TIMEOUT_MS window. */
+    private static final long FFF2_WRITE_ACK_EXPIRY_MS = BLE_ETH_WRITE_TIMEOUT_MS + 1000L;
+    private static final long FFF2_WRITE_MOTION_EXPIRY_MS = HID_MOTION_STALL_RESET_MS;
+    private static final long HID_MOTION_FFF2_ACQUIRE_TIMEOUT_MS = 600L;
+    /** Token of the in-flight fast motion write, so the stall watchdog can release FFF2 too. */
+    @Nullable private volatile Object hidMotionFff2Token;
 
     /** Register for BLE-Eth tunnel data notifications. */
     public void addBleEthCallback(BleEthDataCallback callback) {
@@ -249,32 +355,102 @@ public class BluetoothService extends Service {
         }
     }
 
+    /** Forget the cached write characteristic; called whenever the GATT link is replaced. */
+    private void resetWriteCharacteristicCache() {
+        CountDownLatch staleLatch;
+        synchronized (writeCharLock) {
+            bleEthWriteCharacteristic = null;
+            staleLatch = writeCharDiscoveryLatch;
+            writeCharDiscoveryLatch = null;
+        }
+        if (staleLatch != null) {
+            // Wake anyone blocked on the old link; they will see the cache is empty.
+            staleLatch.countDown();
+        }
+        resetFff2Arbiter();
+    }
+
+    /**
+     * Start resolving the write characteristic without blocking the caller. Used right after a
+     * connection is established (and by the host-lock poll) so discovery overlaps with the
+     * connection setup instead of being triggered by the first HID report.
+     */
+    private void prefetchWriteCharacteristic(@NonNull RxBleConnection connection) {
+        CountDownLatch latch;
+        synchronized (writeCharLock) {
+            if (bleEthWriteCharacteristic != null || writeCharDiscoveryLatch != null) {
+                return;
+            }
+            latch = new CountDownLatch(1);
+            writeCharDiscoveryLatch = latch;
+            writeCharDiscoveryStartedAt = SystemClock.uptimeMillis();
+        }
+        startWriteCharacteristicDiscovery(connection, latch);
+    }
+
+    /** Runs the single shared service discovery and releases every waiter when it settles. */
+    private void startWriteCharacteristicDiscovery(@NonNull RxBleConnection connection,
+                                                  @NonNull CountDownLatch latch) {
+        connection.discoverServices()
+                .flatMap(services -> services.getCharacteristic(WRITE_CHARACTERISTIC_UUID))
+                .subscribe(
+                        characteristic -> {
+                            synchronized (writeCharLock) {
+                                if (connection == activeConnection) {
+                                    bleEthWriteCharacteristic = characteristic;
+                                }
+                                if (writeCharDiscoveryLatch == latch) {
+                                    writeCharDiscoveryLatch = null;
+                                }
+                            }
+                            Log.i(TAG, LOG_PREFIX + "Write characteristic ready in "
+                                    + (SystemClock.uptimeMillis() - writeCharDiscoveryStartedAt)
+                                    + "ms");
+                            latch.countDown();
+                        },
+                        throwable -> {
+                            Log.e(TAG, LOG_PREFIX + "BLE-Eth get char error: " + throwable);
+                            synchronized (writeCharLock) {
+                                if (writeCharDiscoveryLatch == latch) {
+                                    writeCharDiscoveryLatch = null;
+                                }
+                            }
+                            latch.countDown();
+                        });
+    }
+
     @Nullable
     private BluetoothGattCharacteristic getBleEthWriteCharacteristic(RxBleConnection connection) {
         if (bleEthWriteCharacteristic != null) {
             return bleEthWriteCharacteristic;
         }
 
-        CountDownLatch characteristicLatch = new CountDownLatch(1);
-        final BluetoothGattCharacteristic[] characteristicHolder = new BluetoothGattCharacteristic[1];
-
-        connection.discoverServices()
-                .flatMap(services -> services.getCharacteristic(WRITE_CHARACTERISTIC_UUID))
-                .subscribe(
-                        characteristic -> {
-                            bleEthWriteCharacteristic = characteristic;
-                            characteristicHolder[0] = characteristic;
-                            characteristicLatch.countDown();
-                        },
-                        throwable -> {
-                            Log.e(TAG, LOG_PREFIX + "BLE-Eth get char error: " + throwable);
-                            characteristicLatch.countDown();
-                        }
-                );
+        CountDownLatch latch;
+        boolean startDiscovery = false;
+        synchronized (writeCharLock) {
+            if (bleEthWriteCharacteristic != null) {
+                return bleEthWriteCharacteristic;
+            }
+            latch = writeCharDiscoveryLatch;
+            if (latch == null) {
+                latch = new CountDownLatch(1);
+                writeCharDiscoveryLatch = latch;
+                writeCharDiscoveryStartedAt = SystemClock.uptimeMillis();
+                startDiscovery = true;
+            }
+        }
+        if (startDiscovery) {
+            startWriteCharacteristicDiscovery(connection, latch);
+        }
 
         try {
-            if (!characteristicLatch.await(BLE_ETH_WRITE_TIMEOUT_MS, TimeUnit.MILLISECONDS)) {
+            if (!latch.await(BLE_ETH_WRITE_TIMEOUT_MS, TimeUnit.MILLISECONDS)) {
                 Log.e(TAG, LOG_PREFIX + "BLE-Eth get characteristic timed out");
+                synchronized (writeCharLock) {
+                    if (writeCharDiscoveryLatch == latch) {
+                        writeCharDiscoveryLatch = null;
+                    }
+                }
                 return null;
             }
         } catch (InterruptedException e) {
@@ -283,49 +459,169 @@ public class BluetoothService extends Service {
             return null;
         }
 
-        if (characteristicHolder[0] == null) {
+        BluetoothGattCharacteristic resolved = bleEthWriteCharacteristic;
+        if (resolved == null) {
             Log.e(TAG, LOG_PREFIX + "BLE-Eth write characteristic unavailable");
         }
-        return characteristicHolder[0];
+        return resolved;
+    }
+
+    /**
+     * Tries to become the sole writer of FFF2 without blocking. Returns an ownership token, or
+     * null when another write is in flight (or its watchdog has not expired yet).
+     */
+    @Nullable
+    private Object tryAcquireFff2(String owner, long expiryMs) {
+        synchronized (fff2WriteLock) {
+            long now = SystemClock.uptimeMillis();
+            expireStaleFff2Locked(now);
+            if (fff2WriteBusy) {
+                return null;
+            }
+            Object token = new Object();
+            fff2WriteBusy = true;
+            fff2WriteToken = token;
+            fff2WriteExpiresAt = now + expiryMs;
+            return token;
+        }
+    }
+
+    /**
+     * Blocking acquire used by the dedicated HID writer thread and the BLE-Eth executor. The
+     * caller must not hold {@link #hidWriteLock} while waiting.
+     */
+    @Nullable
+    private Object acquireFff2(String owner, long expiryMs, long timeoutMs) {
+        long deadline = SystemClock.uptimeMillis() + timeoutMs;
+        synchronized (fff2WriteLock) {
+            while (true) {
+                long now = SystemClock.uptimeMillis();
+                expireStaleFff2Locked(now);
+                if (!fff2WriteBusy) {
+                    Object token = new Object();
+                    fff2WriteBusy = true;
+                    fff2WriteToken = token;
+                    fff2WriteExpiresAt = now + expiryMs;
+                    return token;
+                }
+                long remaining = deadline - now;
+                if (remaining <= 0) {
+                    Log.w(TAG, LOG_PREFIX + "FFF2 write busy, " + owner + " gave up waiting");
+                    return null;
+                }
+                try {
+                    fff2WriteLock.wait(remaining);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    return null;
+                }
+            }
+        }
+    }
+
+    /** Watchdog: a write whose callback never arrived must not wedge the shared characteristic. */
+    private void expireStaleFff2Locked(long now) {
+        if (!fff2WriteBusy || now < fff2WriteExpiresAt) {
+            return;
+        }
+        fff2WriteStaleReleases++;
+        Log.w(TAG, LOG_PREFIX + "FFF2 write ownership expired without callback; releasing. total="
+                + fff2WriteStaleReleases);
+        fff2WriteBusy = false;
+        fff2WriteToken = null;
+        fff2WriteExpiresAt = 0L;
+        fff2WriteLock.notifyAll();
+    }
+
+    /** Idempotent ownership release; a stale callback cannot release a newer owner's token. */
+    private void releaseFff2(@Nullable Object token) {
+        if (token == null) {
+            return;
+        }
+        boolean released = false;
+        synchronized (fff2WriteLock) {
+            if (fff2WriteBusy && fff2WriteToken == token) {
+                fff2WriteBusy = false;
+                fff2WriteToken = null;
+                fff2WriteExpiresAt = 0L;
+                fff2WriteLock.notifyAll();
+                released = true;
+            }
+        }
+        if (released) {
+            synchronized (hidWriteLock) {
+                hidWriteLock.notifyAll();
+            }
+        }
+    }
+
+    /** Drops ownership state when the GATT link is replaced; old callbacks become no-ops. */
+    private void resetFff2Arbiter() {
+        synchronized (fff2WriteLock) {
+            if (fff2WriteBusy) {
+                Log.v(TAG, LOG_PREFIX + "Resetting FFF2 write arbiter on link teardown");
+            }
+            fff2WriteBusy = false;
+            fff2WriteToken = null;
+            fff2WriteExpiresAt = 0L;
+            fff2WriteLock.notifyAll();
+        }
+        hidMotionFff2Token = null;
     }
 
     private boolean writeBleEthChunk(RxBleConnection connection,
                                      BluetoothGattCharacteristic characteristic,
                                      byte[] data,
                                      boolean acknowledgedWrite) {
-        // Always use acknowledged writes (WRITE_TYPE_DEFAULT) to ensure reliable
-        // delivery to the firmware. The iOS version uses acknowledged writes for
-        // all BLE-Eth data, which is why it works reliably. WRITE_TYPE_NO_RESPONSE
-        // can silently drop packets if the firmware's BLE reception is busy.
-        characteristic.setWriteType(BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT);
-
-        CountDownLatch writeLatch = new CountDownLatch(1);
-        final boolean[] writeSucceeded = new boolean[1];
-
-        connection.writeCharacteristic(characteristic, data)
-                .subscribe(
-                        writtenBytes -> {
-                            writeSucceeded[0] = true;
-                            writeLatch.countDown();
-                        },
-                        throwable -> {
-                            Log.e(TAG, LOG_PREFIX + "BLE-Eth write error: " + throwable);
-                            writeLatch.countDown();
-                        }
-                );
-
-        try {
-            if (!writeLatch.await(BLE_ETH_WRITE_TIMEOUT_MS, TimeUnit.MILLISECONDS)) {
-                Log.e(TAG, LOG_PREFIX + "BLE-Eth write timed out");
-                return false;
-            }
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            Log.w(TAG, LOG_PREFIX + "BLE-Eth write interrupted");
+        // BLE-Eth stream chunks and HID key reports both need delivery guarantees, so they stay
+        // acknowledged (WRITE_TYPE_DEFAULT) regardless of the legacy flag. Only the fast motion
+        // path uses write-without-response. FFF2 ownership must be taken before setWriteType()
+        // and held until this write's callback: the framework reads the write type when the
+        // queued operation executes, not when it is enqueued.
+        Object fff2Token = acquireFff2("bleEth/hid-key", FFF2_WRITE_ACK_EXPIRY_MS,
+                BLE_ETH_WRITE_TIMEOUT_MS);
+        if (fff2Token == null) {
+            Log.e(TAG, LOG_PREFIX + "BLE-Eth/HID write skipped: FFF2 ownership wait timed out");
             return false;
         }
+        try {
+            characteristic.setWriteType(BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT);
 
-        return writeSucceeded[0];
+            CountDownLatch writeLatch = new CountDownLatch(1);
+            final boolean[] writeSucceeded = new boolean[1];
+
+            connection.writeCharacteristic(characteristic, data)
+                    .subscribe(
+                            writtenBytes -> {
+                                writeSucceeded[0] = true;
+                                releaseFff2(fff2Token);
+                                writeLatch.countDown();
+                            },
+                            throwable -> {
+                                Log.e(TAG, LOG_PREFIX + "BLE-Eth write error: " + throwable);
+                                releaseFff2(fff2Token);
+                                writeLatch.countDown();
+                            }
+                    );
+
+            try {
+                if (!writeLatch.await(BLE_ETH_WRITE_TIMEOUT_MS, TimeUnit.MILLISECONDS)) {
+                    Log.e(TAG, LOG_PREFIX + "BLE-Eth write timed out");
+                    releaseFff2(fff2Token);
+                    return false;
+                }
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                Log.w(TAG, LOG_PREFIX + "BLE-Eth write interrupted");
+                releaseFff2(fff2Token);
+                return false;
+            }
+
+            return writeSucceeded[0];
+        } catch (RuntimeException e) {
+            releaseFff2(fff2Token);
+            throw e;
+        }
     }
 
     private boolean isControlFrame(byte[] data) {
@@ -628,11 +924,25 @@ public class BluetoothService extends Service {
                                 return;
                             }
                             activeConnection = connection;
-                            bleEthWriteCharacteristic = null;
+                            resetWriteCharacteristicCache();
                             alreadyConnectedRetryCount = 0;
                             Log.v(TAG, LOG_PREFIX + "Connected to " + sanitizeDeviceName(device.getName()) + " (" + deviceAddress + ")");
-                            notifyBluetoothConnected(device);
-                            startRssiPolling();
+                            // Order matters: the operation queue is serialized, and listeners are
+                            // notified only at the end so the host-lock poll cannot queue its own
+                            // discovery ahead of these. Issue the connection-priority request
+                            // first (it holds the queue only for a short bounded window), then
+                            // MTU, then the shared service discovery for FFF2.
+                            connection.requestConnectionPriority(
+                                            android.bluetooth.BluetoothGatt.CONNECTION_PRIORITY_HIGH,
+                                            BLE_CONNECTION_PRIORITY_TIMEOUT_MS,
+                                            TimeUnit.MILLISECONDS)
+                                    .subscribe(
+                                            () -> Log.i(TAG, LOG_PREFIX
+                                                    + "BLE connection priority -> HIGH (requested)"),
+                                            throwable -> Log.w(TAG, LOG_PREFIX
+                                                    + "BLE priority request failed, keeping default: "
+                                                    + throwable)
+                                    );
                             connection.requestMtu(BLE_ETH_TARGET_MTU)
                                     .subscribe(
                                             mtu -> {
@@ -644,6 +954,12 @@ public class BluetoothService extends Service {
                                                 startHostLockBleNotifications(connection);
                                             }
                                     );
+                            startRssiPolling();
+                            // Resolve FFF2 up front so the first HID report does not trigger a
+                            // discovery of its own and does not race the host-lock poll for the
+                            // single GATT operation slot.
+                            prefetchWriteCharacteristic(connection);
+                            notifyBluetoothConnected(device);
                         },
                         throwable -> {
                             synchronized (connectingDevices) {
@@ -660,7 +976,7 @@ public class BluetoothService extends Service {
                             }
                             Log.e(TAG, LOG_PREFIX + "Connection error for device " + sanitizeDeviceName(device.getName()) + " (" + deviceAddress + "): " + throwable.toString());
                             activeConnection = null;
-                            bleEthWriteCharacteristic = null;
+                            resetWriteCharacteristicCache();
                             stopHostLockBleNotifications();
                             // If we're expecting a rename disconnect, suppress error notification
                             // and do a fresh scan to discover the new device name
@@ -866,11 +1182,21 @@ public class BluetoothService extends Service {
         renameReconnectMac = null;
     }
 
+    /**
+     * Queue a CH9329 report (keyboard / mouse / consumer control) for the BLE link.
+     *
+     * <p>Writes are serialized on a dedicated writer thread and reuse the cached write
+     * characteristic. The previous implementation ran a fresh {@code discoverServices()} per
+     * report, which at mouse rates (~30 reports/s) saturated the GATT stack and ended up
+     * dropping the whole connection — taking the on-screen keyboard down with it.
+     */
     @SuppressLint("CheckResult")
     public void sendData(byte[] keyBoardData) {
-        String packetHex = bytesToHex(keyBoardData);
+        if (keyBoardData == null || keyBoardData.length == 0) {
+            return;
+        }
         if (activeConnection == null) {
-            Log.w(TAG, LOG_PREFIX + "Cannot send data: No active connection, packet=" + packetHex);
+            Log.w(TAG, LOG_PREFIX + "Cannot send data: No active connection, packet=" + bytesToHex(keyBoardData));
             if (connectedDevice != null) {
                 Log.v(TAG, LOG_PREFIX + "Attempting to reconnect before sending data");
                 connectToDevice(connectedDevice);
@@ -878,27 +1204,337 @@ public class BluetoothService extends Service {
             return;
         }
 
-        Log.i(TAG, LOG_PREFIX + "BLE write request packet=" + packetHex);
+        final byte[] packet = Arrays.copyOf(keyBoardData, keyBoardData.length);
+        ensureHidWriterStarted();
+        synchronized (hidWriteLock) {
+            if (isRelativeMouseReport(packet)) {
+                hidMotionIn++;
+                // Motion is cumulative: merge into the pending frame instead of queueing, so a
+                // slow link costs resolution but never loses travel distance.
+                if (hidPendingMotion == null) {
+                    hidPendingMotion = packet;
+                } else if (hidPendingMotion[6] == packet[6]) {
+                    hidPendingMotion = mergeMotion(hidPendingMotion, packet);
+                    hidMotionCoalesced++;
+                } else {
+                    // Button state changed (click / release): the older frame must reach the
+                    // target on its own or the click would be swallowed by the merge.
+                    enqueueKeyLocked(hidPendingMotion);
+                    hidPendingMotion = packet;
+                }
+            } else {
+                enqueueKeyLocked(packet);
+            }
+            hidWriteLock.notifyAll();
+        }
+        maybeLogHidStats();
+    }
 
-        activeConnection.discoverServices()
-                .flatMap(services -> services.getCharacteristic(WRITE_CHARACTERISTIC_UUID))
-                .subscribe(
-                        characteristic -> {
-                            int properties = characteristic.getProperties();
-                            boolean supportsWrite = (properties & (BluetoothGattCharacteristic.PROPERTY_WRITE | BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE)) != 0;
-                            if (supportsWrite) {
-//                                byte[] dataBytes = CustomKeyboardView.hexStringToByteArray(keyBoardData);
-                                activeConnection.writeCharacteristic(WRITE_CHARACTERISTIC_UUID, keyBoardData)
-                                        .subscribe(
-                                                writtenBytes -> Log.i(TAG, LOG_PREFIX + "BLE write success packet=" + packetHex),
-                                                throwable -> Log.e(TAG, LOG_PREFIX + "Write error packet=" + packetHex + " error=" + throwable.toString())
-                                        );
-                            } else {
-                                Log.w(TAG, LOG_PREFIX + "Characteristic " + WRITE_CHARACTERISTIC_UUID + " does not support write operations");
+    /** FIFO with bounded depth: on overflow the oldest report goes, so input stays current. */
+    private void enqueueKeyLocked(byte[] packet) {
+        if (hidKeyQueue.size() >= HID_KEY_QUEUE_MAX) {
+            byte[] dropped = hidKeyQueue.poll();
+            if (hidKeyDropped++ % 50 == 0) {
+                Log.w(TAG, LOG_PREFIX + "HID queue full, dropped oldest=" + bytesToHex(dropped)
+                        + " total=" + hidKeyDropped);
+            }
+        }
+        hidKeyQueue.add(packet);
+    }
+
+    private void stopHidWriter() {
+        synchronized (hidWriteLock) {
+            Thread thread = hidWriteThread;
+            hidWriteThread = null;
+            hidPendingMotion = null;
+            hidKeyQueue.clear();
+            if (hidMotionFff2Token != null) {
+                hidMotionFff2Token = null;
+                hidMotionInFlight.set(0);
+            }
+            if (thread != null) {
+                thread.interrupt();
+            }
+        }
+        resetFff2Arbiter();
+    }
+
+    private void ensureHidWriterStarted() {
+        synchronized (hidWriteLock) {
+            if (hidWriteThread != null) {
+                return;
+            }
+            Thread thread = new Thread(this::hidWriteLoop, "BleHid-Writer");
+            thread.setDaemon(true);
+            hidWriteThread = thread;
+            thread.start();
+        }
+    }
+
+    private void hidWriteLoop() {
+        while (true) {
+            byte[] packet;
+            boolean motion;
+            synchronized (hidWriteLock) {
+                while (true) {
+                    boolean gateOpen = motionGateOpen();
+                    if (gateOpen) {
+                        if (hidPendingMotion != null) {
+                            packet = hidPendingMotion;
+                            hidPendingMotion = null;
+                            motion = true;
+                            break;
+                        }
+                        if (!hidKeyQueue.isEmpty()) {
+                            // Key writes go through writeBleEthChunk(), which takes FFF2 ownership
+                            // itself, so handing them to the BLE stack here is safe as soon as no
+                            // motion write is in flight.
+                            packet = hidKeyQueue.poll();
+                            motion = false;
+                            break;
+                        }
+                    }
+                    try {
+                        // The gate being shut means a motion write is queued but not executed yet.
+                        // Starting a key write at this moment would have to wait for FFF2
+                        // ownership anyway (and would only delay the pointer), so wait for the
+                        // gate here. The bounded wait doubles as the stall watchdog tick.
+                        hidWriteLock.wait(gateOpen ? 0L : HID_MOTION_STALL_RESET_MS / 8);
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                        return;
+                    }
+                }
+            }
+            if (packet == null || activeConnection == null) {
+                continue;
+            }
+            if (motion) {
+                // No sleep needed: the in-flight gate and FFF2 arbiter pace motion to the radio.
+                writeHidReportFast(packet);
+            } else {
+                writeHidReport(packet);
+            }
+        }
+    }
+
+    /**
+     * @return true when a new motion frame may be handed to the stack, i.e. the previous one has
+     *         been settled (or has been hanging long enough to be written off).
+     */
+    private boolean motionGateOpen() {
+        if (hidMotionInFlight.get() < HID_MOTION_MAX_INFLIGHT) {
+            return true;
+        }
+        if (SystemClock.uptimeMillis() - hidMotionInFlightSince >= HID_MOTION_STALL_RESET_MS) {
+            // The write never called back. Release both the gate and its FFF2 ownership: a
+            // relative report is a delta, so the lost frame costs resolution, never travel.
+            Object staleToken = hidMotionFff2Token;
+            hidMotionFff2Token = null;
+            releaseFff2(staleToken);
+            hidMotionInFlight.set(0);
+            hidMotionStallResets++;
+            Log.w(TAG, LOG_PREFIX + "Motion write stalled >" + HID_MOTION_STALL_RESET_MS
+                    + "ms without callback, gate released. resets=" + hidMotionStallResets);
+            return true;
+        }
+        return false;
+    }
+
+    /** Blocking single-report write; runs on the HID writer thread. */
+    private void writeHidReport(byte[] packet) {
+        RxBleConnection connection = activeConnection;
+        if (connection == null) {
+            Log.w(TAG, LOG_PREFIX + "Skipping HID write after disconnect");
+            return;
+        }
+        BluetoothGattCharacteristic characteristic = getBleEthWriteCharacteristic(connection);
+        if (characteristic == null) {
+            Log.e(TAG, LOG_PREFIX + "HID write characteristic unavailable");
+            return;
+        }
+        if (!writeBleEthChunk(connection, characteristic, packet, true)) {
+            Log.e(TAG, LOG_PREFIX + "BLE HID write failed packet=" + bytesToHex(packet));
+        }
+    }
+
+    /**
+     * Fire-and-forget motion write (write-without-response).
+     *
+     * <p>Acknowledged writes pin throughput to one report per connection interval, which is why
+     * the pointer used to crawl. Motion is self-correcting — a lost frame is covered by the next
+     * one — so it can safely skip the acknowledgement. Key reports stay acknowledged.
+     */
+    @SuppressLint("CheckResult")
+    private void writeHidReportFast(byte[] packet) {
+        RxBleConnection connection = activeConnection;
+        if (connection == null) {
+            return;
+        }
+        BluetoothGattCharacteristic characteristic = getBleEthWriteCharacteristic(connection);
+        if (characteristic == null) {
+            Log.e(TAG, LOG_PREFIX + "HID write characteristic unavailable");
+            return;
+        }
+        int properties = characteristic.getProperties();
+        if ((properties & BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE) == 0) {
+            // No write-without-response support: use the acknowledged path, whose latch wait is
+            // back-pressure of its own.
+            hidMotionSent++;
+            writeHidReport(packet);
+            return;
+        }
+        // Acquire FFF2 before touching its write type, and keep ownership until the write's
+        // callback: a queued write observes whatever write type the shared characteristic holds
+        // when it actually executes.
+        Object fff2Token = acquireFff2("motion", FFF2_WRITE_MOTION_EXPIRY_MS,
+                HID_MOTION_FFF2_ACQUIRE_TIMEOUT_MS);
+        if (fff2Token == null) {
+            // Shared characteristic stayed busy; put the delta back so no travel distance is lost.
+            requeueMotion(packet);
+            return;
+        }
+        hidMotionSent++;
+        // Declare the frame in flight before subscribing — a synchronous callback would otherwise
+        // observe the gate as open and let a second frame slip in.
+        hidMotionInFlight.set(1);
+        hidMotionInFlightSince = SystemClock.uptimeMillis();
+        hidMotionFff2Token = fff2Token;
+        final AtomicBoolean settled = new AtomicBoolean(false);
+        characteristic.setWriteType(BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE);
+        try {
+            connection.writeCharacteristic(characteristic, packet)
+                    .subscribe(
+                            writtenBytes -> releaseMotionGate(settled, fff2Token),
+                            throwable -> {
+                                hidMotionFailed++;
+                                Log.e(TAG, LOG_PREFIX + "Fast HID write error: " + throwable);
+                                releaseMotionGate(settled, fff2Token);
                             }
-                        },
-                        throwable -> Log.e(TAG, LOG_PREFIX + "Error retrieving characteristic for packet=" + packetHex + ": " + throwable.toString())
-                );
+                    );
+        } catch (RuntimeException e) {
+            Log.e(TAG, LOG_PREFIX + "Fast HID write threw: " + e);
+            requeueMotion(packet);
+            releaseMotionGate(settled, fff2Token);
+        }
+    }
+
+    /** Puts an unsent relative frame back into the pending slot, preserving button ordering. */
+    private void requeueMotion(byte[] packet) {
+        synchronized (hidWriteLock) {
+            if (hidPendingMotion == null) {
+                hidPendingMotion = packet;
+            } else if (hidPendingMotion[6] == packet[6]) {
+                // packet is older than the pending frame; merge keeps the newer button state.
+                hidPendingMotion = mergeMotion(packet, hidPendingMotion);
+                hidMotionCoalesced++;
+            } else {
+                // Older button state must be delivered on its own before the newer one.
+                enqueueKeyLocked(packet);
+            }
+            hidWriteLock.notifyAll();
+        }
+    }
+
+    /** Opens the motion gate and releases FFF2 ownership exactly once per write. */
+    private void releaseMotionGate(AtomicBoolean settled, @Nullable Object fff2Token) {
+        if (!settled.compareAndSet(false, true)) {
+            releaseFff2(fff2Token);
+            return;
+        }
+        // If the stall watchdog already gave up on this token and a newer frame is in flight,
+        // leave the gate alone: only the token that is still current may open it.
+        boolean current = fff2Token == hidMotionFff2Token;
+        if (current) {
+            hidMotionFff2Token = null;
+            hidMotionInFlight.set(0);
+        }
+        releaseFff2(fff2Token);
+        if (current) {
+            synchronized (hidWriteLock) {
+                hidWriteLock.notifyAll();
+            }
+        }
+    }
+
+    /**
+     * Every 2 s, dump how many motion frames were produced versus actually written.
+     *
+     * <p>This is the only place that can tell "the app stopped producing" apart from "the link
+     * stopped accepting" — the symptom looks identical on the target screen.
+     */
+    private void maybeLogHidStats() {
+        long now = SystemClock.uptimeMillis();
+        long start = hidStatWindowStart;
+        if (start == 0L) {
+            hidStatWindowStart = now;
+            return;
+        }
+        if (now - start < 2000L) {
+            return;
+        }
+        long in;
+        long sent;
+        long failed;
+        long coalesced;
+        long resets;
+        long dropped;
+        long pollSkipped;
+        long fff2Stale;
+        int keyQ;
+        synchronized (hidWriteLock) {
+            in = hidMotionIn;
+            sent = hidMotionSent;
+            failed = hidMotionFailed;
+            coalesced = hidMotionCoalesced;
+            resets = hidMotionStallResets;
+            dropped = hidKeyDropped;
+            pollSkipped = hidPollSkipped;
+            keyQ = hidKeyQueue.size();
+            hidMotionIn = 0;
+            hidMotionSent = 0;
+            hidMotionFailed = 0;
+            hidMotionCoalesced = 0;
+            hidMotionStallResets = 0;
+            hidKeyDropped = 0;
+            hidPollSkipped = 0;
+            hidStatWindowStart = now;
+            synchronized (fff2WriteLock) {
+                fff2Stale = fff2WriteStaleReleases;
+                fff2WriteStaleReleases = 0;
+            }
+        }
+        Log.i(TAG, LOG_PREFIX + "HID 2s motion in=" + in + " sent=" + sent
+                + " coalesced=" + coalesced + " failed=" + failed + " stallResets=" + resets
+                + " keyDropped=" + dropped + " pollSkipped=" + pollSkipped
+                + " fff2Stale=" + fff2Stale + " inflight=" + hidMotionInFlight.get()
+                + " keyQ=" + keyQ);
+    }
+
+    /** CH9329 relative mouse frame: {@code 57 AB 00 05 05 01 <buttons> <dx> <dy> <wheel> SUM}. */
+    private static boolean isRelativeMouseReport(byte[] packet) {
+        return packet.length == 11
+                && packet[0] == 0x57
+                && (packet[1] & 0xFF) == 0xAB
+                && packet[3] == 0x05;
+    }
+
+    /** Sum two pending motion frames; button state comes from the newer one. */
+    private static byte[] mergeMotion(byte[] older, byte[] newer) {
+        byte[] out = Arrays.copyOf(newer, newer.length);
+        out[7] = (byte) clampDelta((older[7]) + (newer[7]));
+        out[8] = (byte) clampDelta((older[8]) + (newer[8]));
+        out[9] = (byte) clampDelta((older[9]) + (newer[9]));
+        int sum = 0;
+        for (int i = 0; i < out.length - 1; i++) {
+            sum += (out[i] & 0xFF);
+        }
+        out[out.length - 1] = (byte) (sum & 0xFF);
+        return out;
+    }
+
+    private static int clampDelta(int value) {
+        return Math.max(-127, Math.min(127, value));
     }
 
     /**
@@ -916,25 +1552,46 @@ public class BluetoothService extends Service {
             writePollPacket(connection, cached, packet);
             return;
         }
-        connection.discoverServices()
-                .flatMap(services -> services.getCharacteristic(WRITE_CHARACTERISTIC_UUID))
-                .subscribe(
-                        characteristic -> {
-                            bleEthWriteCharacteristic = characteristic;
-                            writePollPacket(connection, characteristic, packet);
-                        },
-                        this::logPollWriteFailure
-                );
+        // Not resolved yet: join the shared discovery instead of running another
+        // discoverServices() that would contend with the HID path on the GATT queue. The next
+        // 450 ms tick picks up the cached characteristic once discovery settles.
+        prefetchWriteCharacteristic(connection);
     }
 
     private void writePollPacket(RxBleConnection connection,
                                  BluetoothGattCharacteristic characteristic,
                                  byte[] packet) {
-        connection.writeCharacteristic(characteristic, packet)
-                .subscribe(
-                        written -> pollWriteFailureLogged = false,
-                        this::logPollWriteFailure
-                );
+        // Poll is a disposable heartbeat: if FFF2 is busy with HID/BLE-Eth, skip this 450 ms tick
+        // instead of queueing behind it or racing its write type.
+        Object fff2Token = tryAcquireFff2("poll", FFF2_WRITE_POLL_EXPIRY_MS);
+        if (fff2Token == null) {
+            synchronized (hidWriteLock) {
+                hidPollSkipped++;
+            }
+            return;
+        }
+        boolean noResponse =
+                (characteristic.getProperties() & BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE)
+                        != 0;
+        characteristic.setWriteType(noResponse
+                ? BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
+                : BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT);
+        try {
+            connection.writeCharacteristic(characteristic, packet)
+                    .subscribe(
+                            written -> {
+                                releaseFff2(fff2Token);
+                                pollWriteFailureLogged = false;
+                            },
+                            throwable -> {
+                                releaseFff2(fff2Token);
+                                logPollWriteFailure(throwable);
+                            }
+                    );
+        } catch (RuntimeException e) {
+            releaseFff2(fff2Token);
+            logPollWriteFailure(e);
+        }
     }
 
     private void logPollWriteFailure(Throwable throwable) {
@@ -971,13 +1628,14 @@ public class BluetoothService extends Service {
         super.onDestroy();
         connectionDisposables.dispose();
         bleEthWriteExecutor.shutdownNow();
+        stopHidWriter();
         stopRssiPolling();
         stopRenameScan();
         if (connectedDevice != null) {
             notifyBluetoothDisconnected(connectedDevice);
         }
         activeConnection = null;
-        bleEthWriteCharacteristic = null;
+        resetWriteCharacteristicCache();
         connectedDevice = null;
         stopReconnect();
         clearRenameReconnectState();
@@ -991,7 +1649,7 @@ public class BluetoothService extends Service {
             connectionDisposables.clear();
             stopRssiPolling();
             activeConnection = null;
-            bleEthWriteCharacteristic = null;
+            resetWriteCharacteristicCache();
             connectedDevice = null;
             if (previousDevice != null) {
                 notifyBluetoothDisconnected(previousDevice);
@@ -1039,7 +1697,7 @@ public class BluetoothService extends Service {
         stopReconnect();
         connectionDisposables.clear();
         activeConnection = null;
-        bleEthWriteCharacteristic = null;
+        resetWriteCharacteristicCache();
         connectedDevice = null;
         synchronized (connectingDevices) {
             connectingDevices.clear();

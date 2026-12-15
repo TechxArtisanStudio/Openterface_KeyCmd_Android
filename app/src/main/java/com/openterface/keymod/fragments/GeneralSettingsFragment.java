@@ -28,6 +28,7 @@ import com.google.android.material.snackbar.Snackbar;
 import com.openterface.keymod.AppLocaleManager;
 import com.openterface.keymod.BluetoothService;
 import com.openterface.keymod.ConnectionManager;
+import com.openterface.keymod.ExternalInputSettings;
 import com.openterface.keymod.MainActivity;
 import com.openterface.keymod.R;
 import com.openterface.keymod.ThemeManager;
@@ -80,6 +81,18 @@ public class GeneralSettingsFragment extends Fragment {
     private TextView touchpadScrollSensitivityValueText;
     private boolean isLoadingSettings;
     private int themeFamilySelectedIndex;
+
+    // External keyboard / mouse forwarding UI
+    private CheckBox externalKeyboardCheckBox;
+    private CheckBox externalMouseCheckBox;
+    private SeekBar externalMouseSensitivitySeekBar;
+    private TextView externalMouseSensitivityValueText;
+    private CheckBox externalMouseAccelerationCheckBox;
+    private SeekBar externalScrollSpeedSeekBar;
+    private TextView externalScrollSpeedValueText;
+    private CheckBox externalEdgeHintCheckBox;
+    private RadioGroup externalEdgeHintSensitivityGroup;
+    private ExternalInputSettings externalInputSettings;
     /** Spinner index 0 = follow system; 1..n match R.array.language_codes order. */
     private String[] localeSpinnerTags;
 
@@ -141,6 +154,7 @@ public class GeneralSettingsFragment extends Fragment {
         View view = inflater.inflate(R.layout.fragment_settings_general, container, false);
 
         prefs = PreferenceManager.getDefaultSharedPreferences(requireContext());
+        externalInputSettings = new ExternalInputSettings(requireContext());
 
         initializeViews(view);
         loadSettings();
@@ -213,6 +227,15 @@ public class GeneralSettingsFragment extends Fragment {
         themeModeGroup = null;
         touchpadScrollSensitivitySeekBar = null;
         touchpadScrollSensitivityValueText = null;
+        externalKeyboardCheckBox = null;
+        externalMouseCheckBox = null;
+        externalMouseSensitivitySeekBar = null;
+        externalMouseSensitivityValueText = null;
+        externalMouseAccelerationCheckBox = null;
+        externalScrollSpeedSeekBar = null;
+        externalScrollSpeedValueText = null;
+        externalEdgeHintCheckBox = null;
+        externalEdgeHintSensitivityGroup = null;
     }
 
     /** Helper: return MainActivity only when host is actually MainActivity, otherwise null. */
@@ -284,6 +307,15 @@ public class GeneralSettingsFragment extends Fragment {
         themeModeGroup = view.findViewById(R.id.theme_mode_group);
         touchpadScrollSensitivitySeekBar = view.findViewById(R.id.touchpad_scroll_sensitivity_seekbar);
         touchpadScrollSensitivityValueText = view.findViewById(R.id.touchpad_scroll_sensitivity_value_text);
+        externalKeyboardCheckBox = view.findViewById(R.id.external_keyboard_enabled_checkbox);
+        externalMouseCheckBox = view.findViewById(R.id.external_mouse_enabled_checkbox);
+        externalMouseSensitivitySeekBar = view.findViewById(R.id.external_mouse_sensitivity_seekbar);
+        externalMouseSensitivityValueText = view.findViewById(R.id.external_mouse_sensitivity_value_text);
+        externalMouseAccelerationCheckBox = view.findViewById(R.id.external_mouse_acceleration_checkbox);
+        externalScrollSpeedSeekBar = view.findViewById(R.id.external_scroll_speed_seekbar);
+        externalScrollSpeedValueText = view.findViewById(R.id.external_scroll_speed_value_text);
+        externalEdgeHintCheckBox = view.findViewById(R.id.external_edge_hint_enabled_checkbox);
+        externalEdgeHintSensitivityGroup = view.findViewById(R.id.external_edge_hint_sensitivity_group);
 
         String followLabel = getString(R.string.app_language_follow_system);
         String[] langNames = getResources().getStringArray(R.array.language_names);
@@ -345,6 +377,25 @@ public class GeneralSettingsFragment extends Fragment {
         int seekProgress = Math.max(0, Math.min(180, sensitivityPercent - 20));
         touchpadScrollSensitivitySeekBar.setProgress(seekProgress);
         touchpadScrollSensitivityValueText.setText(String.format("%.1fx", sensitivityPercent / 100f));
+
+        // External keyboard / mouse forwarding (stored in ExternalInputPrefs)
+        externalKeyboardCheckBox.setChecked(externalInputSettings.isKeyboardEnabled());
+        externalMouseCheckBox.setChecked(externalInputSettings.isMouseEnabled());
+        float mouseSensitivity = externalInputSettings.getMouseSensitivity();
+        externalMouseSensitivitySeekBar.setProgress(Math.max(0, Math.min(49,
+                Math.round((mouseSensitivity - 0.1f) * 10f))));
+        externalMouseSensitivityValueText.setText(String.format("%.1fx", mouseSensitivity));
+        externalMouseAccelerationCheckBox.setChecked(
+                externalInputSettings.isMouseAccelerationEnabled());
+        float scrollSpeed = externalInputSettings.getScrollSpeed();
+        externalScrollSpeedSeekBar.setProgress(Math.max(0, Math.min(49,
+                Math.round((scrollSpeed - 0.1f) * 10f))));
+        externalScrollSpeedValueText.setText(String.format("%.1fx", scrollSpeed));
+        boolean edgeHintEnabled = externalInputSettings.isEdgeHintEnabled();
+        externalEdgeHintCheckBox.setChecked(edgeHintEnabled);
+        externalEdgeHintSensitivityGroup.check(
+                edgeSensitivityToRadioId(externalInputSettings.getEdgeHintSensitivity()));
+        externalEdgeHintSensitivityGroup.setEnabled(edgeHintEnabled);
 
         String family = prefs.getString(ThemeManager.PREF_THEME_COLOR_FAMILY, ThemeManager.FAMILY_ORANGE);
         themeFamilySelectedIndex = getThemeFamilyIndex(family);
@@ -456,6 +507,93 @@ public class GeneralSettingsFragment extends Fragment {
             @Override
             public void onStopTrackingTouch(SeekBar seekBar) {}
         });
+
+        externalKeyboardCheckBox.setOnCheckedChangeListener((buttonView, isChecked) -> {
+            if (isLoadingSettings) {
+                return;
+            }
+            externalInputSettings.setKeyboardEnabled(isChecked);
+        });
+
+        externalMouseCheckBox.setOnCheckedChangeListener((buttonView, isChecked) -> {
+            if (isLoadingSettings) {
+                return;
+            }
+            externalInputSettings.setMouseEnabled(isChecked);
+        });
+
+        externalMouseSensitivitySeekBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                float value = 0.1f + progress * 0.1f;
+                externalMouseSensitivityValueText.setText(String.format("%.1fx", value));
+                externalInputSettings.setMouseSensitivity(value);
+            }
+
+            @Override
+            public void onStartTrackingTouch(SeekBar seekBar) {}
+
+            @Override
+            public void onStopTrackingTouch(SeekBar seekBar) {}
+        });
+
+        externalMouseAccelerationCheckBox.setOnCheckedChangeListener((buttonView, isChecked) -> {
+            if (isLoadingSettings) {
+                return;
+            }
+            externalInputSettings.setMouseAccelerationEnabled(isChecked);
+        });
+
+        externalScrollSpeedSeekBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                float value = 0.1f + progress * 0.1f;
+                externalScrollSpeedValueText.setText(String.format("%.1fx", value));
+                externalInputSettings.setScrollSpeed(value);
+            }
+
+            @Override
+            public void onStartTrackingTouch(SeekBar seekBar) {}
+
+            @Override
+            public void onStopTrackingTouch(SeekBar seekBar) {}
+        });
+
+        externalEdgeHintCheckBox.setOnCheckedChangeListener((buttonView, isChecked) -> {
+            if (isLoadingSettings) {
+                return;
+            }
+            externalInputSettings.setEdgeHintEnabled(isChecked);
+            externalEdgeHintSensitivityGroup.setEnabled(isChecked);
+        });
+
+        externalEdgeHintSensitivityGroup.setOnCheckedChangeListener((group, checkedId) -> {
+            if (isLoadingSettings) {
+                return;
+            }
+            externalInputSettings.setEdgeHintSensitivity(edgeRadioIdToSensitivity(checkedId));
+        });
+    }
+
+    private static int edgeSensitivityToRadioId(int sensitivity) {
+        switch (sensitivity) {
+            case ExternalInputSettings.EDGE_HINT_LOW:
+                return R.id.external_edge_hint_low;
+            case ExternalInputSettings.EDGE_HINT_HIGH:
+                return R.id.external_edge_hint_high;
+            default:
+                return R.id.external_edge_hint_medium;
+        }
+    }
+
+    private static int edgeRadioIdToSensitivity(int checkedId) {
+        if (checkedId == R.id.external_edge_hint_low) {
+            return ExternalInputSettings.EDGE_HINT_LOW;
+        }
+        if (checkedId == R.id.external_edge_hint_high) {
+            return ExternalInputSettings.EDGE_HINT_HIGH;
+        }
+        return ExternalInputSettings.EDGE_HINT_MEDIUM;
     }
 
     // ---------- Device / USB Mode ----------

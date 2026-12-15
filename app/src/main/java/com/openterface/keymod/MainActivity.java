@@ -12,6 +12,7 @@ import android.content.res.ColorStateList;
 import android.content.res.Configuration;
 import android.content.res.TypedArray;
 import android.graphics.PorterDuff;
+import android.graphics.Rect;
 import android.graphics.drawable.Drawable;
 import android.hardware.usb.UsbDevice;
 import android.hardware.usb.UsbDeviceConnection;
@@ -22,6 +23,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.util.Log;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -298,6 +300,10 @@ public class MainActivity extends AppCompatActivity
                             isBluetoothConnected = false;
                             stopHostLockPolling();
                             HostKeyboardLockLeds.get().reset();
+                            // Nothing to drive anymore — drop any buttons still held on the target
+                            if (externalMouseManager != null) {
+                                externalMouseManager.releaseAllButtons();
+                            }
                             if (port != null) {
                                 try {
                                     port.close();
@@ -382,6 +388,11 @@ public class MainActivity extends AppCompatActivity
     
     // Bluetooth Auto Connect Manager
     private BluetoothAutoConnectManager autoConnectManager;
+
+    // External Input Manager (keyboard/mouse forwarding)
+    private ExternalInputManager externalInputManager;
+    private ExternalMouseManager externalMouseManager;
+    private ExternalInputSettings externalInputSettings;
     
     private boolean isUsbConnected = false; // Track USB connection state
     public boolean isBluetoothConnected = false; // Track Bluetooth connection state
@@ -507,7 +518,44 @@ public class MainActivity extends AppCompatActivity
         sConnectionManager = connectionManager;
         connectionManager.setMainActivity(this); // Pass MainActivity reference
         setupConnectionStateListener();
-        
+
+        // Initialize External Input Manager (for USB/BT keyboard forwarding)
+        externalInputSettings = new ExternalInputSettings(this);
+        externalInputManager = new ExternalInputManager(externalInputSettings);
+        externalInputManager.setConnectionManager(connectionManager);
+        Log.v(TAG, "ExternalInputManager initialized (enabled=" + externalInputManager.isEnabled() + ")");
+
+        // Initialize External Mouse Manager (for USB/BT mouse forwarding)
+        externalMouseManager = new ExternalMouseManager(externalInputSettings);
+        externalMouseManager.setConnectionManager(connectionManager);
+        // The target's screen boundary is invisible from here, so make it audible with a tick.
+        externalMouseManager.setEdgeFeedback(horizontal -> {
+            Log.i(TAG, "EDGE_HINT " + (horizontal ? "horizontal" : "vertical")
+                    + ": sustained same-direction push, target cursor likely pinned");
+            com.openterface.keymod.util.TouchPadHaptics.onEdgeStuck(this);
+        });
+        Log.v(TAG, "ExternalMouseManager initialized (enabled=" + externalMouseManager.isEnabled() + ")");
+
+        // Hide system cursor when external mouse is connected
+        externalMouseManager.setMouseConnectionListener(new ExternalMouseManager.MouseConnectionListener() {
+            @Override
+            public void onMouseConnected(String deviceName) {
+                Log.i(TAG, "Mouse connected: " + deviceName + ", hiding system cursor");
+                hideSystemCursor();
+                setHostEdgeToEdge(true);
+            }
+
+            @Override
+            public void onMouseDisconnected() {
+                Log.i(TAG, "Mouse disconnected, restoring system cursor");
+                if (externalMouseManager != null) {
+                    externalMouseManager.releaseAllButtons();
+                }
+                showSystemCursor();
+                setHostEdgeToEdge(false);
+            }
+        });
+
         initializeUIComponents();
         if (connectionManager != null) {
             updateConnectionButton(
@@ -587,7 +635,20 @@ public class MainActivity extends AppCompatActivity
         }
         registerUsbReceiversIfNeeded();
         // Don't auto-setup USB here, ConnectionManager handles it
-        
+
+        // Check for external keyboard connection
+        if (externalInputManager != null) {
+            externalInputManager.checkKeyboardConnection();
+        }
+
+        // Check for external mouse connection
+        if (externalMouseManager != null) {
+            if (externalMouseManager.checkMouseConnection()) {
+                // Mouse already connected, hide system cursor immediately
+                hideSystemCursor();
+            }
+        }
+
         applyAppChromeForHostFragment();
     }
     
@@ -596,9 +657,105 @@ public class MainActivity extends AppCompatActivity
         super.onWindowFocusChanged(hasFocus);
         if (hasFocus) {
             updateImmersiveForTopFragment();
+            // System bars come back after leaving the foreground; a forwarded pointer still needs
+            // the full panel to itself, or hover events start leaking to the status bar again.
+            if (hostEdgeToEdgeApplied) {
+                setHostEdgeToEdge(true);
+            }
         }
     }
     
+    /**
+     * Edge-to-edge while an external mouse is forwarding to the target.
+     *
+     * <p>InputDispatcher routes hover events by the window under the pointer, so a cursor that
+     * reaches the status-bar band belongs to the system instead of us. On this ROM that band also
+     * reads hover as a pull-down: the shade opens, its animation wedges, and every motion event
+     * vanishes until it settles — observed once as a 22 s dead zone. That is what "the pointer
+     * froze mid-screen" really was: the phone-side cursor had left our window.
+     *
+     * <p>Extending the window over the system bars keeps the pointer inside it all the way to the
+     * physical edge. Reverted when the mouse goes away, because the virtual-keyboard UI relies on
+     * adjustResize, which decor-fits would break.
+     */
+    private void setHostEdgeToEdge(boolean edgeToEdge) {
+        hostEdgeToEdgeApplied = edgeToEdge;
+        Window window = getWindow();
+        WindowCompat.setDecorFitsSystemWindows(window, !edgeToEdge);
+        // Decor-fits only releases the system-bar padding. The cutout band (100px here) keeps
+        // its own constraint: with the default cutout mode the window is still laid out inside
+        // the safe area, so the pointer can never reach the very top and StatusBar wins hover.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            WindowManager.LayoutParams attrs = window.getAttributes();
+            attrs.layoutInDisplayCutoutMode = edgeToEdge
+                    ? WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                    : WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT;
+            window.setAttributes(attrs);
+        }
+        WindowInsetsControllerCompat controller =
+                WindowCompat.getInsetsController(window, window.getDecorView());
+        if (edgeToEdge) {
+            controller.setSystemBarsBehavior(
+                    WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+            controller.hide(WindowInsetsCompat.Type.systemBars());
+        } else {
+            controller.show(WindowInsetsCompat.Type.systemBars());
+        }
+        applyGestureExclusion(edgeToEdge);
+        Log.i(TAG, "Host edge-to-edge=" + edgeToEdge);
+    }
+
+    /**
+     * Ask the system to keep its edge gestures away from the pointer. The platform caps how much
+     * can be excluded, so this is a best-effort hint, not a guarantee.
+     */
+    private void applyGestureExclusion(boolean exclude) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            return;
+        }
+        View decor = getWindow().getDecorView();
+        if (!exclude) {
+            decor.setSystemGestureExclusionRects(java.util.Collections.emptyList());
+            return;
+        }
+        decor.post(() -> {
+            int w = decor.getWidth();
+            int h = decor.getHeight();
+            if (w <= 0 || h <= 0) {
+                return;
+            }
+            int band = Math.min(h / 3, 600);
+            java.util.List<Rect> rects = new java.util.ArrayList<>(2);
+            rects.add(new Rect(0, 0, w, band));
+            rects.add(new Rect(0, h - band, w, h));
+            decor.setSystemGestureExclusionRects(rects);
+        });
+    }
+
+    /**
+     * Arm edge-to-edge from the first mouse event instead of from the attach callback.
+     *
+     * <p>The attach listener only fires when the device is (re)plugged, which it never is when the
+     * mouse was already present before the activity started — exactly the case after every app
+     * restart during testing. The event stream is the reliable trigger.
+     */
+    private void ensureHostEdgeToEdge() {
+        if (hostEdgeToEdgeApplied) {
+            return;
+        }
+        // Claim the flag now so the rest of this frame cannot queue a second request, but do the
+        // window re-layout on the next frame: changing decor-fits inside dispatch would move the
+        // coordinate space under the event currently being delivered.
+        hostEdgeToEdgeApplied = true;
+        getWindow().getDecorView().post(() -> {
+            if (isFinishing() || isDestroyed()) {
+                return;
+            }
+            setHostEdgeToEdge(true);
+            Log.i(TAG, "Edge-to-edge armed by external mouse activity");
+        });
+    }
+
     private void setImmersiveMode() {
         View decorView = getWindow().getDecorView();
         // LAYOUT_STABLE intentionally omitted: it prevents adjustResize from
@@ -615,6 +772,11 @@ public class MainActivity extends AppCompatActivity
     @Override
     protected void onPause() {
         super.onPause();
+        // Leaving the foreground: release any button still held on the target so a drag
+        // cannot stick after the activity is paused.
+        if (externalMouseManager != null) {
+            externalMouseManager.releaseAllButtons();
+        }
         unregisterUsbReceiversIfNeeded();
     }
 
@@ -680,6 +842,9 @@ public class MainActivity extends AppCompatActivity
         getSupportFragmentManager().unregisterFragmentLifecycleCallbacks(chromeFragmentCallbacks);
 modeGuideHandler.removeCallbacksAndMessages(null);
         stopHostLockPolling();
+        if (externalMouseManager != null) {
+            externalMouseManager.shutdown();
+        }
         hostLockPollWriter.shutdownNow();
         if (connectionManager != null) {
             connectionManager.removeConnectionStateListener(connectionStateListener);
@@ -1699,6 +1864,121 @@ modeGuideHandler.removeCallbacksAndMessages(null);
                 Log.e("Permission", "location permission denied");
             }
         }
+    }
+
+    /**
+     * Intercept external keyboard events before they are dispatched to views.
+     *
+     * <p>When an external keyboard (USB or Bluetooth) is connected, its key events
+     * arrive here first. We check if external input forwarding is enabled and if
+     * so, forward the event as an HID report to the target computer via the
+     * {@link ExternalInputManager}.
+     *
+     * <p>System keys (Back, Home, Volume) are not forwarded and continue to be
+     * handled by Android normally.
+     */
+    @Override
+    public boolean dispatchKeyEvent(android.view.KeyEvent event) {
+        if (externalInputManager != null && externalInputManager.handleKeyEvent(event)) {
+            // Event was consumed by external input manager (forwarded to target)
+            return true;
+        }
+        return super.dispatchKeyEvent(event);
+    }
+
+    /**
+     * Intercept external mouse motion events (movement and scroll wheel).
+     *
+     * <p>Motion is forwarded from the driver's relative axes ({@link
+     * android.view.MotionEvent#AXIS_RELATIVE_X}/{@code AXIS_RELATIVE_Y}), which keep reporting
+     * raw counts even when the phone-side cursor is pinned at a display edge — so the target
+     * cursor can travel without bound.
+     */
+    @Override
+    public boolean dispatchGenericMotionEvent(android.view.MotionEvent event) {
+        syncMouseBounds();
+        if (isExternalMouseEvent(event)) {
+            ensureHostEdgeToEdge();
+
+            int action = event.getActionMasked();
+
+            if (action == android.view.MotionEvent.ACTION_SCROLL) {
+                if (externalMouseManager.handleScrollEvent(event)) {
+                    return true;
+                }
+            }
+
+            if (action == android.view.MotionEvent.ACTION_HOVER_MOVE
+                    || action == android.view.MotionEvent.ACTION_MOVE) {
+                if (externalMouseManager.handleMotionEvent(event)) {
+                    return true;
+                }
+            }
+        } else if (event.getDevice() != null && event.getDevice().isExternal()) {
+            // Temporary diagnostics: an external pointing device that is not reported as
+            // SOURCE_MOUSE (e.g. a mouse Android classifies as a touchpad) would be forwarded
+            // as a touch gesture — worth knowing before guessing.
+            if ((++unclassifiedMouseEvents % 40) == 1) {
+                Log.d(TAG, "unclassified external event: source=0x"
+                        + Integer.toHexString(event.getSource())
+                        + " action=" + event.getActionMasked()
+                        + " device=" + event.getDevice().getName()
+                        + " x=" + event.getX() + " y=" + event.getY());
+            }
+        }
+        return super.dispatchGenericMotionEvent(event);
+    }
+
+    /** Counter for the temporary "device not classified as mouse" diagnostic. */
+    private int unclassifiedMouseEvents;
+
+    /** True while the window is stretched over the system bars for pointer forwarding. */
+    private boolean hostEdgeToEdgeApplied;
+
+    /**
+     * Keep the mouse manager's notion of the hoverable area in sync with the window, so the
+     * edge clutch knows where the system cursor runs out of travel. Cheap: the manager only
+     * reacts when the size actually changes.
+     */
+    private void syncMouseBounds() {
+        if (externalMouseManager == null) {
+            return;
+        }
+        android.view.View decor = getWindow().getDecorView();
+        externalMouseManager.setBounds(decor.getWidth(), decor.getHeight());
+    }
+
+    /** True when the event comes from an external (USB/BLE) mouse rather than the panel. */
+    private boolean isExternalMouseEvent(android.view.MotionEvent event) {
+        if (externalMouseManager == null
+                || (event.getSource() & android.view.InputDevice.SOURCE_MOUSE) == 0) {
+            return false;
+        }
+        android.view.InputDevice device = event.getDevice();
+        // device may be null on some ROMs for synthesized hover / captured events
+        return device == null || device.isExternal();
+    }
+
+    /**
+     * Intercept external mouse button events (clicks).
+     *
+     * <p>Mouse button press/release from an external mouse arrives here as
+     * {@code ACTION_DOWN}/{@code ACTION_UP} with {@code SOURCE_MOUSE}.
+     * The {@link ExternalMouseManager} checks the button state bitmask to
+     * detect left/right/middle button changes.
+     *
+     * <p>Touch events from the built-in touchscreen have {@code SOURCE_TOUCHSCREEN}
+     * and are passed through to the normal dispatch chain.
+     */
+    @Override
+    public boolean dispatchTouchEvent(android.view.MotionEvent event) {
+        if (isExternalMouseEvent(event)) {
+            ensureHostEdgeToEdge();
+            if (externalMouseManager.handleTouchEvent(event)) {
+                return true;
+            }
+        }
+        return super.dispatchTouchEvent(event);
     }
 
     private void setupButtonListeners() {
@@ -3005,5 +3285,28 @@ private void startHostLockPolling() {
 
     private void showTutorial() {
         showKmBasicQuickStartOverlay(true);
+    }
+
+    /**
+     * Hide the Android system mouse cursor when an external mouse is connected.
+     *
+     * <p>Deliberately a no-op for now: the phone-side cursor is still the only visible
+     * indication of how much travel is left before the system gesture strips steal hover at
+     * the display edges, so hiding it would make the mouse impossible to judge.
+     */
+    private void hideSystemCursor() {
+        Log.i(TAG, "System cursor kept visible (clutch mode)");
+    }
+
+    /**
+     * Restore the default system mouse cursor when external mouse is disconnected.
+     */
+    private void showSystemCursor() {
+        android.view.View rootView = getWindow().getDecorView().getRootView();
+        if (rootView != null) {
+            rootView.setPointerIcon(
+                android.view.PointerIcon.getSystemIcon(this, android.view.PointerIcon.TYPE_DEFAULT)
+            );
+        }
     }
 }

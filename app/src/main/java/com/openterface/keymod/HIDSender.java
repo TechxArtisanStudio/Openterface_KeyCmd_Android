@@ -14,6 +14,9 @@ import java.io.IOException;
 public class HIDSender {
 
     private static final String TAG = "HIDSender";
+
+    /** Diagnostic sampling: motion runs at 30–125 Hz on a single thread, so log every 20th. */
+    private static int mouseReportLogCount;
     // CH9329 UART protocol headers
     private static final byte[] KBD_HEADER   = {(byte)0x57, (byte)0xAB, 0x00, 0x02, 0x08}; // keyboard CMD
     private static final byte[] MOUSE_HEADER = {(byte)0x57, (byte)0xAB, 0x00, 0x05, 0x05}; // mouse REL CMD
@@ -73,6 +76,36 @@ public class HIDSender {
                                          int deltaX, int deltaY, int buttons) {
         byte[] data = buildMousePacket(deltaX, deltaY, buttons);
         sendPacket(usbPort, bluetoothService, data, "Mouse Move");
+    }
+
+    /**
+     * Send a relative mouse report (movement + buttons + wheel) <b>without</b> the legacy
+     * per-packet pacing sleep.
+     *
+     * <p>Only for the pipelined path: {@link MouseReportSender} runs on its own thread and
+     * already spaces frames ~8 ms apart (≈125 Hz), which at 115200 baud leaves ample room
+     * for an 11-byte CH9329 frame. Callers on the UI thread must use
+     * {@link #sendMouseMovement} / {@link com.openterface.keymod.hid.MouseRelHidTransport}
+     * instead.
+     */
+    public static void sendMouseReport(UsbSerialPort usbPort, BluetoothService bluetoothService,
+                                       int deltaX, int deltaY, int buttons, int wheel) {
+        byte[] data = buildMousePacketFull(deltaX, deltaY, buttons, wheel);
+        if ((++mouseReportLogCount % 20) == 1) {
+            Log.v(TAG, "MOUSE> dx=" + deltaX + " dy=" + deltaY
+                    + " btn=0x" + Integer.toHexString(buttons) + " wheel=" + wheel
+                    + " link=" + (usbPort != null ? "usb" : "ble"));
+        }
+        if (usbPort != null) {
+            try {
+                // 11 bytes — always a single bulk transfer, no chunking or sleep needed.
+                usbPort.write(data, 50);
+            } catch (IOException e) {
+                Log.e(TAG, "Error sending mouse report: " + e.getMessage());
+            }
+        } else if (bluetoothService != null && bluetoothService.isConnected()) {
+            bluetoothService.sendData(data);
+        }
     }
 
     /**

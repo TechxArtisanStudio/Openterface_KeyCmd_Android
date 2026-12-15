@@ -932,6 +932,32 @@ public class ConnectionManager {
     }
 
     /**
+     * Send a Consumer Control (multimedia) report.
+     * Uses CH9329 command 0x03 for Consumer Control page (0x0C) HID codes.
+     *
+     * @param consumerCode Consumer Control usage code (e.g. 0xB5=Next, 0xCD=Play/Pause)
+     *                     Use 0 to release
+     */
+    public void sendConsumerControl(int consumerCode) {
+        if (!isConnected()) return;
+        BluetoothService service = bluetoothService;
+        if (currentConnectionType == ConnectionType.BLUETOOTH && service == null) {
+            service = getBluetoothService();
+            if (service == null) return;
+        }
+        // CH9329 Consumer Control packet: 57 AB 00 03 02 + 2-byte code (LE) + checksum
+        byte[] header = {(byte)0x57, (byte)0xAB, 0x00, 0x03, 0x02};
+        byte[] data = new byte[8];
+        System.arraycopy(header, 0, data, 0, 5);
+        data[5] = (byte)(consumerCode & 0xFF);
+        data[6] = (byte)((consumerCode >> 8) & 0xFF);
+        int sum = 0;
+        for (int i = 0; i < 7; i++) sum += (data[i] & 0xFF);
+        data[7] = (byte)(sum & 0xFF);
+        HIDSender.sendPacket(usbPort, service, data, "ConsumerCtrl");
+    }
+
+    /**
      * Send HID mouse movement
      * @param deltaX X movement (-128 to 127)
      * @param deltaY Y movement (-128 to 127)
@@ -943,6 +969,31 @@ public class ConnectionManager {
             return;
         }
         HIDSender.sendMouseMovement(usbPort, bluetoothService, deltaX, deltaY, buttons);
+    }
+
+    /**
+     * Send a paced relative mouse report built by {@link MouseReportSender} (movement,
+     * buttons and wheel in one frame). Resolves the Bluetooth service the same way as
+     * {@link #sendKeyboardReport} and skips the packet pacing sleep — the sender thread
+     * already throttles to ~125 Hz.
+     *
+     * @param deltaX relative X (-127..127)
+     * @param deltaY relative Y (-127..127)
+     * @param buttons HID button bitmask (left=1, right=2, middle=4)
+     * @param wheel vertical wheel notches (-127..127)
+     */
+    public void sendMouseReport(int deltaX, int deltaY, int buttons, int wheel) {
+        if (!isConnected()) {
+            return;
+        }
+        BluetoothService service = bluetoothService;
+        if (currentConnectionType == ConnectionType.BLUETOOTH && service == null) {
+            service = getBluetoothService();
+            if (service == null) {
+                return;
+            }
+        }
+        HIDSender.sendMouseReport(usbPort, service, deltaX, deltaY, buttons, wheel);
     }
 
     /**
