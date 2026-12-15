@@ -5,6 +5,7 @@ import android.util.Log;
 import androidx.annotation.Nullable;
 
 import com.openterface.keymod.ConnectionManager;
+import com.openterface.keymod.keyboard.Modifier;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -59,17 +60,17 @@ public final class HidTextKeystrokeSender {
             }
             switch (token) {
                 case "<CTRL>":
-                    activeMods |= 0x01;
+                    activeMods |= Modifier.LEFT_CTRL.mask;
                     continue;
                 case "<SHIFT>":
-                    activeMods |= 0x02;
+                    activeMods |= Modifier.LEFT_SHIFT.mask;
                     continue;
                 case "<ALT>":
-                    activeMods |= 0x04;
+                    activeMods |= Modifier.LEFT_ALT.mask;
                     continue;
                 case "<CMD>":
                 case "<WIN>":
-                    activeMods |= 0x08;
+                    activeMods |= Modifier.LEFT_GUI.mask;
                     continue;
                 default:
                     break;
@@ -160,17 +161,17 @@ public final class HidTextKeystrokeSender {
 
             switch (token) {
                 case "<CTRL>":
-                    activeMods |= 0x01;
+                    activeMods |= Modifier.LEFT_CTRL.mask;
                     continue;
                 case "<SHIFT>":
-                    activeMods |= 0x02;
+                    activeMods |= Modifier.LEFT_SHIFT.mask;
                     continue;
                 case "<ALT>":
-                    activeMods |= 0x04;
+                    activeMods |= Modifier.LEFT_ALT.mask;
                     continue;
                 case "<CMD>":
                 case "<WIN>":
-                    activeMods |= 0x08;
+                    activeMods |= Modifier.LEFT_GUI.mask;
                     continue;
             }
 
@@ -232,7 +233,7 @@ public final class HidTextKeystrokeSender {
                         Log.w(TAG, "No HID code for char: '" + c + "' (U+" + Integer.toHexString(cp) + ")");
                         continue;
                     }
-                    int mods = (activeMods != 0) ? activeMods : (needsShift(c) ? 0x02 : 0x00);
+                    int mods = (activeMods != 0) ? activeMods : (needsShift(c) ? Modifier.LEFT_SHIFT.mask : 0);
                     connectionManager.sendKeyEvent(mods, hidCode);
                     Thread.sleep(30);
                     connectionManager.sendKeyRelease();
@@ -423,7 +424,7 @@ public final class HidTextKeystrokeSender {
         String hex = String.format("%04x", codePoint);
         Log.v(TAG, "Unicode hex input: U+" + hex.toUpperCase(Locale.ROOT) + " for codePoint=" + codePoint);
 
-        final int kAlt = 0x04;
+        final int kAlt = Modifier.LEFT_ALT.mask;
 
         cm.sendRawHIDReport(kAlt, 0x00);
         Thread.sleep(50);
@@ -448,7 +449,7 @@ public final class HidTextKeystrokeSender {
         String hex = String.format("%04X", codePoint);
         Log.v(TAG, "Windows Unicode input: U+" + hex);
 
-        final int kAlt = 0x04;
+        final int kAlt = Modifier.LEFT_ALT.mask;
         final int kNumpadPlus = 0x57;
 
         cm.sendRawHIDReport(kAlt, 0x00);
@@ -517,7 +518,7 @@ public final class HidTextKeystrokeSender {
         String hex = String.format("%04x", codePoint);
         Log.v(TAG, "Linux Unicode input: U+" + hex);
 
-        final int kCtrlShift = 0x01 | 0x02;
+        final int kCtrlShift = Modifier.LEFT_CTRL.mask | Modifier.LEFT_SHIFT.mask;
 
         cm.sendRawHIDReport(kCtrlShift, 0x18);
         Thread.sleep(80);

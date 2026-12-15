@@ -377,4 +377,23 @@ public class AgentPlanParserTest {
         AgentPlan plan = parser.parse(json);
         assertEquals("Step 1", plan.steps.get(0).title);
     }
+
+    // ── Cross-field payload normalization ──────────────────────────────────
+
+    @Test
+    public void testCrossFieldPayloadNormalization() throws Exception {
+        // HID step with command in "payload" field should be normalized to "keys"
+        String json = "{"
+                + "\"summary\": \"Press Ctrl+S\","
+                + "\"steps\": ["
+                + "  {\"title\": \"Save\", \"payload\": \"<CMD>s</CMD>\", \"kind\": \"hid\"}"
+                + "]"
+                + "}";
+
+        AgentPlan plan = parser.parse(json);
+        assertEquals("hid", plan.steps.get(0).kind);
+        assertEquals("<CMD>s</CMD>", plan.steps.get(0).keys);
+        assertNull("command should be null after normalization",
+                plan.steps.get(0).command);
+    }
 }

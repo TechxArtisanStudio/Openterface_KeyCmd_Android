@@ -270,6 +270,9 @@ public class AIProviderManager {
     public boolean hasApiKey(int index, AIKeyManager keyManager) {
         AIProvider provider = getProvider(index);
         if (provider == null) return false;
+        // Providers with apiKeyOptional=true (e.g. local Ollama instances)
+        // don't require an API key — treat them as configured.
+        if (provider.apiKeyOptional) return true;
         return keyManager.hasKey(provider.id);
     }
 

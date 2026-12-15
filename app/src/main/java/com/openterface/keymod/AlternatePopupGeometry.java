@@ -97,4 +97,85 @@ public final class AlternatePopupGeometry {
         }
         return slot;
     }
+
+    /** Rows the wrapped picker may draw before the tail of the candidate list is dropped. */
+    public static final int MAX_ROWS = 3;
+
+    /**
+     * Picks the column count of the wrapped picker: the widest row that still fits the screen,
+     * rebalanced so the last row never ends up with a single stray cell. Ten candidates that fit
+     * seven per row read as two rows of five instead of seven plus three.
+     *
+     * @param cellCount       cells to place (candidates plus the default cell)
+     * @param fittingColumns  cells a single row can hold at a fingertip-sized width
+     * @return columns per row, or 0 when there is nothing to draw
+     */
+    public static int columnsFor(int cellCount, int fittingColumns) {
+        if (cellCount <= 0 || fittingColumns <= 0) {
+            return 0;
+        }
+        if (cellCount <= fittingColumns) {
+            return cellCount;
+        }
+        int rows = (cellCount + fittingColumns - 1) / fittingColumns;
+        if (rows > MAX_ROWS) {
+            rows = MAX_ROWS;
+        }
+        return Math.min(fittingColumns, (cellCount + rows - 1) / rows);
+    }
+
+    /**
+     * @param cellCount cells to place
+     * @param columns   result of {@link #columnsFor}
+     * @return rows needed, or 0 when there is nothing to draw
+     */
+    public static int rowsFor(int cellCount, int columns) {
+        if (cellCount <= 0 || columns <= 0) {
+            return 0;
+        }
+        return (cellCount + columns - 1) / columns;
+    }
+
+    /**
+     * Maps the finger to a cell of the wrapped picker: the row whose centre is nearest in Y wins,
+     * then the nearest cell centre in X inside that row. A vertical slide therefore walks the grid
+     * row by row, and a horizontal slide stays inside the row the finger is already on, which is
+     * what the drawn grid promises.
+     *
+     * @param x         finger X in screen coordinates (px)
+     * @param y         finger Y in screen coordinates (px)
+     * @param centresX  cell centre X in screen coordinates, one entry per cell
+     * @param centresY  cell centre Y in screen coordinates, one entry per cell
+     * @param count     number of occupied cells
+     * @return cell index, or {@link #RESULT_CANCEL} when there is no cell to pick
+     */
+    public static int gridIndexAt(float x, float y, float[] centresX, float[] centresY, int count) {
+        if (count <= 0 || centresX == null || centresY == null
+                || centresX.length < count || centresY.length < count) {
+            return RESULT_CANCEL;
+        }
+        int rowAnchor = 0;
+        float rowDistance = Math.abs(y - centresY[0]);
+        for (int i = 1; i < count; i++) {
+            float distance = Math.abs(y - centresY[i]);
+            if (distance < rowDistance) {
+                rowDistance = distance;
+                rowAnchor = i;
+            }
+        }
+        float rowY = centresY[rowAnchor];
+        int best = rowAnchor;
+        float bestDistance = Math.abs(x - centresX[rowAnchor]);
+        for (int i = 0; i < count; i++) {
+            if (Math.abs(centresY[i] - rowY) > 1f) {
+                continue;
+            }
+            float distance = Math.abs(x - centresX[i]);
+            if (distance < bestDistance) {
+                bestDistance = distance;
+                best = i;
+            }
+        }
+        return best;
+    }
 }

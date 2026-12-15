@@ -13,7 +13,6 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
-import org.robolectric.annotation.Config;
 
 import java.io.File;
 import java.lang.reflect.Field;
@@ -29,7 +28,6 @@ import java.lang.reflect.Field;
  * </ul>
  */
 @RunWith(RobolectricTestRunner.class)
-@Config(sdk = 28)
 public class HelpImageConfigManagerTest {
 
     private Context context;

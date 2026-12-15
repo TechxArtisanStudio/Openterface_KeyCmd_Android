@@ -328,7 +328,7 @@ public class RenameDeviceDialogFragment extends DialogFragment
             currentNameText.setText(renamedTo);
         }
         UiToastLimiter.show(requireContext(), "ble_rename_success",
-                getString(R.string.bt_rename_success), android.widget.Toast.LENGTH_SHORT, 2000);
+                getString(R.string.bt_rename_success, renamedTo), android.widget.Toast.LENGTH_SHORT, 2000);
         handler.postDelayed(this::dismissIfAdded, DISMISS_DELAY_MS);
     }
 

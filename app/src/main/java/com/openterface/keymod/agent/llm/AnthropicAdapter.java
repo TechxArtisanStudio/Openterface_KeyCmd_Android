@@ -69,7 +69,9 @@ public final class AnthropicAdapter implements ProviderAdapter {
             body.put("temperature", request.temperature);
         }
 
-        // Separate system message from regular messages
+        // Separate system message from regular messages.
+        // Anthropic only allows "user" and "assistant" roles.
+        // Tool results are converted to "user" messages with tool_result content blocks.
         JSONArray messages = new JSONArray();
         for (LlmRequest.Message msg : request.messages) {
             if ("system".equals(msg.role)) {
@@ -80,8 +82,21 @@ public final class AnthropicAdapter implements ProviderAdapter {
                 m.put("role", msg.role);
                 m.put("content", msg.content);
                 messages.put(m);
+            } else if ("tool".equals(msg.role)) {
+                // Convert tool result to user message with tool_result content block.
+                // Anthropic API requires tool results in this format.
+                JSONObject m = new JSONObject();
+                m.put("role", "user");
+                JSONArray contentBlocks = new JSONArray();
+                JSONObject toolResult = new JSONObject();
+                toolResult.put("type", "tool_result");
+                toolResult.put("tool_use_id",
+                        msg.toolCallId != null ? msg.toolCallId : "");
+                toolResult.put("content", msg.content != null ? msg.content : "");
+                contentBlocks.put(toolResult);
+                m.put("content", contentBlocks);
+                messages.put(m);
             }
-            // Skip "tool" and other roles for now
         }
         body.put("messages", messages);
         return body;

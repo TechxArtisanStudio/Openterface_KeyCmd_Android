@@ -87,16 +87,24 @@ public class HidToolExecutorTest {
     // ── targetOs ─────────────────────────────────────────────────────────
 
     @Test
-    public void testDefaultTargetOsIsLinux() {
-        // Should not crash; default targetOs is "linux"
-        assertEquals("hid", executor.getType());
+    public void testDefaultTargetOsIsMacos() throws Exception {
+        // Default targetOs is currently "macos" (TODO(release): revert to "linux").
+        // Verify via reflection that the field is actually set to "macos".
+        java.lang.reflect.Field field = HidToolExecutor.class.getDeclaredField("targetOs");
+        field.setAccessible(true);
+        assertEquals("Default targetOs should be 'macos'", "macos", field.get(executor));
     }
 
     @Test
-    public void testSetTargetOsDoesNotCrash() {
-        executor.setTargetOs("macos");
+    public void testSetTargetOsUpdatesField() throws Exception {
         executor.setTargetOs("windows");
+        // Verify via reflection that the field was updated
+        java.lang.reflect.Field field = HidToolExecutor.class.getDeclaredField("targetOs");
+        field.setAccessible(true);
+        assertEquals("setTargetOs should update the targetOs field", "windows", field.get(executor));
+
         executor.setTargetOs("linux");
+        assertEquals("linux", field.get(executor));
     }
 
     // ── cancel ───────────────────────────────────────────────────────────

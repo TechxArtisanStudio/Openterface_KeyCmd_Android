@@ -68,6 +68,7 @@
     
     <!-- Settings Colors -->
     <color name="primary_light">#FFFFE0B2</color>
+    <color name="settings_error_text">#FFD32F2F</color>
 
     <!-- Theme accent families -->
     <color name="theme_accent_orange">#FFF57C00</color>

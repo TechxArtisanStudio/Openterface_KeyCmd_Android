@@ -4,7 +4,6 @@ import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
-import org.robolectric.annotation.Config;
 
 import java.io.ByteArrayOutputStream;
 
@@ -19,7 +18,6 @@ import static org.junit.Assert.fail;
  * Verifies that HID key events are correctly converted to ANSI/xterm escape sequences.
  */
 @RunWith(RobolectricTestRunner.class)
-@Config(sdk = 28)
 public class TerminalKeyboardTransportTest {
 
     private static final int MOD_CTRL  = 0x01;

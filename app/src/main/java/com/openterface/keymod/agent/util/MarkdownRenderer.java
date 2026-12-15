@@ -1,9 +1,9 @@
 package com.openterface.keymod.agent.util;
 
-import android.text.Html;
 import android.text.Spanned;
 
 import androidx.annotation.NonNull;
+import androidx.core.text.HtmlCompat;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -47,11 +47,11 @@ public final class MarkdownRenderer {
     @NonNull
     public static Spanned toSpanned(@NonNull String markdown) {
         if (markdown.isEmpty()) {
-            return Html.fromHtml("", Html.FROM_HTML_MODE_COMPACT);
+            return HtmlCompat.fromHtml("", HtmlCompat.FROM_HTML_MODE_COMPACT);
         }
 
         String html = markdownToHtml(markdown);
-        return Html.fromHtml(html, Html.FROM_HTML_MODE_COMPACT);
+        return HtmlCompat.fromHtml(html, HtmlCompat.FROM_HTML_MODE_COMPACT);
     }
 
     /**

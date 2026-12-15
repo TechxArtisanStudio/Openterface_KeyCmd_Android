@@ -184,12 +184,14 @@ public class AgentFragment extends Fragment {
 
     /**
      * Update the HidToolExecutor with the current ConnectionManager and target OS.
-     * ConnectionManager is obtained from the environment.
+     * ConnectionManager is obtained from the environment; the layout is the shared KM Pro
+     * setting while the target OS stays the Agent's own override.
      */
     private void updateHidExecutorConnection() {
         if (hidExecutor == null || !isAdded()) return;
         AgentEnvironment env = (AgentEnvironment) requireActivity();
         hidExecutor.setConnectionManager(env.getConnectionManager());
+        hidExecutor.setContext(requireContext());
         hidExecutor.setTargetOs(getTargetOs());
     }
 

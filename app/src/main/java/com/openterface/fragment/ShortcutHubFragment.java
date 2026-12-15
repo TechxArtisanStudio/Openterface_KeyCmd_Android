@@ -42,7 +42,8 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import com.openterface.keymod.ConnectionManager;
 import com.openterface.keymod.CreateShortcutBottomSheet;
-import com.openterface.keymod.util.HidTextKeystrokeSender;
+import com.openterface.keymod.keymap.UnicodePolicy;
+import com.openterface.keymod.util.KmProTextSender;
 import com.openterface.keymod.util.TouchPadHaptics;
 import com.openterface.keymod.ShortcutProfileManager.Shortcut;
 import com.google.android.material.color.MaterialColors;
@@ -56,6 +57,7 @@ import com.openterface.keymod.ShortcutSectionPickAdapter;
 import com.openterface.keymod.ShortcutProfileManager;
 import com.openterface.keymod.ShortcutProfileManager.ShortcutProfile;
 import com.openterface.keymod.ShortcutProfileManager.ProfileChangeListener;
+import com.openterface.keymod.prefs.LayoutSettings;
 import com.openterface.keymod.prefs.ShortcutHubDetailUiPrefs;
 
 import java.io.File;
@@ -244,8 +246,7 @@ public class ShortcutHubFragment extends Fragment implements ProfileChangeListen
     }
 
     private String getTargetOs() {
-        return requireContext().getSharedPreferences("AppPrefs", Context.MODE_PRIVATE)
-                .getString("target_os", "macos");
+        return LayoutSettings.targetOsPref(requireContext());
     }
 
     private void onBrowsePickAddToFavorites(@NonNull ShortcutProfileManager.Shortcut shortcut) {
@@ -788,8 +789,7 @@ public class ShortcutHubFragment extends Fragment implements ProfileChangeListen
         if (selectedProfile == null || myShortcutsRecyclerView == null) {
             return;
         }
-        String targetOs = requireContext().getSharedPreferences("AppPrefs", Context.MODE_PRIVATE)
-                .getString("target_os", "macos");
+        String targetOs = LayoutSettings.targetOsPref(requireContext());
         List<ShortcutProfileManager.Shortcut> ordered = new ArrayList<>(
                 profileManager.getOrderedShortcutsForTopStrip(selectedProfile.id));
 
@@ -1104,11 +1104,11 @@ public class ShortcutHubFragment extends Fragment implements ProfileChangeListen
         if (codePoint == 0) {
             return;
         }
-        final String targetOs = getTargetOs();
         final String ch = new String(Character.toChars(codePoint));
+        final android.content.Context sendCtx = requireContext();
         new Thread(() -> {
             try {
-                HidTextKeystrokeSender.send(ch, cm, targetOs, true, null);
+                KmProTextSender.send(ch, cm, sendCtx, UnicodePolicy.ON, null, null);
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
             }

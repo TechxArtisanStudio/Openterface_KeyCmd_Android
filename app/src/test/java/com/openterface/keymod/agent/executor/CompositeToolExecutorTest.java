@@ -157,6 +157,19 @@ public class CompositeToolExecutorTest {
     }
 
     @Test
+    public void testExecuteNullKind() throws Exception {
+        // Step with kind=null (not empty string) should fail with descriptive message
+        AgentPlan.Step step = new AgentPlan.Step(0, "Null kind", null, null, null, null);
+        RecordingCallback cb = new RecordingCallback();
+
+        composite.execute(step, cb);
+        assertTrue(cb.awaitCompletion(1, TimeUnit.SECONDS));
+        assertNotNull("Should have failure callback for null kind", cb.failure);
+        assertTrue("Failure message should mention 'no kind'",
+                cb.failure.contains("no kind"));
+    }
+
+    @Test
     public void testDispatchWithNoRegisteredExecutorsFails() throws Exception {
         AgentPlan.Step step = AgentPlan.Step.terminal(0, "List", "ls");
         RecordingCallback cb = new RecordingCallback();
@@ -263,6 +276,30 @@ public class CompositeToolExecutorTest {
         // Should not throw — cancel continues to next executor
         composite.cancel();
         assertTrue(hid.cancelled);
+    }
+
+    // ── boundary: unregister non-existent / case sensitivity ────────────
+
+    @Test
+    public void testUnregisterNonExistentKey() {
+        // Unregistering a key that was never registered should not throw
+        composite.unregister("never_registered");
+        assertEquals(0, composite.size());
+    }
+
+    @Test
+    public void testRegisterCaseSensitivity() {
+        StubExecutor upper = new StubExecutor("Terminal");
+        StubExecutor lower = new StubExecutor("terminal");
+        composite.register(upper);
+        composite.register(lower);
+
+        // HashMap keys are case-sensitive → "Terminal" ≠ "terminal"
+        assertEquals(2, composite.size());
+        assertSame(upper, composite.getExecutor("Terminal"));
+        assertSame(lower, composite.getExecutor("terminal"));
+        assertNotSame(composite.getExecutor("Terminal"),
+                composite.getExecutor("terminal"));
     }
 
     // ── helpers ──────────────────────────────────────────────────────────

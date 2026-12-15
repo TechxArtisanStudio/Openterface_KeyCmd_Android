@@ -23,7 +23,9 @@ public final class OpenAIAdapter implements ProviderAdapter {
 
     @Override
     public String buildUrl(String endpoint, String model) {
-        return endpoint + "/chat/completions";
+        // Strip trailing slash to avoid double-slash in URL (e.g. ".../v1//chat")
+        String base = endpoint.endsWith("/") ? endpoint.substring(0, endpoint.length() - 1) : endpoint;
+        return base + "/chat/completions";
     }
 
     @Override
@@ -73,7 +75,10 @@ public final class OpenAIAdapter implements ProviderAdapter {
             toolCalls = new ArrayList<>();
             for (int i = 0; i < toolCallsArr.length(); i++) {
                 JSONObject tc = toolCallsArr.getJSONObject(i);
-                JSONObject fn = tc.getJSONObject("function");
+                // Use optJSONObject to gracefully skip entries missing the "function" key
+                // (malformed responses shouldn't crash the entire parse).
+                JSONObject fn = tc.optJSONObject("function");
+                if (fn == null) continue;
                 toolCalls.add(new LlmRequest.ToolCall(
                         tc.getString("id"),
                         tc.optString("type", "function"),

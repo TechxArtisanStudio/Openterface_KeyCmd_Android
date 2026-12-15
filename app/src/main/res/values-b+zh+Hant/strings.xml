@@ -419,6 +419,7 @@
     <string name="bt_toast_service_unavailable">藍牙服務不可用</string>
     <string name="bt_toast_device_already_connected">裝置已連線</string>
     <string name="bt_toast_connecting_to">正在連線 %1$s…</string>
+    <string name="bt_pairing_pin_hint">預設配對碼：%1$s</string>
     <string name="bt_toast_bt_not_supported">此裝置不支援藍牙</string>
     <string name="bt_toast_already_connected_one_device">已連線到一個裝置</string>
     <string name="bt_toast_bt_permissions_required">需要藍牙許可權</string>
@@ -1389,4 +1390,22 @@
     <string name="terminal_connect_title">連線 SSH</string>
     <string name="terminal_transport_label">傳輸方式</string>
     <string name="terminal_host_username_required">主機位址和使用者名稱不可為空</string>
+    <!-- KM Pro keyboard layout names -->
+    <string name="km_pro_settings_section_keyboard_layout">鍵盤配置</string>
+    <string name="km_pro_settings_section_keyboard_layout_summary">選擇與實體鍵盤相符的配置。配置決定每個按鍵產生的字元以及重音符號的輸入方式。</string>
+    <string name="km_pro_layout_us">英語 (美國) ANSI</string>
+    <string name="km_pro_layout_uk">英語 (英國) ISO</string>
+    <string name="km_pro_layout_it">義大利語 (義大利) ISO</string>
+    <string name="km_pro_layout_es_latam">西班牙語 (拉丁美洲) ISO</string>
+    <string name="km_pro_layout_es_spain">西班牙語 (西班牙) ISO</string>
+    <string name="km_pro_layout_de">德語 (德國) ISO</string>
+    <string name="km_pro_layout_fr">法語 (法國) ISO</string>
+    <string name="km_pro_layout_be">法語 (比利時) ISO</string>
+    <string name="km_pro_layout_jp">日語 (日本) JIS</string>
+    <string name="km_pro_layout_dk">丹麥語 (丹麥) ISO</string>
+    <string name="km_pro_layout_pt">葡萄牙語 (葡萄牙) ISO</string>
+    <string name="km_pro_layout_au">英語 (澳洲) ANSI</string>
+    <string name="km_pro_layout_ch">德語 (瑞士) ISO</string>
+    <string name="km_pro_layout_nordic">北歐語 (瑞典/挪威/芬蘭) ISO</string>
+    <string name="km_pro_layout_ca">英語 (加拿大) ANSI</string>
 </resources>

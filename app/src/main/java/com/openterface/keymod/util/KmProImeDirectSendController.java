@@ -11,13 +11,17 @@ import androidx.fragment.app.Fragment;
 
 import com.openterface.keymod.ConnectionManager;
 import com.openterface.keymod.MainActivity;
+import com.openterface.keymod.keymap.UnicodePolicy;
 
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * Bridges KM Pro portrait {@code km_pro_ime_host} text changes to HID via {@link HidTextKeystrokeSender}
- * (ASCII direct-send style).
+ * Bridges KM Pro portrait {@code km_pro_ime_host} text changes to HID via
+ * {@link KmProTextSender} (ASCII direct-send style).
+ *
+ * <p>The edit box already holds what the user typed, so this path sends keystrokes only:
+ * a Unicode fallback sequence would type something the editor never showed.
  */
 public final class KmProImeDirectSendController {
 
@@ -108,7 +112,7 @@ public final class KmProImeDirectSendController {
         try {
             ConnectionManager cm = peekConnectionManager();
             if (cm != null && cm.isConnected()) {
-                applyLcpDiff(oldS, now, cm, peekTargetOs());
+                applyLcpDiff(oldS, now, cm);
             }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
@@ -118,7 +122,7 @@ public final class KmProImeDirectSendController {
         }
     }
 
-    private void applyLcpDiff(String oldS, String newS, ConnectionManager cm, String targetOs)
+    private void applyLcpDiff(String oldS, String newS, ConnectionManager cm)
             throws InterruptedException {
         int lcp = 0;
         int n = Math.min(oldS.length(), newS.length());
@@ -131,7 +135,10 @@ public final class KmProImeDirectSendController {
         }
         String insert = newS.substring(lcp);
         if (!insert.isEmpty()) {
-            HidTextKeystrokeSender.send(insert, cm, targetOs, false, null);
+            android.content.Context ctx = host.getContext();
+            if (ctx != null) {
+                KmProTextSender.send(insert, cm, ctx, UnicodePolicy.OFF, null, null);
+            }
         }
     }
 
@@ -151,14 +158,5 @@ public final class KmProImeDirectSendController {
             return ((MainActivity) host.requireActivity()).getConnectionManager();
         }
         return null;
-    }
-
-    @NonNull
-    private String peekTargetOs() {
-        if (host.isAdded() && host.requireActivity() instanceof MainActivity) {
-            String os = ((MainActivity) host.requireActivity()).getTargetOs();
-            return os != null ? os : "windows";
-        }
-        return "windows";
     }
 }

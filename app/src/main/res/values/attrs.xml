@@ -3,13 +3,6 @@
     <!-- Presentation control rows: idle fill = primary at low opacity (~10%), theme-specific. -->
     <attr name="presentationControlButtonIdleFill" format="color" />
 
-    <declare-styleable name="Keyboard">
-        <attr name="keySymbolLabel" format="string" />
-        <attr name="keyRequiresShift" format="boolean" />
-        <attr name="keyAlternates" format="string" />
-        <attr name="keyCornerHint" format="string" />
-    </declare-styleable>
-
     <declare-styleable name="CustomKeyboardView">
         <!-- When false (e.g. KM Pro): omit HID GUI key from main keyboard and fixed strip page 1. -->
         <attr name="showGuiHidKey" format="boolean" />
