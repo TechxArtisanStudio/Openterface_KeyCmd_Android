@@ -460,6 +460,7 @@
     <string name="bt_toast_scanning_unavailable">无法进行蓝牙扫描</string>
     <string name="bt_toast_scanning_started">正在扫描蓝牙设备…</string>
     <string name="bt_toast_scan_finished">扫描结束</string>
+    <string name="bt_toast_no_match">未发现 Openterface 设备（已扫描到 %1$d 个蓝牙设备）</string>
     <string name="bt_toast_permissions_denied">蓝牙权限被拒绝</string>
     <string name="bt_permission_dialog_title">需要权限</string>
     <string name="bt_permission_dialog_message">需要蓝牙权限才能扫描并连接设备。请在设置中授予。</string>

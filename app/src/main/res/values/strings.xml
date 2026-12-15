@@ -622,6 +622,7 @@ by TechxArtisan</string>
     <string name="bt_toast_scanning_unavailable">Bluetooth scanning not available</string>
     <string name="bt_toast_scanning_started">Scanning for Bluetooth devices…</string>
     <string name="bt_toast_scan_finished">Scan finished</string>
+    <string name="bt_toast_no_match">No Openterface device matched (%1$d nearby Bluetooth devices scanned)</string>
     <string name="bt_toast_permissions_denied">Bluetooth permissions denied</string>
     <string name="bt_permission_dialog_title">Permissions required</string>
     <string name="bt_permission_dialog_message">Bluetooth permissions are needed to scan and connect to devices. Please grant them in Settings.</string>
