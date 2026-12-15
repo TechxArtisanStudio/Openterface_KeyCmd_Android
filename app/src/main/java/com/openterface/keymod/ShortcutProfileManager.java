@@ -143,6 +143,7 @@ public class ShortcutProfileManager {
      */
     private void fixNestedDeserialization(List<ShortcutProfile> profileList) {
         Type shortcutListType = new TypeToken<List<Shortcut>>(){}.getType();
+        Type categoryListType = new TypeToken<List<ShortcutCategory>>(){}.getType();
         for (ShortcutProfile p : profileList) {
             if (p == null) continue;
             // Fix flat shortcuts
@@ -150,14 +151,21 @@ public class ShortcutProfileManager {
                 String json = gson.toJson(p.shortcuts);
                 p.shortcuts = gson.fromJson(json, shortcutListType);
             }
-            // Fix category shortcuts
+            // Fix categories first: under R8 the generic type of
+            // ShortcutProfile.categories can be lost, so Gson hands back
+            // LinkedTreeMap elements that crash on typed iteration.
             if (p.categories != null && !p.categories.isEmpty()) {
-                for (ShortcutCategory cat : p.categories) {
-                    if (cat == null) continue;
-                    if (cat.shortcuts != null && !cat.shortcuts.isEmpty()) {
-                        String json = gson.toJson(cat.shortcuts);
-                        cat.shortcuts = gson.fromJson(json, shortcutListType);
+                List<ShortcutCategory> fixedCategories =
+                        gson.fromJson(gson.toJson(p.categories), categoryListType);
+                if (fixedCategories != null) {
+                    for (ShortcutCategory cat : fixedCategories) {
+                        if (cat == null) continue;
+                        if (cat.shortcuts != null && !cat.shortcuts.isEmpty()) {
+                            String json = gson.toJson(cat.shortcuts);
+                            cat.shortcuts = gson.fromJson(json, shortcutListType);
+                        }
                     }
+                    p.categories = fixedCategories;
                 }
             }
         }
