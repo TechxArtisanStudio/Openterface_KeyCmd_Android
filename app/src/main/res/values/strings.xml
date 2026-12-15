@@ -93,6 +93,17 @@
     <string name="settings_theme_mode_dark">Dark</string>
     <string name="settings_general_section_feedback">Feedback</string>
     <string name="settings_haptic_feedback">Haptic feedback</string>
+    <string name="settings_general_section_external_input">External keyboard &amp; mouse</string>
+    <string name="settings_external_keyboard_enabled">Forward external keyboard</string>
+    <string name="settings_external_mouse_enabled">Forward external mouse</string>
+    <string name="settings_external_mouse_sensitivity">Mouse sensitivity</string>
+    <string name="settings_external_mouse_acceleration">Mouse acceleration (boost fast flicks)</string>
+    <string name="settings_external_scroll_speed">Scroll speed</string>
+    <string name="settings_external_edge_hint">Edge-stuck vibration hint</string>
+    <string name="settings_external_edge_hint_sensitivity">Edge hint sensitivity</string>
+    <string name="settings_external_edge_hint_low">Low</string>
+    <string name="settings_external_edge_hint_medium">Medium</string>
+    <string name="settings_external_edge_hint_high">High</string>
 
     <!-- Settings: Device / USB Mode (fragment_settings_general + GeneralSettingsFragment) -->
     <string name="settings_device_section">Device</string>

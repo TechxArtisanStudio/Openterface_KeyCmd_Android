@@ -40,7 +40,7 @@ public class ExternalMouseManager {
      * Above this many scaled pixels per frame the gain ramps up by up to
      * {@link #ACCEL_MAX_BOOST} for fast flicks, so crossing a large target screen does not
      * need several swipes. Below it the mapping is 1:1, which keeps precise pointing
-     * predictable.
+     * predictable. Toggleable from settings (default on).
      */
     // Tuned for driver raw counts (typically 1–8 per report) rather than cursor pixels:
     // gentle boost only on fast flicks, so slow aiming stays 1:1.
@@ -52,16 +52,15 @@ public class ExternalMouseManager {
     private static final float PAN_PX_PER_NOTCH = 24f;
 
     /**
-     * Same-direction travel, in HID counts (i.e. after sensitivity and acceleration), that cannot
-     * plausibly still be on the target's screen.
-     *
-     * <p>A 1920-px wide desktop needs roughly 1920 counts to cross at 1:1, so pushing 2200 counts
-     * in one direction without a single reverse almost certainly means the cursor is pinned
-     * against the far edge and the target OS is discarding the overflow. That is invisible from
-     * here — the phone's own pointer keeps travelling because relative deltas have no range — so
-     * this is the only signal we can compute for "the other side stopped moving".
+     * Same-direction travel threshold (post-gain HID counts, i.e. after sensitivity and
+     * acceleration) is read from {@link ExternalInputSettings#getEdgePushCounts()} so the user
+     * can tune it. A 1920-px wide desktop needs roughly 1920 counts to cross at 1:1, so pushing
+     * that much in one direction without a single reverse almost certainly means the cursor is
+     * pinned against the far edge and the target OS is discarding the overflow. That is
+     * invisible from here — the phone's own pointer keeps travelling because relative deltas
+     * have no range — so this is the only signal we can compute for "the other side stopped
+     * moving".
      */
-    private static final float EDGE_PUSH_COUNTS = 2200f;
 
     /** A flick must not trip the hint; require the push to have lasted a moment. */
     private static final long EDGE_PUSH_MIN_MS = 350L;
@@ -443,7 +442,11 @@ public class ExternalMouseManager {
      * the sensitivity makes the hint arrive sooner, exactly as the cursor reaches the edge sooner.
      */
     private void noteEdgePush(float dx, float dy) {
-        if (edgeFeedback == null) {
+        if (edgeFeedback == null || !settings.isEdgeHintEnabled()) {
+            // Disabled (or no sink): reset the streak so re-enabling starts clean.
+            pushX = 0f;
+            pushY = 0f;
+            edgeHintArmed = true;
             return;
         }
         long now = SystemClock.uptimeMillis();
@@ -492,7 +495,7 @@ public class ExternalMouseManager {
         }
         float ax = Math.abs(pushX);
         float ay = Math.abs(pushY);
-        if (Math.max(ax, ay) < EDGE_PUSH_COUNTS) {
+        if (Math.max(ax, ay) < settings.getEdgePushCounts()) {
             return;
         }
         if (now - pushStartMs < EDGE_PUSH_MIN_MS || now - lastEdgeHintMs < EDGE_HINT_COOLDOWN_MS) {
@@ -527,10 +530,14 @@ public class ExternalMouseManager {
 
     /**
      * Proportional gain: 1:1 up to {@link #ACCEL_START_PX}, then a linear ramp that adds at
-     * most {@link #ACCEL_MAX_BOOST} for fast flicks.
+     * most {@link #ACCEL_MAX_BOOST} for fast flicks. When the acceleration switch is off the
+     * mapping stays strictly linear ({@code delta * sensitivity}) for every frame.
      */
-    private static float gain(float delta, float sensitivity) {
+    private float gain(float delta, float sensitivity) {
         float scaled = delta * sensitivity;
+        if (!settings.isMouseAccelerationEnabled()) {
+            return scaled;
+        }
         float abs = Math.abs(scaled);
         if (abs <= ACCEL_START_PX) {
             return scaled;

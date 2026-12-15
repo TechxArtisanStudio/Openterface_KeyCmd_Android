@@ -29,6 +29,17 @@
     <string name="settings_theme_mode_dark">深色</string>
     <string name="settings_general_section_feedback">反馈</string>
     <string name="settings_haptic_feedback">触感反馈</string>
+    <string name="settings_general_section_external_input">外接键盘与鼠标</string>
+    <string name="settings_external_keyboard_enabled">转发外接键盘输入</string>
+    <string name="settings_external_mouse_enabled">转发外接鼠标输入</string>
+    <string name="settings_external_mouse_sensitivity">鼠标灵敏度</string>
+    <string name="settings_external_mouse_acceleration">鼠标加速（放大快速甩动）</string>
+    <string name="settings_external_scroll_speed">滚轮速度</string>
+    <string name="settings_external_edge_hint">撞边震动提示</string>
+    <string name="settings_external_edge_hint_sensitivity">撞边提示灵敏度</string>
+    <string name="settings_external_edge_hint_low">低</string>
+    <string name="settings_external_edge_hint_medium">中</string>
+    <string name="settings_external_edge_hint_high">高</string>
 
     <!-- Settings: BLE Name -->
     <string name="settings_ble_name_label">蓝牙设备名称</string>
