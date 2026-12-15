@@ -188,6 +188,66 @@
             android:layout_marginTop="4dp"
             android:max="99" />
 
+        <!-- Phase 2: Overlap timing controls -->
+        <LinearLayout
+            android:id="@+id/create_macro_overlap_layout"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:orientation="vertical"
+            android:paddingTop="8dp"
+            android:paddingBottom="8dp">
+
+            <androidx.appcompat.widget.SwitchCompat
+                android:id="@+id/create_macro_overlap_switch"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Overlap timing"
+                android:textColor="@color/text_primary" />
+
+            <TextView
+                android:id="@+id/create_macro_overlap_frames_label"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:textAppearance="@style/TextAppearance.MaterialComponents.Body2"
+                android:textColor="@color/text_primary" />
+
+            <SeekBar
+                android:id="@+id/create_macro_overlap_frames_seek"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:max="10" />
+
+            <TextView
+                android:id="@+id/create_macro_hold_after_label"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:textAppearance="@style/TextAppearance.MaterialComponents.Body2"
+                android:textColor="@color/text_primary" />
+
+            <SeekBar
+                android:id="@+id/create_macro_hold_after_seek"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:max="10" />
+
+            <TextView
+                android:id="@+id/create_macro_gap_frames_label"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:textAppearance="@style/TextAppearance.MaterialComponents.Body2"
+                android:textColor="@color/text_primary" />
+
+            <SeekBar
+                android:id="@+id/create_macro_gap_frames_seek"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:max="10" />
+        </LinearLayout>
+
         <com.google.android.material.divider.MaterialDivider
             android:layout_width="match_parent"
             android:layout_height="wrap_content"

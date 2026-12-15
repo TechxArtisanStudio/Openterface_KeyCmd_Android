@@ -81,6 +81,7 @@ public class ConnectionManager {
     private final Set<ConnectionStateListener> stateListeners = new CopyOnWriteArraySet<>();
     private BluetoothService.ConnectionStateListener bluetoothServiceStateListener;
     private final Handler timeoutHandler = new Handler(Looper.getMainLooper());
+    private boolean isInjectingMacro = false;  // Phase 1: injection isolation flag
 
     // USB serial reader thread for receiving responses from device
     private Ch9329InboundParser usbInboundParser;
@@ -824,7 +825,7 @@ public class ConnectionManager {
      */
     public void sendKeyEvent(int modifiers, int keyCode) {
         BluetoothService service = bluetoothService;
-        
+
         Log.i(TAG, "KEY_ATTEMPT keyCode=" + keyCode
                 + " modifiers=" + modifiers
                 + " connected=" + isConnected()
@@ -837,7 +838,7 @@ public class ConnectionManager {
             Log.w(TAG, "Cannot send key event: not connected");
             return;
         }
-        
+
         // For Bluetooth: try to recover service if null
         if (currentConnectionType == ConnectionType.BLUETOOTH && service == null) {
             service = getBluetoothService();
@@ -846,8 +847,13 @@ public class ConnectionManager {
                 return;
             }
         }
-        
+
         HIDSender.sendKeyEvent(usbPort, service, modifiers, keyCode);
+
+        // Phase 1: Macro injection events do not trigger recording (prevent macro-recording-macro loops)
+        if (isInjectingMacro) {
+            return;
+        }
 
         // Record user-generated outbound key events for macro capture.
         if (macrosManager.shouldRecordKeyEvent()) {
@@ -1133,5 +1139,23 @@ public class ConnectionManager {
             }
             usbReaderThread = null;
         }
+    }
+
+    /**
+     * Phase 1: Set macro injection flag.
+     * When true, key events from macro playback will not trigger recording.
+     * This prevents macro-recording-macro loops.
+     */
+    public void setInjectingMacro(boolean injecting) {
+        this.isInjectingMacro = injecting;
+        Log.v(TAG, "Macro injection flag set to: " + injecting);
+    }
+
+    /**
+     * Phase 1: Check if currently injecting macro events.
+     */
+    public boolean isInjectingMacro() {
+        return isInjectingMacro;
+    }
     }
 }

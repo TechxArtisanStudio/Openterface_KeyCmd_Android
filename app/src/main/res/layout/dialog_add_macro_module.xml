@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:padding="16dp">
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="@string/gamepad_macro_select"
+        android:textAppearance="?attr/textAppearanceBodyLarge" />
+
+    <Spinner
+        android:id="@+id/macro_spinner"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp" />
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="16dp"
+        android:text="@string/gamepad_macro_trigger_mode"
+        android:textAppearance="?attr/textAppearanceBodyLarge" />
+
+    <RadioGroup
+        android:id="@+id/trigger_mode_group"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp">
+
+        <RadioButton
+            android:id="@+id/radio_tap"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/gamepad_macro_trigger_tap"
+            android:checked="true" />
+
+        <RadioButton
+            android:id="@+id/radio_long"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/gamepad_macro_trigger_long" />
+
+        <RadioButton
+            android:id="@+id/radio_combo"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/gamepad_macro_trigger_combo" />
+    </RadioGroup>
+
+    <TextView
+        android:id="@+id/combo_key_label"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="16dp"
+        android:text="@string/gamepad_macro_combo_key"
+        android:textAppearance="?attr/textAppearanceBodyMedium"
+        android:visibility="gone" />
+
+    <EditText
+        android:id="@+id/combo_key_input"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:inputType="number"
+        android:hint="e.g., 4 (A key)"
+        android:visibility="gone" />
+
+</LinearLayout>

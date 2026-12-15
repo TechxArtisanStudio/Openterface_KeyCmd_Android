@@ -231,9 +231,7 @@ public final class GamepadLayoutDocumentStore {
         return GamepadLayoutPresetConstants.MOUSE_BTN_COPY_ID_PREFIX + (maxNum + 1);
     }
 
-    /**
-     * Next id {@code stick_left_2}, {@code stick_left_3}, … for optional extra left thumb modules.
-     */
+    /** Next id {@code stick_left_2}, {@code stick_left_3}, … for optional extra left thumb modules. */
     public static String nextAuxLeftStickModuleId(@Nullable GamepadLayoutPresetDocument doc) {
         int maxNum = 1;
         if (doc != null && doc.modules != null) {
@@ -248,6 +246,23 @@ public final class GamepadLayoutDocumentStore {
             }
         }
         return "stick_left_" + (maxNum + 1);
+    }
+
+    /** Next id {@code macro_1}, {@code macro_2}, … for MACRO modules. */
+    public static String nextMacroModuleId(@Nullable GamepadLayoutPresetDocument doc) {
+        int maxNum = 0;
+        if (doc != null && doc.modules != null) {
+            for (GamepadLayoutPresetDocument.GamepadModule m : doc.modules) {
+                if (m == null || m.id == null || !m.id.startsWith(GamepadLayoutPresetConstants.MACRO_MODULE_ID_PREFIX)) {
+                    continue;
+                }
+                String suffix = m.id.substring(GamepadLayoutPresetConstants.MACRO_MODULE_ID_PREFIX.length());
+                if (suffix.matches("[0-9]+")) {
+                    maxNum = Math.max(maxNum, Integer.parseInt(suffix));
+                }
+            }
+        }
+        return GamepadLayoutPresetConstants.MACRO_MODULE_ID_PREFIX + (maxNum + 1);
     }
 
     private static GamepadLayoutPresetDocument.GamepadModule find(List<GamepadLayoutPresetDocument.GamepadModule> modules, String id) {

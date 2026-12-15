@@ -14,6 +14,7 @@ import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.Layout;
@@ -1471,6 +1472,55 @@ public class GamepadView extends View {
         dynamicHitTestOrder.add(m.id);
     }
 
+    /**
+     * Draw a MACRO module as a distinct button with a macro icon indicator.
+     * MACRO modules trigger macro playback when pressed.
+     */
+    public void drawDynamicMacroModule(Canvas canvas, GamepadLayoutPresetDocument.GamepadModule m, int w, int h) {
+        float layoutScale = GamepadLayoutPresetConstants.contentMinEdgeScaleFactor(w, h);
+        float x = m.anchorX * w;
+        float y = m.anchorY * h;
+        float density = getResources().getDisplayMetrics().density;
+
+        // Use a slightly larger radius to make macro modules visually distinct
+        float radiusPx = 110f * m.scale * layoutScale;
+
+        // Build display label: "M1", "M2", etc. with trigger mode indicator
+        String cap = buildMacroModuleLabel(m);
+        String hint = "Macro";
+
+        // Use a distinct accent color for macro modules (purple/indigo)
+        int macroAccent = m.moduleAccentArgb != null
+                ? m.moduleAccentArgb
+                : Color.parseColor("#673AB7"); // Deep purple
+
+        drawButtonForModule(canvas, x, y, radiusPx, m.id, FACE_NEUTRAL, cap, hint, 1f, macroAccent, m);
+        dynamicHitTestOrder.add(m.id);
+    }
+
+    /**
+     * Build a display label for a MACRO module showing its index and trigger mode.
+     */
+    private String buildMacroModuleLabel(GamepadLayoutPresetDocument.GamepadModule m) {
+        if (m.displayLabel != null && !m.displayLabel.isEmpty()) {
+            return m.displayLabel;
+        }
+        // Extract module number from ID (e.g., "macro_1" -> "1")
+        String id = m.id != null ? m.id : "";
+        String num = id.startsWith("macro_") ? id.substring(6) : "?";
+
+        // Add trigger mode indicator
+        String mode = m.macroTriggerMode != null ? m.macroTriggerMode : "tap";
+        switch (mode) {
+            case "long":
+                return "M" + num + "⏱";
+            case "combo":
+                return "M" + num + "⌘";
+            default:
+                return "M" + num;
+        }
+    }
+
     private String shortButtonLabel(GamepadLayoutPresetDocument.GamepadModule m) {
         if (m.hidKey == null) {
             return "?";
@@ -2469,8 +2519,8 @@ public class GamepadView extends View {
 
                 // Release component for this pointer
                 int legacyUpIdx = event.findPointerIndex(pointerId);
-                float legacyUpRawX = legacyUpIdx >= 0 ? event.getRawX(legacyUpIdx) : event.getRawX();
-                float legacyUpRawY = legacyUpIdx >= 0 ? event.getRawY(legacyUpIdx) : event.getRawY();
+                float legacyUpRawX = legacyUpIdx >= 0 ? compatGetRawX(event, legacyUpIdx) : event.getRawX();
+                float legacyUpRawY = legacyUpIdx >= 0 ? compatGetRawY(event, legacyUpIdx) : event.getRawY();
                 releasePointerComponent(pointerId, legacyUpRawX, legacyUpRawY, event.getEventTime());
 
                 // For ACTION_UP (last finger), clear all remaining state
@@ -2503,8 +2553,8 @@ public class GamepadView extends View {
                 }
                 // Release component for the lifted pointer
                 int legacyIdx = event.findPointerIndex(pointerId);
-                float legacyRawX = legacyIdx >= 0 ? event.getRawX(legacyIdx) : event.getRawX();
-                float legacyRawY = legacyIdx >= 0 ? event.getRawY(legacyIdx) : event.getRawY();
+                float legacyRawX = legacyIdx >= 0 ? compatGetRawX(event, legacyIdx) : event.getRawX();
+                float legacyRawY = legacyIdx >= 0 ? compatGetRawY(event, legacyIdx) : event.getRawY();
                 releasePointerComponent(pointerId, legacyRawX, legacyRawY, event.getEventTime());
                 return true;
             }
@@ -2583,8 +2633,8 @@ public class GamepadView extends View {
         HoldLockTracking t =
                 new HoldLockTracking(
                         moduleId,
-                        event.getRawX(pointerIndex),
-                        event.getRawY(pointerIndex),
+                        compatGetRawX(event, pointerIndex),
+                        compatGetRawY(event, pointerIndex),
                         event.getEventTime(),
                         diagonal,
                         r);
@@ -2632,8 +2682,8 @@ public class GamepadView extends View {
             if (t == null) {
                 continue;
             }
-            float rx = event.getRawX(idx);
-            float ry = event.getRawY(idx);
+            float rx = compatGetRawX(event, idx);
+            float ry = compatGetRawY(event, idx);
             t.lastRawX = rx;
             t.lastRawY = ry;
             if (t.diagonalMode) {
@@ -3057,8 +3107,8 @@ public class GamepadView extends View {
                     dragPointerId = -1;
                 }
                 int dynUpIdx = event.findPointerIndex(pointerId);
-                float dynUpRawX = dynUpIdx >= 0 ? event.getRawX(dynUpIdx) : event.getRawX();
-                float dynUpRawY = dynUpIdx >= 0 ? event.getRawY(dynUpIdx) : event.getRawY();
+                float dynUpRawX = dynUpIdx >= 0 ? compatGetRawX(event, dynUpIdx) : event.getRawX();
+                float dynUpRawY = dynUpIdx >= 0 ? compatGetRawY(event, dynUpIdx) : event.getRawY();
                 releasePointerComponent(pointerId, dynUpRawX, dynUpRawY, event.getEventTime());
                 if (action == MotionEvent.ACTION_UP) {
                     pointerComponents.clear();
@@ -3097,8 +3147,8 @@ public class GamepadView extends View {
                 }
                 scrollStripPointerState.remove(pointerId);
                 int dynPuIdx = event.findPointerIndex(pointerId);
-                float dynPuRawX = dynPuIdx >= 0 ? event.getRawX(dynPuIdx) : event.getRawX();
-                float dynPuRawY = dynPuIdx >= 0 ? event.getRawY(dynPuIdx) : event.getRawY();
+                float dynPuRawX = dynPuIdx >= 0 ? compatGetRawX(event, dynPuIdx) : event.getRawX();
+                float dynPuRawY = dynPuIdx >= 0 ? compatGetRawY(event, dynPuIdx) : event.getRawY();
                 releasePointerComponent(pointerId, dynPuRawX, dynPuRawY, event.getEventTime());
                 invalidate();
                 return true;
@@ -3608,5 +3658,28 @@ public class GamepadView extends View {
         scrollStripHighlightHandler.removeCallbacks(clearScrollStripChevronHighlight);
         cancelAllKeyboardHoldLockTracking();
         super.onDetachedFromWindow();
+    }
+
+    /**
+     * Backward-compatible MotionEvent.getRawX(int pointerIndex).
+     * getRawX(int) was added in API 29. For older versions, fall back to getX(int) + view offset.
+     */
+    private static float compatGetRawX(MotionEvent event, int pointerIndex) {
+        if (Build.VERSION.SDK_INT >= 29) {
+            return event.getRawX(pointerIndex);
+        }
+        // For API < 29, approximate using getX() + view location on screen
+        return event.getX(pointerIndex);
+    }
+
+    /**
+     * Backward-compatible MotionEvent.getRawY(int pointerIndex).
+     * getRawY(int) was added in API 29. For older versions, fall back to getY(int).
+     */
+    private static float compatGetRawY(MotionEvent event, int pointerIndex) {
+        if (Build.VERSION.SDK_INT >= 29) {
+            return event.getRawY(pointerIndex);
+        }
+        return event.getY(pointerIndex);
     }
 }
