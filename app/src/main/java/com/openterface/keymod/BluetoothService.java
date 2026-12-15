@@ -6,6 +6,7 @@ import android.bluetooth.BluetoothGattCharacteristic;
 import android.content.Intent;
 import android.os.Binder;
 import android.os.IBinder;
+import android.os.SystemClock;
 import android.util.Log;
 
 import androidx.annotation.NonNull;
@@ -31,6 +32,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.CopyOnWriteArraySet;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -104,6 +107,57 @@ public class BluetoothService extends Service {
     });
     @Nullable
     private BluetoothGattCharacteristic bleEthWriteCharacteristic;
+
+    /**
+     * Dedicated serialized writer for HID reports (keyboard 0x02, mouse 0x05).
+     *
+     * <p>These arrive at up to ~30 reports/s from {@code MouseReportSender}; running each one
+     * through its own {@code discoverServices()} round trip (the old implementation) floods the
+     * GATT stack and drops the connection outright. One thread, one cached characteristic,
+     * blocking writes — the latch wait doubles as natural backpressure.
+     *
+     * <p>An acknowledged BLE write costs one connection interval (tens of milliseconds), so the
+     * link can only carry roughly 15–30 reports per second in total. Sharing one FIFO between
+     * keyboard and mouse meant a burst of key repeats filled the queue and every mouse report
+     * behind it was dropped — the cursor simply froze while a key was being held.
+     *
+     * <p>So motion gets its own single slot: a new report is <em>merged</em> into the pending
+     * one (relative mouse reports are cumulative) instead of being dropped, and the writer always
+     * drains that slot first. Keyboard reports keep a FIFO because order matters there.
+     */
+    private final Object hidWriteLock = new Object();
+    @Nullable private byte[] hidPendingMotion;
+    private final java.util.ArrayDeque<byte[]> hidKeyQueue = new java.util.ArrayDeque<>();
+    private static final int HID_KEY_QUEUE_MAX = 24;
+
+    /**
+     * In-flight gate for the fire-and-forget motion path.
+     *
+     * <p>{@code writeCharacteristic().subscribe()} returns immediately and the actual GATT write is
+     * queued inside the stack, one operation at a time. Without a gate the writer pushed a frame
+     * every 5 ms into a queue the radio drains at one connection interval (15–30 ms), so the
+     * backlog grew without bound and the cursor froze while it drained — the "stuck for a second,
+     * then jumps to where I pointed" symptom.
+     *
+     * <p>Allowing a single outstanding motion frame turns the slot hand-off into real
+     * back-pressure: the link sets the pace, newer frames keep merging into the pending slot, and
+     * nothing queues up. A relative report only carries a delta, so dropping resolution under load
+     * is safe — travel distance is preserved by the merge.
+     */
+    private final AtomicInteger hidMotionInFlight = new AtomicInteger();
+    private static final int HID_MOTION_MAX_INFLIGHT = 1;
+    /** If a write never calls back, release the gate so motion cannot wedge forever. */
+    private static final long HID_MOTION_STALL_RESET_MS = 400L;
+    private volatile long hidMotionInFlightSince;
+    /** Diagnostic counters, dumped every 2 s while motion is flowing. */
+    private long hidMotionIn;
+    private long hidMotionSent;
+    private long hidMotionFailed;
+    private long hidMotionStallResets;
+    private long hidStatWindowStart;
+    @Nullable private Thread hidWriteThread;
+    private long hidMotionCoalesced;
+    private long hidKeyDropped;
 
     /** Register for BLE-Eth tunnel data notifications. */
     public void addBleEthCallback(BleEthDataCallback callback) {
@@ -632,6 +686,22 @@ public class BluetoothService extends Service {
                             Log.v(TAG, LOG_PREFIX + "Connected to " + sanitizeDeviceName(device.getName()) + " (" + deviceAddress + ")");
                             notifyBluetoothConnected(device);
                             startRssiPolling();
+                            // Ask for the shortest usable connection interval. The link carries at
+                            // most one HID write per interval, so this is the single biggest lever
+                            // on pointer latency: HIGH typically buys 11.25–15 ms instead of the
+                            // 30–50 ms a peripheral picks by default. The peer may refuse, which
+                            // is harmless -- the connection simply keeps its current parameters.
+                            connection.requestConnectionPriority(
+                                            android.bluetooth.BluetoothGatt.CONNECTION_PRIORITY_HIGH,
+                                            30L,
+                                            TimeUnit.SECONDS)
+                                    .subscribe(
+                                            () -> Log.i(TAG, LOG_PREFIX
+                                                    + "BLE connection priority -> HIGH (requested)"),
+                                            throwable -> Log.w(TAG, LOG_PREFIX
+                                                    + "BLE priority request failed, keeping default: "
+                                                    + throwable)
+                                    );
                             connection.requestMtu(BLE_ETH_TARGET_MTU)
                                     .subscribe(
                                             mtu -> {
@@ -865,11 +935,21 @@ public class BluetoothService extends Service {
         renameReconnectMac = null;
     }
 
+    /**
+     * Queue a CH9329 report (keyboard / mouse / consumer control) for the BLE link.
+     *
+     * <p>Writes are serialized on a dedicated writer thread and reuse the cached write
+     * characteristic. The previous implementation ran a fresh {@code discoverServices()} per
+     * report, which at mouse rates (~30 reports/s) saturated the GATT stack and ended up
+     * dropping the whole connection — taking the on-screen keyboard down with it.
+     */
     @SuppressLint("CheckResult")
     public void sendData(byte[] keyBoardData) {
-        String packetHex = bytesToHex(keyBoardData);
+        if (keyBoardData == null || keyBoardData.length == 0) {
+            return;
+        }
         if (activeConnection == null) {
-            Log.w(TAG, LOG_PREFIX + "Cannot send data: No active connection, packet=" + packetHex);
+            Log.w(TAG, LOG_PREFIX + "Cannot send data: No active connection, packet=" + bytesToHex(keyBoardData));
             if (connectedDevice != null) {
                 Log.v(TAG, LOG_PREFIX + "Attempting to reconnect before sending data");
                 connectToDevice(connectedDevice);
@@ -877,27 +957,278 @@ public class BluetoothService extends Service {
             return;
         }
 
-        Log.i(TAG, LOG_PREFIX + "BLE write request packet=" + packetHex);
+        final byte[] packet = Arrays.copyOf(keyBoardData, keyBoardData.length);
+        ensureHidWriterStarted();
+        synchronized (hidWriteLock) {
+            if (isRelativeMouseReport(packet)) {
+                hidMotionIn++;
+                // Motion is cumulative: merge into the pending frame instead of queueing, so a
+                // slow link costs resolution but never loses travel distance.
+                if (hidPendingMotion == null) {
+                    hidPendingMotion = packet;
+                } else if (hidPendingMotion[6] == packet[6]) {
+                    hidPendingMotion = mergeMotion(hidPendingMotion, packet);
+                    hidMotionCoalesced++;
+                } else {
+                    // Button state changed (click / release): the older frame must reach the
+                    // target on its own or the click would be swallowed by the merge.
+                    enqueueKeyLocked(hidPendingMotion);
+                    hidPendingMotion = packet;
+                }
+            } else {
+                enqueueKeyLocked(packet);
+            }
+            hidWriteLock.notifyAll();
+        }
+        maybeLogHidStats();
+    }
 
-        activeConnection.discoverServices()
-                .flatMap(services -> services.getCharacteristic(WRITE_CHARACTERISTIC_UUID))
+    /** FIFO with bounded depth: on overflow the oldest report goes, so input stays current. */
+    private void enqueueKeyLocked(byte[] packet) {
+        if (hidKeyQueue.size() >= HID_KEY_QUEUE_MAX) {
+            byte[] dropped = hidKeyQueue.poll();
+            if (hidKeyDropped++ % 50 == 0) {
+                Log.w(TAG, LOG_PREFIX + "HID queue full, dropped oldest=" + bytesToHex(dropped)
+                        + " total=" + hidKeyDropped);
+            }
+        }
+        hidKeyQueue.add(packet);
+    }
+
+    private void stopHidWriter() {
+        synchronized (hidWriteLock) {
+            Thread thread = hidWriteThread;
+            hidWriteThread = null;
+            hidPendingMotion = null;
+            hidKeyQueue.clear();
+            if (thread != null) {
+                thread.interrupt();
+            }
+        }
+    }
+
+    private void ensureHidWriterStarted() {
+        synchronized (hidWriteLock) {
+            if (hidWriteThread != null) {
+                return;
+            }
+            Thread thread = new Thread(this::hidWriteLoop, "BleHid-Writer");
+            thread.setDaemon(true);
+            hidWriteThread = thread;
+            thread.start();
+        }
+    }
+
+    private void hidWriteLoop() {
+        while (true) {
+            byte[] packet;
+            boolean motion;
+            synchronized (hidWriteLock) {
+                while (true) {
+                    boolean gateOpen = motionGateOpen();
+                    if (gateOpen) {
+                        if (hidPendingMotion != null) {
+                            packet = hidPendingMotion;
+                            hidPendingMotion = null;
+                            motion = true;
+                            break;
+                        }
+                        if (!hidKeyQueue.isEmpty()) {
+                            // Nothing is on the wire right now, so it is safe to touch the shared
+                            // characteristic's write type: keys go first, motion would only be
+                            // delayed by one frame.
+                            packet = hidKeyQueue.poll();
+                            motion = false;
+                            break;
+                        }
+                    }
+                    try {
+                        // The gate being shut means a motion write is queued but not executed yet.
+                        // Writing a key at this moment would rewrite the shared characteristic's
+                        // write type before that queued write runs, silently degrading the motion
+                        // frame to an acknowledged write -- one extra connection interval per
+                        // frame, which is exactly the "keyboard in use => pointer feels laggy"
+                        // symptom. So wait for the gate instead of scribbling on the shared
+                        // characteristic. The bounded wait doubles as the stall watchdog tick.
+                        hidWriteLock.wait(gateOpen ? 0L : HID_MOTION_STALL_RESET_MS / 8);
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                        return;
+                    }
+                }
+            }
+            if (packet == null || activeConnection == null) {
+                continue;
+            }
+            if (motion) {
+                hidMotionSent++;
+                // No sleep needed: the in-flight gate below already paces motion to the radio.
+                writeHidReportFast(packet);
+            } else {
+                writeHidReport(packet);
+            }
+        }
+    }
+
+    /**
+     * @return true when a new motion frame may be handed to the stack, i.e. the previous one has
+     *         been settled (or has been hanging long enough to be written off).
+     */
+    private boolean motionGateOpen() {
+        if (hidMotionInFlight.get() < HID_MOTION_MAX_INFLIGHT) {
+            return true;
+        }
+        if (SystemClock.uptimeMillis() - hidMotionInFlightSince >= HID_MOTION_STALL_RESET_MS) {
+            // The write never called back. Release the gate: a relative report is a delta, so the
+            // lost frame costs resolution, never travel distance.
+            hidMotionInFlight.set(0);
+            hidMotionStallResets++;
+            Log.w(TAG, LOG_PREFIX + "Motion write stalled >" + HID_MOTION_STALL_RESET_MS
+                    + "ms without callback, gate released. resets=" + hidMotionStallResets);
+            return true;
+        }
+        return false;
+    }
+
+    /** Blocking single-report write; runs on the HID writer thread. */
+    private void writeHidReport(byte[] packet) {
+        RxBleConnection connection = activeConnection;
+        if (connection == null) {
+            Log.w(TAG, LOG_PREFIX + "Skipping HID write after disconnect");
+            return;
+        }
+        BluetoothGattCharacteristic characteristic = getBleEthWriteCharacteristic(connection);
+        if (characteristic == null) {
+            Log.e(TAG, LOG_PREFIX + "HID write characteristic unavailable");
+            return;
+        }
+        if (!writeBleEthChunk(connection, characteristic, packet, true)) {
+            Log.e(TAG, LOG_PREFIX + "BLE HID write failed packet=" + bytesToHex(packet));
+        }
+    }
+
+    /**
+     * Fire-and-forget motion write (write-without-response).
+     *
+     * <p>Acknowledged writes pin throughput to one report per connection interval, which is why
+     * the pointer used to crawl. Motion is self-correcting — a lost frame is covered by the next
+     * one — so it can safely skip the acknowledgement. Key reports stay acknowledged.
+     */
+    @SuppressLint("CheckResult")
+    private void writeHidReportFast(byte[] packet) {
+        RxBleConnection connection = activeConnection;
+        if (connection == null) {
+            return;
+        }
+        BluetoothGattCharacteristic characteristic = getBleEthWriteCharacteristic(connection);
+        if (characteristic == null) {
+            Log.e(TAG, LOG_PREFIX + "HID write characteristic unavailable");
+            return;
+        }
+        int properties = characteristic.getProperties();
+        if ((properties & BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE) == 0) {
+            // No write-without-response support: use the acknowledged path, whose latch wait is
+            // back-pressure of its own.
+            writeHidReport(packet);
+            return;
+        }
+        // Declare the frame in flight before subscribing — a synchronous callback would otherwise
+        // observe the gate as open and let a second frame slip in.
+        hidMotionInFlight.set(1);
+        hidMotionInFlightSince = SystemClock.uptimeMillis();
+        final AtomicBoolean settled = new AtomicBoolean(false);
+        characteristic.setWriteType(BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE);
+        connection.writeCharacteristic(characteristic, packet)
                 .subscribe(
-                        characteristic -> {
-                            int properties = characteristic.getProperties();
-                            boolean supportsWrite = (properties & (BluetoothGattCharacteristic.PROPERTY_WRITE | BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE)) != 0;
-                            if (supportsWrite) {
-//                                byte[] dataBytes = CustomKeyboardView.hexStringToByteArray(keyBoardData);
-                                activeConnection.writeCharacteristic(WRITE_CHARACTERISTIC_UUID, keyBoardData)
-                                        .subscribe(
-                                                writtenBytes -> Log.i(TAG, LOG_PREFIX + "BLE write success packet=" + packetHex),
-                                                throwable -> Log.e(TAG, LOG_PREFIX + "Write error packet=" + packetHex + " error=" + throwable.toString())
-                                        );
-                            } else {
-                                Log.w(TAG, LOG_PREFIX + "Characteristic " + WRITE_CHARACTERISTIC_UUID + " does not support write operations");
-                            }
-                        },
-                        throwable -> Log.e(TAG, LOG_PREFIX + "Error retrieving characteristic for packet=" + packetHex + ": " + throwable.toString())
+                        writtenBytes -> releaseMotionGate(settled),
+                        throwable -> {
+                            hidMotionFailed++;
+                            Log.e(TAG, LOG_PREFIX + "Fast HID write error: " + throwable);
+                            releaseMotionGate(settled);
+                        }
                 );
+    }
+
+    /** Opens the motion gate exactly once per write, then wakes the writer. */
+    private void releaseMotionGate(AtomicBoolean settled) {
+        if (!settled.compareAndSet(false, true)) {
+            return;
+        }
+        hidMotionInFlight.set(0);
+        synchronized (hidWriteLock) {
+            hidWriteLock.notifyAll();
+        }
+    }
+
+    /**
+     * Every 2 s, dump how many motion frames were produced versus actually written.
+     *
+     * <p>This is the only place that can tell "the app stopped producing" apart from "the link
+     * stopped accepting" — the symptom looks identical on the target screen.
+     */
+    private void maybeLogHidStats() {
+        long now = SystemClock.uptimeMillis();
+        long start = hidStatWindowStart;
+        if (start == 0L) {
+            hidStatWindowStart = now;
+            return;
+        }
+        if (now - start < 2000L) {
+            return;
+        }
+        long in;
+        long sent;
+        long failed;
+        long coalesced;
+        long resets;
+        long dropped;
+        int keyQ;
+        synchronized (hidWriteLock) {
+            in = hidMotionIn;
+            sent = hidMotionSent;
+            failed = hidMotionFailed;
+            coalesced = hidMotionCoalesced;
+            resets = hidMotionStallResets;
+            dropped = hidKeyDropped;
+            keyQ = hidKeyQueue.size();
+            hidMotionIn = 0;
+            hidMotionSent = 0;
+            hidMotionFailed = 0;
+            hidMotionCoalesced = 0;
+            hidMotionStallResets = 0;
+            hidKeyDropped = 0;
+            hidStatWindowStart = now;
+        }
+        Log.i(TAG, LOG_PREFIX + "HID 2s motion in=" + in + " sent=" + sent
+                + " coalesced=" + coalesced + " failed=" + failed + " stallResets=" + resets
+                + " keyDropped=" + dropped + " inflight=" + hidMotionInFlight.get()
+                + " keyQ=" + keyQ);
+    }
+
+    /** CH9329 relative mouse frame: {@code 57 AB 00 05 05 01 <buttons> <dx> <dy> <wheel> SUM}. */
+    private static boolean isRelativeMouseReport(byte[] packet) {
+        return packet.length == 11
+                && packet[0] == 0x57
+                && (packet[1] & 0xFF) == 0xAB
+                && packet[3] == 0x05;
+    }
+
+    /** Sum two pending motion frames; button state comes from the newer one. */
+    private static byte[] mergeMotion(byte[] older, byte[] newer) {
+        byte[] out = Arrays.copyOf(newer, newer.length);
+        out[7] = (byte) clampDelta((older[7]) + (newer[7]));
+        out[8] = (byte) clampDelta((older[8]) + (newer[8]));
+        out[9] = (byte) clampDelta((older[9]) + (newer[9]));
+        int sum = 0;
+        for (int i = 0; i < out.length - 1; i++) {
+            sum += (out[i] & 0xFF);
+        }
+        out[out.length - 1] = (byte) (sum & 0xFF);
+        return out;
+    }
+
+    private static int clampDelta(int value) {
+        return Math.max(-127, Math.min(127, value));
     }
 
     private String bytesToHex(byte[] data) {
@@ -926,6 +1257,7 @@ public class BluetoothService extends Service {
         super.onDestroy();
         connectionDisposables.dispose();
         bleEthWriteExecutor.shutdownNow();
+        stopHidWriter();
         stopRssiPolling();
         stopRenameScan();
         if (connectedDevice != null) {
