@@ -24,7 +24,7 @@ public class ExternalInputSettings {
 
     private static final boolean DEFAULT_KEYBOARD_ENABLED = true;
     private static final boolean DEFAULT_MOUSE_ENABLED = true;
-    private static final float DEFAULT_MOUSE_SENSITIVITY = 1.0f;
+    private static final float DEFAULT_MOUSE_SENSITIVITY = 1.0f;  // 1:1 with the mouse's own counts
     private static final float DEFAULT_SCROLL_SPEED = 1.0f;
 
     private final SharedPreferences prefs;

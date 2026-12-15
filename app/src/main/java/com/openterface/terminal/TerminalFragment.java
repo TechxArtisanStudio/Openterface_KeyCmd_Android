@@ -952,9 +952,14 @@ public class TerminalFragment extends Fragment {
             }
         });
 
-        // No IME insets listener here. MainActivity uses adjustResize so the window
-        // already shrinks for the IME. Adding extra bottom padding would push the
-        // keyboard slot ABOVE the system IME (the opposite of what we want).
+        // Known issue, not handled here: toggling the system IME covers the custom
+        // keyboard slot. The old assumption ("adjustResize shrinks the window for the IME")
+        // does not hold — setImmersiveMode() keeps SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN and the
+        // edge-to-edge mode switches decor-fits off, so the window never resizes for the IME.
+        // Reproduced with the external mouse disconnected, so it predates edge-to-edge.
+        // Fix direction: listen to WindowInsetsCompat.Type.ime(), which is delivered whether
+        // or not the window resizes, and offset the slot by its bottom inset. The equivalent
+        // visible-frame padding lives in AgentFragment.setupKeyboardHandler().
     }
 
     private void updateConnectionState() {

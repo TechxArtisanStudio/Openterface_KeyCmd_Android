@@ -42,6 +42,17 @@ public final class TouchPadHaptics {
         vibrateOneShot(context, 58, VibrationEffect.DEFAULT_AMPLITUDE);
     }
 
+    /**
+     * The forwarded cursor has very likely hit the target computer's screen edge.
+     *
+     * <p>The target's boundary is invisible from this side — the phone's own pointer keeps
+     * travelling because relative deltas have no range — so a short, quiet tick is the only way
+     * to say "you are pushing but it cannot go further".
+     */
+    public static void onEdgeStuck(@NonNull Context context) {
+        vibrateOneShot(context, 16, 130);
+    }
+
     private static Vibrator getVibrator(@NonNull Context context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             VibratorManager vm = context.getSystemService(VibratorManager.class);

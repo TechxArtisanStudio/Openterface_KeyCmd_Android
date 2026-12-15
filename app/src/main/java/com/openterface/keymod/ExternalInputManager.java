@@ -52,6 +52,9 @@ public class ExternalInputManager {
     /** Whether the manager is enabled (controlled by settings). */
     private boolean enabled = true;
 
+    /** Diagnostic sampling: key repeats arrive at the OS repeat rate, so log every 20th event. */
+    private int keyEventLogCount;
+
     /** Listener for keyboard connection state changes. */
     public interface KeyboardConnectionListener {
         void onKeyboardConnected(String deviceName);
@@ -94,11 +97,17 @@ public class ExternalInputManager {
 
         int[] deviceIds = InputDevice.getDeviceIds();
         for (int id : deviceIds) {
+            // Skip virtual/system devices (id < 0)
+            if (id < 0) {
+                continue;
+            }
             InputDevice device = InputDevice.getDevice(id);
             if (device != null
                     && (device.getSources() & InputDevice.SOURCE_KEYBOARD) != 0
+                    && (device.getSources() & InputDevice.SOURCE_TOUCHSCREEN) == 0
                     && device.getSources() != InputDevice.SOURCE_KEYBOARD) {
                 // Exclude the built-in keyboard (source == SOURCE_KEYBOARD exactly)
+                // and touchscreen devices
                 // External keyboards have SOURCE_KEYBOARD | other flags
                 hasKeyboard = true;
                 deviceName = device.getName();
@@ -164,6 +173,11 @@ public class ExternalInputManager {
      * @return true if the event was consumed
      */
     public boolean handleKeyEvent(KeyEvent event) {
+        if ((++keyEventLogCount % 20) == 1) {
+            Log.v(TAG, "handleKeyEvent: " + KeyEvent.keyCodeToString(event.getKeyCode())
+                    + " action=" + event.getAction() + " repeat=" + event.getRepeatCount());
+        }
+
         if (!isEnabled()) {
             return false;
         }

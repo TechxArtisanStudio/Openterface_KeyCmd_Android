@@ -972,6 +972,31 @@ public class ConnectionManager {
     }
 
     /**
+     * Send a paced relative mouse report built by {@link MouseReportSender} (movement,
+     * buttons and wheel in one frame). Resolves the Bluetooth service the same way as
+     * {@link #sendKeyboardReport} and skips the packet pacing sleep — the sender thread
+     * already throttles to ~125 Hz.
+     *
+     * @param deltaX relative X (-127..127)
+     * @param deltaY relative Y (-127..127)
+     * @param buttons HID button bitmask (left=1, right=2, middle=4)
+     * @param wheel vertical wheel notches (-127..127)
+     */
+    public void sendMouseReport(int deltaX, int deltaY, int buttons, int wheel) {
+        if (!isConnected()) {
+            return;
+        }
+        BluetoothService service = bluetoothService;
+        if (currentConnectionType == ConnectionType.BLUETOOTH && service == null) {
+            service = getBluetoothService();
+            if (service == null) {
+                return;
+            }
+        }
+        HIDSender.sendMouseReport(usbPort, service, deltaX, deltaY, buttons, wheel);
+    }
+
+    /**
      * Send touchpad scroll (wheel + horizontal pan), matching Keyboard and Mouse two-finger scroll.
      *
      * @param deltaX horizontal scroll delta (clamped to -127..127)
