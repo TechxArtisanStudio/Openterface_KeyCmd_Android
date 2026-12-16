@@ -19,6 +19,7 @@ import java.util.UUID;
 @Config(sdk = 28)
 public class OpenterfaceBleDeviceNamesTest {
 
+    private static final UUID SHARED_SERVICE = UUID.fromString("00000001-e3ec-4c1b-96b1-29195b8d5096");
     private static final UUID FFF0 = UUID.fromString("0000fff0-0000-1000-8000-00805f9b34fb");
 
     @Test
@@ -38,8 +39,11 @@ public class OpenterfaceBleDeviceNamesTest {
     }
 
     @Test
-    public void matchesServiceUuid_acceptsPrimaryServiceOnly() {
+    public void matchesServiceUuid_acceptsSharedAndLegacyOnly() {
+        assertTrue(OpenterfaceBleDeviceNames.matchesServiceUuid(SHARED_SERVICE));
         assertTrue(OpenterfaceBleDeviceNames.matchesServiceUuid(FFF0));
+        assertFalse(OpenterfaceBleDeviceNames.matchesServiceUuid(
+                UUID.fromString("00000002-e3ec-4c1b-96b1-29195b8d5096")));
         assertFalse(OpenterfaceBleDeviceNames.matchesServiceUuid(
                 UUID.fromString("0000ffe0-0000-1000-8000-00805f9b34fb")));
         assertFalse(OpenterfaceBleDeviceNames.matchesServiceUuid(
@@ -50,6 +54,8 @@ public class OpenterfaceBleDeviceNamesTest {
     @Test
     public void matchesServiceUuids_readsScanRecordList() {
         assertTrue(OpenterfaceBleDeviceNames.matchesServiceUuids(
+                Collections.singletonList(new ParcelUuid(SHARED_SERVICE))));
+        assertTrue(OpenterfaceBleDeviceNames.matchesServiceUuids(
                 Collections.singletonList(new ParcelUuid(FFF0))));
         assertFalse(OpenterfaceBleDeviceNames.matchesServiceUuids(
                 Collections.singletonList(new ParcelUuid(
@@ -59,12 +65,28 @@ public class OpenterfaceBleDeviceNamesTest {
     }
 
     @Test
-    public void primaryServiceUuid_isFff0() {
-        assertTrue(FFF0.equals(OpenterfaceBleDeviceNames.primaryServiceUuid()));
+    public void primaryServiceUuid_isSharedUuid() {
+        assertTrue(SHARED_SERVICE.equals(OpenterfaceBleDeviceNames.primaryServiceUuid()));
+        assertFalse(FFF0.equals(OpenterfaceBleDeviceNames.primaryServiceUuid()));
     }
 
     /** Flags 0x06 + incomplete 16-bit list holding 0xFFF0 + short name "asn". */
     private static final String REAL_ADVERT = "0201060302F0FF040961736E";
+
+    /**
+     * Dual-broadcast firmware (P1/P2): flags + legacy incomplete 16-bit 0xFFF0 + shared 128-bit
+     * service in a complete list. 25-byte prefix, no name in the main advertisement.
+     */
+    private static final String DUAL_UUID_ADVERT =
+            "020106" + "0302F0FF" + "110796508D5B1929B1961B4CECE301000000";
+
+    /** Final-state firmware (P3): flags + shared 128-bit service only + short name "KeyMod". */
+    private static final String SHARED_ONLY_ADVERT =
+            "020106" + "110796508D5B1929B1961B4CECE301000000" + "07094B65794D6F64";
+
+    /** Advertises the shared family's TX slot UUID (slot 2) as a service: not our service. */
+    private static final String OTHER_SHARED_SLOT_ADVERT =
+            "020106" + "110796508D5B1929B1961B4CECE302000000";
 
     /**
      * A KVM box that advertises the same 0xFFF0 service but is not our hardware: complete 16-bit
@@ -99,6 +121,33 @@ public class OpenterfaceBleDeviceNamesTest {
         assertFalse(facts.uuidListIncomplete);
         assertTrue(facts.manufacturerData);
         assertEquals("0300100F8F1FFB143D", facts.manufacturerHex);
+    }
+
+    @Test
+    public void inspect_recognizesDualUuidAdvertisement() {
+        OpenterfaceBleDeviceNames.AdvertFacts facts =
+                OpenterfaceBleDeviceNames.inspect(hex(DUAL_UUID_ADVERT));
+        assertTrue(facts.targetUuid);
+        assertTrue(facts.uuidListIncomplete);
+        assertFalse(facts.manufacturerData);
+        assertNull(facts.manufacturerHex);
+    }
+
+    @Test
+    public void inspect_recognizesSharedUuidOnlyAdvertisement() {
+        OpenterfaceBleDeviceNames.AdvertFacts facts =
+                OpenterfaceBleDeviceNames.inspect(hex(SHARED_ONLY_ADVERT));
+        assertTrue(facts.targetUuid);
+        assertFalse(facts.uuidListIncomplete);
+        assertFalse(facts.manufacturerData);
+        assertNull(facts.manufacturerHex);
+    }
+
+    @Test
+    public void inspect_ignoresOther128BitServiceUuids() {
+        assertFalse(OpenterfaceBleDeviceNames.inspect(hex(OTHER_SHARED_SLOT_ADVERT)).targetUuid);
+        // Length byte promises a 16-byte UUID but the array ends early: stop, don't read past it.
+        assertFalse(OpenterfaceBleDeviceNames.inspect(hex("020106110796")).targetUuid);
     }
 
     @Test

@@ -19,7 +19,9 @@ import com.openterface.keymod.PairingCodeManager;
 import com.polidea.rxandroidble2.RxBleClient;
 import com.polidea.rxandroidble2.RxBleConnection;
 import com.polidea.rxandroidble2.RxBleDevice;
+import com.polidea.rxandroidble2.RxBleDeviceServices;
 import com.polidea.rxandroidble2.exceptions.BleAlreadyConnectedException;
+import com.polidea.rxandroidble2.exceptions.BleCharacteristicNotFoundException;
 import com.polidea.rxandroidble2.exceptions.BleDisconnectedException;
 import com.polidea.rxandroidble2.scan.ScanSettings;
 
@@ -38,16 +40,23 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import io.reactivex.Observable;
+import io.reactivex.Single;
 import io.reactivex.disposables.CompositeDisposable;
 import io.reactivex.disposables.Disposable;
 
 public class BluetoothService extends Service {
     private static final String TAG = "BluetoothService";
     private static final String LOG_PREFIX = "[Bluetooth] ";
-    // The device exposes service 0xFFF0 with 0xFFF1 (notify) and 0xFFF2 (write); the service
-    // UUID itself is only needed for advertisement filtering (OpenterfaceBleDeviceNames).
-    private static final UUID WRITE_CHARACTERISTIC_UUID = UUID.fromString("0000fff2-0000-1000-8000-00805f9b34fb");
-    private static final UUID NOTIFY_CHARACTERISTIC_UUID = UUID.fromString("0000fff1-0000-1000-8000-00805f9b34fb");
+    // Shared Openterface KM BLE UUID family: <slot>-e3ec-4c1b-96b1-29195b8d5096.
+    // Hosts prefer the 128-bit service and fall back to the legacy WCH 0xFFF0 service
+    // until every host app ships the new UUIDs (migration stage P2).
+    static final UUID SERVICE_UUID = UUID.fromString("00000001-e3ec-4c1b-96b1-29195b8d5096");
+    static final UUID LEGACY_SERVICE_UUID = UUID.fromString("0000fff0-0000-1000-8000-00805f9b34fb");
+
+    static final UUID WRITE_CHARACTERISTIC_UUID = UUID.fromString("00000003-e3ec-4c1b-96b1-29195b8d5096");
+    static final UUID NOTIFY_CHARACTERISTIC_UUID = UUID.fromString("00000002-e3ec-4c1b-96b1-29195b8d5096");
+    static final UUID LEGACY_WRITE_CHARACTERISTIC_UUID = UUID.fromString("0000fff2-0000-1000-8000-00805f9b34fb");
+    static final UUID LEGACY_NOTIFY_CHARACTERISTIC_UUID = UUID.fromString("0000fff1-0000-1000-8000-00805f9b34fb");
     private static final long RECONNECT_DELAY_MS = 5000; // Reconnect delay: 5 seconds
     private static final long RSSI_POLL_INTERVAL_MS = 2000;
     private static final long RENAME_SCAN_TIMEOUT_MS = 15000; // Timeout for fresh scan after rename
@@ -249,7 +258,7 @@ public class BluetoothService extends Service {
 
         Log.i(TAG, LOG_PREFIX + "Starting BLE-Eth notification subscription for characteristic " + NOTIFY_CHARACTERISTIC_UUID);
 
-        bleEthNotifyDisposable = connection.setupNotification(NOTIFY_CHARACTERISTIC_UUID)
+        bleEthNotifyDisposable = setupNotificationWithFallback(connection)
             .flatMap(notificationObservable -> {
                 Log.v(TAG, LOG_PREFIX + "BLE-Eth notification setup successful, subscribing to observable");
                 return notificationObservable;
@@ -388,11 +397,51 @@ public class BluetoothService extends Service {
         startWriteCharacteristicDiscovery(connection, latch);
     }
 
+    /**
+     * Resolve the write characteristic, preferring the shared 128-bit UUID and falling back to
+     * the legacy 0xFFF2 characteristic when the firmware does not expose the new one.
+     * Only {@link BleCharacteristicNotFoundException} triggers the fallback; other failures
+     * (GATT busy, disconnect, permission errors) propagate unchanged.
+     */
+    static Single<BluetoothGattCharacteristic> getCharacteristicWithFallback(
+            @NonNull RxBleDeviceServices services) {
+        return services.getCharacteristic(WRITE_CHARACTERISTIC_UUID)
+                .onErrorResumeNext(error -> {
+                    if (error instanceof BleCharacteristicNotFoundException) {
+                        Log.w(TAG, LOG_PREFIX + "Write characteristic "
+                                + WRITE_CHARACTERISTIC_UUID
+                                + " not found, falling back to legacy "
+                                + LEGACY_WRITE_CHARACTERISTIC_UUID);
+                        return services.getCharacteristic(LEGACY_WRITE_CHARACTERISTIC_UUID);
+                    }
+                    return Single.<BluetoothGattCharacteristic>error(error);
+                });
+    }
+
+    /**
+     * Subscribe to TX notifications, preferring the shared 128-bit UUID and falling back to
+     * the legacy 0xFFF1 characteristic only when the new characteristic does not exist.
+     */
+    static Observable<Observable<byte[]>> setupNotificationWithFallback(
+            @NonNull RxBleConnection connection) {
+        return connection.setupNotification(NOTIFY_CHARACTERISTIC_UUID)
+                .onErrorResumeNext(error -> {
+                    if (error instanceof BleCharacteristicNotFoundException) {
+                        Log.w(TAG, LOG_PREFIX + "Notify characteristic "
+                                + NOTIFY_CHARACTERISTIC_UUID
+                                + " not found, falling back to legacy "
+                                + LEGACY_NOTIFY_CHARACTERISTIC_UUID);
+                        return connection.setupNotification(LEGACY_NOTIFY_CHARACTERISTIC_UUID);
+                    }
+                    return Observable.<Observable<byte[]>>error(error);
+                });
+    }
+
     /** Runs the single shared service discovery and releases every waiter when it settles. */
     private void startWriteCharacteristicDiscovery(@NonNull RxBleConnection connection,
                                                   @NonNull CountDownLatch latch) {
         connection.discoverServices()
-                .flatMap(services -> services.getCharacteristic(WRITE_CHARACTERISTIC_UUID))
+                .flatMap(BluetoothService::getCharacteristicWithFallback)
                 .subscribe(
                         characteristic -> {
                             synchronized (writeCharLock) {
@@ -740,7 +789,7 @@ public class BluetoothService extends Service {
         // It dispatches to BOTH the host lock parser AND BLE-Eth callbacks.
         // Without this, BLE-Eth won't receive any responses from the firmware.
         hostLockNotifyDisposable =
-                connection.setupNotification(NOTIFY_CHARACTERISTIC_UUID)
+                setupNotificationWithFallback(connection)
                         .flatMap(obs -> obs)
                         .subscribe(
                                 bytes -> {
