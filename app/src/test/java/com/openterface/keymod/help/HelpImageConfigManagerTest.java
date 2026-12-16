@@ -102,10 +102,11 @@ public class HelpImageConfigManagerTest {
     // =====================================================================
 
     @Test
-    public void getConfig_returnsNullWhenNoDiskOrNetwork() {
+    public void getConfig_returnsBundledConfigWhenNoDiskOrNetwork() {
         // No config on disk, no network (Robolectric can't reach real CDN)
+        // Should fall back to bundled config from assets
         HelpImageConfig config = manager.getConfig();
-        assertNull("Should return null when no config available", config);
+        assertNotNull("Should return bundled config from assets as fallback", config);
     }
 
     @Test

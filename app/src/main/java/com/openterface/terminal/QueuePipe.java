@@ -52,7 +52,14 @@ public class QueuePipe {
     public void close() {
         if (closed) return;
         closed = true;
-        signalEndOfStream();
+        // Clear the queue first to make room for the EOF sentinel
+        // This ensures a blocked writer can be unblocked
+        queue.clear();
+        try {
+            outputStream.close();
+        } catch (IOException e) {
+            // Ignore - we're closing anyway
+        }
     }
 
     public boolean isClosed() {
@@ -70,10 +77,15 @@ public class QueuePipe {
 
     /**
      * Push the EOF sentinel so any blocked reader unblocks and returns -1.
+     * Uses put() with timeout to ensure it succeeds even when queue is full.
      */
     public void signalEndOfStream() {
         try {
-            queue.offer(new byte[0]);
+            // Use offer with timeout to ensure we can push the sentinel even if queue is full
+            // This is critical for unblocking a writer that's blocked on a full queue
+            queue.offer(new byte[0], 1, TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
         } catch (Throwable ignored) {
         }
     }

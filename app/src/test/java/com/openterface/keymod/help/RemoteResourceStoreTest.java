@@ -52,7 +52,7 @@ public class RemoteResourceStoreTest {
     public void setUp() {
         context = RuntimeEnvironment.getApplication();
         store = RemoteResourceStore.getInstanceForTest(context, IMAGE_LIMIT, VIDEO_LIMIT);
-        rootDir = new File(context.getFilesDir(), "help_resources");
+        rootDir = new File(context.getCacheDir(), "help_resources");
         // Clean up before each test
         store.clearAll();
         store.awaitPendingForTest();

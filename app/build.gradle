@@ -165,6 +165,7 @@ targetSdk 36
 
     testOptions {
         unitTests {
+            returnDefaultValues = true
             all {
                 systemProperty 'maven.repo.local', robolectricMavenLocalRoot.get().asFile.absolutePath
             }

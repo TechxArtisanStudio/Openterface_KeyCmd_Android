@@ -24,7 +24,7 @@ public class LegacyPrefMappingTest {
             persisted.add(id.prefId());
             assertEquals(id, LayoutId.fromPref(id.prefId()));
         }
-        assertEquals(10, persisted.size());
+        assertEquals(15, persisted.size());
     }
 
     @Test
@@ -92,8 +92,8 @@ public class LegacyPrefMappingTest {
     @Test
     public void orderedFollowsPickerOrder() {
         LayoutId[] ordered = LayoutId.ordered();
-        assertEquals(10, ordered.length);
+        assertEquals(15, ordered.length);
         assertEquals(LayoutId.US, ordered[0]);
-        assertEquals(LayoutId.DK, ordered[9]);
+        assertEquals(LayoutId.CA, ordered[14]);
     }
 }

@@ -382,21 +382,38 @@ public class QueuePipeTest {
         out.write("a".getBytes());
         out.write("b".getBytes());
 
+        // Use a latch to ensure the writer thread has started and is blocked
+        CountDownLatch writerBlocked = new CountDownLatch(1);
+        CountDownLatch writerDone = new CountDownLatch(1);
+        AtomicReference<IOException> writeException = new AtomicReference<>();
+
         // Now write from a separate thread — this should block since queue is full
         Thread writer = new Thread(() -> {
             try {
+                // Signal that we're about to attempt the write
+                writerBlocked.countDown();
                 out.write("c".getBytes());
             } catch (IOException e) {
-                // Expected when pipe is closed
+                writeException.set(e);
+            } finally {
+                writerDone.countDown();
             }
         });
         writer.start();
 
-        // Give it time to block
-        Thread.sleep(200);
+        // Wait for writer to start and attempt the write (it will block on offer)
+        assertTrue("Writer didn't start in time", writerBlocked.await(2, TimeUnit.SECONDS));
+
+        // Give it a moment to actually block on the queue
+        Thread.sleep(300);
 
         // Close from another thread — should unblock writer
         smallPipe.close();
+
+        // Wait for writer to finish
+        assertTrue("Writer didn't finish", writerDone.await(2, TimeUnit.SECONDS));
+
+        // Wait for thread to fully terminate
         writer.join(1000);
 
         // Writer should have terminated
