@@ -731,7 +731,11 @@ public class TutorialOverlay extends FrameLayout {
         }
 
         helpImageView.setVisibility(View.VISIBLE);
-        Glide.with(getContext())
+        android.content.Context ctx = getContext();
+        if (ctx instanceof android.app.Activity && ((android.app.Activity) ctx).isDestroyed()) {
+            return;
+        }
+        Glide.with(ctx)
                 .load(posterUrl)
                 .diskCacheStrategy(DiskCacheStrategy.DATA)
                 .into(helpImageView);

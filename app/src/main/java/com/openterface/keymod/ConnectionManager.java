@@ -1157,5 +1157,4 @@ public class ConnectionManager {
     public boolean isInjectingMacro() {
         return isInjectingMacro;
     }
-    }
 }
