@@ -20,7 +20,8 @@ public class GamepadButtonKeyMappingTest {
 
     @Test
     public void normalize_orCombinesWhenMaskPartial() {
-        assertEquals(0x02, GamepadButtonKeyMapping.normalize(225, 0x01));
+        // HID 225 is Shift (bit 0x02), combined with existing mask 0x01 (Ctrl) = 0x03
+        assertEquals(0x03, GamepadButtonKeyMapping.normalize(225, 0x01));
     }
 
     @Test

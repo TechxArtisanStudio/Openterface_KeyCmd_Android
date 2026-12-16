@@ -20,8 +20,8 @@ import static org.junit.Assert.*;
  */
 public class ConsumerControlHidTransportTest {
 
-    /** CC_HEADER byte sum: 0x57+0xAB+0x00+0x03+0x04+0x02 = 177 = 0xB1 */
-    private static final int HEADER_SUM = 0xB1;
+    /** CC_HEADER byte sum: 0x57+0xAB+0x00+0x03+0x04+0x02 = 267 = 0x10B */
+    private static final int HEADER_SUM = 0x10B;
 
     /**
      * Compute expected checksum for a given usage code.
@@ -96,8 +96,8 @@ public class ConsumerControlHidTransportTest {
     public void buildPacketHex_release_allZeros() {
         assertEquals(expectedPacket(0x00),
                 ConsumerControlHidTransport.buildPacketHex(ConsumerControlHidTransport.USAGE_RELEASE));
-        // Explicit: header sum 0xB1 + 0 = 0xB1 → checksum = "B1"
-        assertEquals("57AB00030402000000" + "B1",
+        // Explicit: header sum 0x10B % 256 = 0x0B → checksum = "0B"
+        assertEquals("57AB00030402000000" + "0B",
                 ConsumerControlHidTransport.buildPacketHex(0x00));
     }
 

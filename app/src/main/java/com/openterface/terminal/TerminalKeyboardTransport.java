@@ -252,28 +252,37 @@ public class TerminalKeyboardTransport implements KeyboardTransport {
      * parameterize SS3 sequences.
      */
     private byte[] applyXtermModifier(byte[] seq, boolean ctrl, boolean shift) {
-        if (seq.length < 3 || seq[0] != 0x1B || seq[1] != '[') {
-            return seq;  // Not a CSI sequence (e.g. SS3 for F1-F4) — return unchanged
-        }
-
         int mod = 1;
         if (shift) mod += 2;
         if (ctrl)  mod += 4;
-        if (mod == 1) return seq;  // No modifiers — unchanged
+        if (mod == 1) return seq;  // No modifiers - unchanged
+
+        // Single-byte sequences (symbol keys like -, =, etc.)
+        // Generate ESC[1;<mod><symbol>
+        if (seq.length == 1) {
+            char symbol = (char) (seq[0] & 0xFF);
+            String result = "\u001B[1;" + mod + symbol;
+            return result.getBytes(StandardCharsets.US_ASCII);
+        }
+
+        // Multi-byte sequences must be CSI sequences (ESC[...)
+        if (seq.length < 3 || seq[0] != 0x1B || seq[1] != '[') {
+            return seq;  // Not a CSI sequence (e.g. SS3 for F1-F4) - return unchanged
+        }
 
         byte last = seq[seq.length - 1];
 
         if (last == '~') {
-            // CSI <params> ~  →  CSI <params> ; <mod> ~
-            // e.g. \e[5~ → \e[5;5~
+            // CSI <params> ~  ->  CSI <params> ; <mod> ~
+            // e.g. \e[5~ -> \e[5;5~
             String inner = new String(seq, 2, seq.length - 3, StandardCharsets.US_ASCII);
-            String result = "[" + inner + ";" + mod + "~";
+            String result = "\u001B[" + inner + ";" + mod + "~";
             return result.getBytes(StandardCharsets.US_ASCII);
         } else {
-            // CSI <letter>  →  CSI 1 ; <mod> <letter>
-            // e.g. \e[A → \e[1;5A
+            // CSI <letter>  ->  CSI 1 ; <mod> <letter>
+            // e.g. \e[A -> \e[1;5A
             char letter = (char) last;
-            String result = "[1;" + mod + letter;
+            String result = "\u001B[1;" + mod + letter;
             return result.getBytes(StandardCharsets.US_ASCII);
         }
     }
