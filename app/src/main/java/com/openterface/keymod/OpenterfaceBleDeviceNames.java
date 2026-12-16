@@ -11,38 +11,42 @@ import java.util.regex.Pattern;
 /**
  * Shared BLE advertisement matching for Openterface / KVM / KeyMod / KeyCmd devices.
  *
- * <p>Devices are accepted by advertised name or by the 16-bit service UUID 0xFFF0. The UUID
- * check is required after a rename: the user may pick any name, so the name pattern no longer
- * applies, but the firmware always advertises this service.
- *
- * <p><b>The UUID list is a temporary development stand-in and still needs product confirmation;
- * see {@link #SERVICE_UUIDS}.</b>
+ * <p>Devices are accepted by advertised name or by the Openterface KM service UUID family: the
+ * shared 128-bit service UUID is preferred, with the legacy WCH 16-bit service 0xFFF0 kept as a
+ * fallback while older firmware is still in the field. The UUID check is required after a rename:
+ * the user may pick any name, so the name pattern no longer applies, but the firmware always
+ * advertises its service UUID.
  */
 public final class OpenterfaceBleDeviceNames {
 
     private static final Pattern NAME_PATTERN = Pattern.compile("(?i)(openterface|kvm|keymod|keycmd).*");
 
+    /** Shared 128-bit service UUID: slot 1 of the Openterface KM UUID family. */
+    static final UUID SHARED_SERVICE_UUID =
+            UUID.fromString("00000001-e3ec-4c1b-96b1-29195b8d5096");
+    /** Legacy WCH rawpass service UUID, retained for P2 fallback until old hosts/firmware retire. */
+    static final UUID LEGACY_SERVICE_UUID =
+            UUID.fromString("0000fff0-0000-1000-8000-00805f9b34fb");
+
     /**
-     * Service UUIDs advertised by supported devices, in acceptance order. Future Openterface
-     * models can be added here without touching the scan or auto-reconnect code.
+     * Service UUIDs advertised by supported devices, in acceptance order: new shared UUID first,
+     * legacy 0xFFF0 fallback second. The shared family's fixed tail
+     * {@code e3ec-4c1b-96b1-29195b8d5096} identifies the Openterface KM product class.
      *
-     * <p><b>TEMPORARY: pending the final product UUID decision.</b> 0xFFF0 is the WCH SDK
-     * SimpleProfile default ({@code SIMPLEPROFILE_SERV_UUID} in the firmware's
-     * {@code gattprofile.h}) and is also the UUID registered by the firmware's {@code ble_usb}
-     * service ({@code ble_usb_service.c}). It is therefore <b>not</b> unique to Openterface
-     * hardware: any product built on the same WCH example profile advertises it. It is used here
-     * only so that a renamed device stays discoverable, because renaming rebuilds the
-     * advertisement but keeps these first 7 bytes (flags + UUID) intact
-     * ({@code Peripheral_UpdateAdvertData} in {@code peripheral.c}).
-     *
-     * <p>When the product UUID is finalized, update this array only; the scan, click and
-     * auto-reconnect call sites go through {@link #matchesServiceUuids(List)} and do not need
-     * to change. If the final rule stops using an advertised service UUID (e.g. a custom
-     * 128-bit UUID, Company ID or service data), replace the matching logic here as well.
+     * <p>During the P2 transition firmware broadcasts both services and hosts must accept both;
+     * 0xFFF0 alone is not unique to Openterface hardware (it is the WCH SDK default), so the
+     * advertisement heuristics in {@link #inspect(byte[])} still apply to legacy matches.
+     * The scan, click and auto-reconnect call sites all go through
+     * {@link #matchesServiceUuids(List)}, so only this array changes when the legacy service
+     * is retired in P3.
      */
     private static final UUID[] SERVICE_UUIDS = {
-            UUID.fromString("0000fff0-0000-1000-8000-00805f9b34fb"),
+            SHARED_SERVICE_UUID,
+            LEGACY_SERVICE_UUID,
     };
+
+    /** Shared service UUID in BLE over-the-air (little-endian) byte order. */
+    private static final byte[] SHARED_SERVICE_UUID_LE = toLittleEndianBytes(SHARED_SERVICE_UUID);
 
     private OpenterfaceBleDeviceNames() {}
 
@@ -50,7 +54,7 @@ public final class OpenterfaceBleDeviceNames {
         return sanitizedName != null && NAME_PATTERN.matcher(sanitizedName).matches();
     }
 
-    /** Primary 0xFFF0 service UUID; characteristics 0xFFF1 (notify) and 0xFFF2 (write) live under it. */
+    /** Shared 128-bit service UUID advertised by current firmware; legacy 0xFFF0 is the fallback. */
     public static UUID primaryServiceUuid() {
         return SERVICE_UUIDS[0];
     }
@@ -96,9 +100,12 @@ public final class OpenterfaceBleDeviceNames {
 
         public static final AdvertFacts EMPTY = new AdvertFacts(false, false, false, null);
 
-        /** 0xFFF0 was advertised (complete or incomplete 16-bit list). */
+        /** Shared 128-bit service UUID or legacy 0xFFF0 was advertised (complete or incomplete). */
         public final boolean targetUuid;
-        /** 0xFFF0 came from an incomplete list (AD type 0x02), which is what our firmware sends. */
+        /**
+         * The target UUID came from an incomplete list (AD type 0x02 for 16-bit or 0x06 for
+         * 128-bit), which is what our firmware sends for the legacy service.
+         */
         public final boolean uuidListIncomplete;
         /** Advertisement carries manufacturer specific data (AD type 0xFF). */
         public final boolean manufacturerData;
@@ -147,6 +154,16 @@ public final class OpenterfaceBleDeviceNames {
                         }
                     }
                 }
+            } else if (type == 0x06 || type == 0x07) {
+                // 128-bit service UUID lists, little-endian on the wire.
+                for (int p = i + 2; p + 16 <= end; p += 16) {
+                    if (matchesSharedServiceUuidLe(rawAdvertisement, p)) {
+                        targetUuid = true;
+                        if (type == 0x06) {
+                            incomplete = true;
+                        }
+                    }
+                }
             } else if (type == 0xFF) {
                 manufacturer = true;
                 if (manufacturerHex == null) {
@@ -156,6 +173,27 @@ public final class OpenterfaceBleDeviceNames {
             i = end;
         }
         return new AdvertFacts(targetUuid, incomplete, manufacturer, manufacturerHex);
+    }
+
+    /** Expands a UUID into the 16 little-endian bytes BLE uses for 128-bit UUIDs. */
+    private static byte[] toLittleEndianBytes(UUID uuid) {
+        long msb = uuid.getMostSignificantBits();
+        long lsb = uuid.getLeastSignificantBits();
+        byte[] bytes = new byte[16];
+        for (int i = 0; i < 8; i++) {
+            bytes[i] = (byte) (lsb >>> (8 * i));
+            bytes[8 + i] = (byte) (msb >>> (8 * i));
+        }
+        return bytes;
+    }
+
+    private static boolean matchesSharedServiceUuidLe(byte[] data, int offset) {
+        for (int i = 0; i < SHARED_SERVICE_UUID_LE.length; i++) {
+            if ((data[offset + i] & 0xFF) != (SHARED_SERVICE_UUID_LE[i] & 0xFF)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static String toHex(byte[] data, int from, int to) {

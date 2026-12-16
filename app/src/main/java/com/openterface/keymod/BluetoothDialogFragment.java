@@ -1123,8 +1123,8 @@ public class BluetoothDialogFragment extends DialogFragment {
         boolean nameMatch = OpenterfaceBleDeviceNames.matchesAdvertisedName(deviceName);
         boolean serviceUuidMatch = rec != null
                 && OpenterfaceBleDeviceNames.matchesServiceUuids(rec.getServiceUuids());
-        // 0xFFF0 is a weak signal on its own (WCH SimpleProfile default), so keep the raw facts
-        // around: shouldList decides with them once the list is rebuilt.
+        // Legacy 0xFFF0 is a weak signal on its own (WCH SimpleProfile default), so keep the raw
+        // facts around: shouldList decides with them once the list is rebuilt.
         OpenterfaceBleDeviceNames.AdvertFacts facts =
                 OpenterfaceBleDeviceNames.inspect(rec == null ? null : rec.getBytes());
         boolean knownMac = getCm().isKnownBleMac(deviceAddress);
