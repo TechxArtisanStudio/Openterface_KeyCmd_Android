@@ -29,6 +29,8 @@ public class MacrosManager {
     private static final String KEY_MACROS_LIST = "macros_list";
     private static final String KEY_RECORDING = "is_recording";
     private static final String KEY_PLAYING = "is_playing";
+    private static final int MIN_SAFE_INTERVAL_MS = 100;  // BLE 链路最低安全间隔
+    private static final int KEY_HOLD_TIME_MS = 80;       // 按键按住时间
     private static volatile MacrosManager instance;
 
     private final SharedPreferences prefs;
@@ -38,6 +40,7 @@ public class MacrosManager {
     private boolean isRecording;
     private volatile boolean isPlaying;
     private MacrosListener listener;
+    private MacroTimelineScheduler currentScheduler;  // 当前执行的调度器
 
     // Background single-thread executor for macro playback to avoid blocking the main thread
     private static final ExecutorService MACRO_PLAYBACK_EXECUTOR =
@@ -172,7 +175,13 @@ public class MacrosManager {
     }
 
     /**
-     * Play back a macro
+     * Play back a macro using the timeline scheduler.
+     *
+     * Phase 1 fix:
+     * - Uses MacroTimelineScheduler instead of recursive Handler chain
+     * - Enforces minimum safe interval between down events
+     * - Forces all-keys-up release at the end (prevents stuck keys)
+     * - Sets injection flag on ConnectionManager to prevent recording loops
      */
     public void playMacro(Macro macro, ConnectionManager connectionManager) {
         if (isPlaying) {
@@ -188,16 +197,126 @@ public class MacrosManager {
             return;
         }
 
+        if (macro == null || macro.keyEvents == null || macro.keyEvents.isEmpty()) {
+            Log.w(TAG, "Cannot play empty macro");
+            return;
+        }
+
         isPlaying = true;
         prefs.edit().putBoolean(KEY_PLAYING, true).apply();
-        Log.v(TAG, "Playing macro: " + macro.name + " (" + macro.keyEvents.size() + " events)");
+        Log.v(TAG, "Playing macro: " + macro.name + " with " + macro.keyEvents.size() + " events");
 
         if (listener != null) {
             listener.onPlaybackStarted(macro);
         }
 
-        // Dispatch the entire playback loop to a background thread
-        MACRO_PLAYBACK_EXECUTOR.execute(() -> runMacroPlayback(macro, connectionManager));
+        // Set injection flag to prevent recording loops
+        if (connectionManager != null) {
+            connectionManager.setInjectingMacro(true);
+        }
+
+        // Wait for connection to be ready before starting
+        waitForConnectionReady(connectionManager, () -> {
+            // Expand macro to timeline (down/up events)
+            List<MacroTimelineScheduler.ScheduledEvent> timeline;
+
+            if (macro.hasOverlap()) {
+                // Phase 2: Use overlap-aware expansion
+                timeline = MacroTimelineScheduler.expandWithOverlap(macro, KEY_HOLD_TIME_MS);
+                Log.v(TAG, "Expanded timeline with overlap: " + timeline.size() + " events, overlap="
+                        + macro.overlapFrames + "F, holdAfter=" + macro.holdAfterNextDownFrames + "F");
+                // Skip enforceMinGap for overlap events — overlap intentionally places down events
+                // closer than MIN_SAFE_INTERVAL_MS (e.g., 2 frames = 33ms < 100ms)
+            } else {
+                // Phase 1: Sequential expansion with min gap enforcement
+                timeline = MacroTimelineScheduler.expandMacroToTimeline(macro, KEY_HOLD_TIME_MS);
+                int safeInterval = getSafeIntervalMs(macro.intervalMs);
+                timeline = MacroTimelineScheduler.enforceMinGap(timeline, safeInterval);
+                Log.v(TAG, "Expanded timeline: " + timeline.size() + " events, safe interval: " + safeInterval + "ms");
+            }
+
+            // Create and execute scheduler
+            currentScheduler = new MacroTimelineScheduler();
+            currentScheduler.setListener(new MacroTimelineScheduler.MacroSchedulerListener() {
+                @Override
+                public void onEventExecuted(MacroTimelineScheduler.ScheduledEvent event, int index, int total) {
+                    Log.v(TAG, "Macro event " + (index + 1) + "/" + total + ": " + event);
+                }
+
+                @Override
+                public void onComplete() {
+                    Log.v(TAG, "Macro playback complete: " + macro.name);
+                    isPlaying = false;
+                    currentScheduler = null;
+                    prefs.edit().putBoolean(KEY_PLAYING, false).apply();
+
+                    // Clear injection flag
+                    if (connectionManager != null) {
+                        connectionManager.setInjectingMacro(false);
+                    }
+
+                    if (listener != null) {
+                        listener.onPlaybackComplete(macro);
+                    }
+                }
+
+                @Override
+                public void onError(String error) {
+                    Log.w(TAG, "Macro playback error: " + error);
+                    isPlaying = false;
+                    currentScheduler = null;
+                    prefs.edit().putBoolean(KEY_PLAYING, false).apply();
+
+                    // Clear injection flag
+                    if (connectionManager != null) {
+                        connectionManager.setInjectingMacro(false);
+                    }
+                }
+            });
+
+            currentScheduler.execute(timeline, connectionManager);
+        }, 300);  // Wait up to 300ms for connection
+    }
+
+    /**
+     * Get safe interval based on user setting, with minimum floor.
+     * Prevents down-down events from being too close (BLE reliability).
+     */
+    private int getSafeIntervalMs(int userInterval) {
+        return Math.max(userInterval, MIN_SAFE_INTERVAL_MS);
+    }
+
+    /**
+     * Wait for connection to be ready before starting macro playback.
+     * Polls every 50ms up to timeoutMs.
+     */
+    private void waitForConnectionReady(ConnectionManager cm, Runnable onReady, int timeoutMs) {
+        if (cm != null && cm.isConnected()) {
+            onReady.run();
+            return;
+        }
+
+        Handler handler = new Handler(Looper.getMainLooper());
+        long start = android.os.SystemClock.elapsedRealtime();
+
+        Runnable poll = new Runnable() {
+            @Override
+            public void run() {
+                if (cm != null && cm.isConnected()) {
+                    onReady.run();
+                } else if (android.os.SystemClock.elapsedRealtime() - start < timeoutMs) {
+                    handler.postDelayed(this, 50);
+                } else {
+                    Log.w(TAG, "Connection not ready after " + timeoutMs + "ms, aborting macro");
+                    isPlaying = false;
+                    prefs.edit().putBoolean(KEY_PLAYING, false).apply();
+                    if (cm != null) {
+                        cm.setInjectingMacro(false);
+                    }
+                }
+            }
+        };
+        handler.post(poll);
     }
 
     /**
@@ -291,7 +410,19 @@ public class MacrosManager {
     public void stopPlayback() {
         isPlaying = false;
         prefs.edit().putBoolean(KEY_PLAYING, false).apply();
+
+        // Cancel current scheduler and force release all keys
+        if (currentScheduler != null) {
+            currentScheduler.cancel();
+            currentScheduler.forceReleaseAll();
+            currentScheduler = null;
+        }
+
         Log.v(TAG, "Stopped macro playback");
+
+        if (listener != null) {
+            listener.onPlaybackStopped();
+        }
     }
 
     /**
@@ -367,6 +498,28 @@ public class MacrosManager {
                              int repeatCount,
                              long repeatIntervalSeconds,
                              List<KeyEvent> events) {
+        return createMacro(name, data, intervalMs, isScheduled, scheduledAtMillis,
+                repeatCount, repeatIntervalSeconds, events, 0, 0, 0);
+    }
+
+    /**
+     * Create a new macro with overlap timing parameters (Phase 2).
+     *
+     * @param overlapFrames           Frames of overlap between consecutive keys (0 = disabled)
+     * @param holdAfterNextDownFrames Extra frames to hold prev key after next is pressed
+     * @param gapFrames               Minimum gap frames between independent action groups
+     */
+    public Macro createMacro(String name,
+                             String data,
+                             int intervalMs,
+                             boolean isScheduled,
+                             long scheduledAtMillis,
+                             int repeatCount,
+                             long repeatIntervalSeconds,
+                             List<KeyEvent> events,
+                             int overlapFrames,
+                             int holdAfterNextDownFrames,
+                             int gapFrames) {
         Macro macro = new Macro();
         macro.id = System.currentTimeMillis();
         macro.name = name;
@@ -379,6 +532,9 @@ public class MacrosManager {
         macro.repeatIntervalSeconds = repeatIntervalSeconds;
         macro.keyEvents = events != null ? new ArrayList<>(events) : new ArrayList<>();
         macro.duration = macro.keyEvents.isEmpty() ? 0 : macro.keyEvents.get(macro.keyEvents.size() - 1).timestamp;
+        macro.overlapFrames = overlapFrames;
+        macro.holdAfterNextDownFrames = holdAfterNextDownFrames;
+        macro.gapFrames = gapFrames;
 
         macros.add(macro);
         saveMacros();
@@ -404,6 +560,25 @@ public class MacrosManager {
                                int repeatCount,
                                long repeatIntervalSeconds,
                                List<KeyEvent> events) {
+        return updateMacro(macroId, name, data, intervalMs, isScheduled, scheduledAtMillis,
+                repeatCount, repeatIntervalSeconds, events, 0, 0, 0);
+    }
+
+    /**
+     * Update all editor fields including overlap timing (Phase 2).
+     */
+    public boolean updateMacro(long macroId,
+                               String name,
+                               String data,
+                               int intervalMs,
+                               boolean isScheduled,
+                               long scheduledAtMillis,
+                               int repeatCount,
+                               long repeatIntervalSeconds,
+                               List<KeyEvent> events,
+                               int overlapFrames,
+                               int holdAfterNextDownFrames,
+                               int gapFrames) {
         if (name == null || name.trim().isEmpty() || events == null) {
             return false;
         }
@@ -419,6 +594,9 @@ public class MacrosManager {
                 macro.repeatIntervalSeconds = repeatIntervalSeconds;
                 macro.keyEvents = new ArrayList<>(events);
                 macro.duration = macro.keyEvents.isEmpty() ? 0 : macro.keyEvents.get(macro.keyEvents.size() - 1).timestamp;
+                macro.overlapFrames = overlapFrames;
+                macro.holdAfterNextDownFrames = holdAfterNextDownFrames;
+                macro.gapFrames = gapFrames;
                 saveMacros();
                 return true;
             }
@@ -548,6 +726,12 @@ public class MacrosManager {
         public long duration;
         public List<KeyEvent> keyEvents;
 
+        // Phase 2: Overlap timing parameters (in frames at 60fps, 1 frame ≈ 16.667ms)
+        // All default to 0 = disabled (backward compatible with Phase 1 behavior)
+        public int overlapFrames = 0;        // How many frames the next key's down precedes the previous key's up
+        public int holdAfterNextDownFrames = 0; // Extra frames to hold prev key after next key is pressed
+        public int gapFrames = 0;            // Minimum gap (in frames) between independent action groups
+
         public Macro() {}
 
         public int getKeyCount() {
@@ -559,12 +743,20 @@ public class MacrosManager {
             long millis = duration % 1000;
             return String.format("%d.%03ds", seconds, millis);
         }
+
+        /**
+         * Check if overlap timing is enabled.
+         */
+        public boolean hasOverlap() {
+            return overlapFrames > 0;
+        }
     }
 
     public static class KeyEvent {
         public int keyCode;
         public int modifiers;
         public long timestamp;
+        public String action;  // "down" | "up" | "tap" (null = "tap" for backward compatibility)
 
         public KeyEvent() {}
 
@@ -572,6 +764,35 @@ public class MacrosManager {
             this.keyCode = keyCode;
             this.modifiers = modifiers;
             this.timestamp = timestamp;
+            this.action = "tap";  // Default for backward compatibility
+        }
+
+        public KeyEvent(int keyCode, int modifiers, long timestamp, String action) {
+            this.keyCode = keyCode;
+            this.modifiers = modifiers;
+            this.timestamp = timestamp;
+            this.action = action;
+        }
+
+        /**
+         * Check if this is a down event
+         */
+        public boolean isDown() {
+            return "down".equals(action);
+        }
+
+        /**
+         * Check if this is an up event
+         */
+        public boolean isUp() {
+            return "up".equals(action);
+        }
+
+        /**
+         * Check if this is a tap event (down + up combined)
+         */
+        public boolean isTap() {
+            return action == null || "tap".equals(action);
         }
     }
 }

@@ -36,6 +36,7 @@ public final class GamepadDynamicLayoutRegistry {
         DRAWERS.put(GamepadLayoutPresetConstants.MODULE_TYPE_MOUSE_BUTTON, GamepadView::drawDynamicMouseButtonModule);
         DRAWERS.put(GamepadLayoutPresetConstants.MODULE_TYPE_SHOULDER, GamepadView::drawDynamicShoulderOrTriggerModule);
         DRAWERS.put(GamepadLayoutPresetConstants.MODULE_TYPE_TRIGGER, GamepadView::drawDynamicShoulderOrTriggerModule);
+        DRAWERS.put(GamepadLayoutPresetConstants.MODULE_TYPE_MACRO, GamepadView::drawDynamicMacroModule);
     }
 
     public static void drawSortedModules(

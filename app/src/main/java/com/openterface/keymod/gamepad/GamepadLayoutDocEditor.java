@@ -232,6 +232,52 @@ public final class GamepadLayoutDocEditor {
     }
 
     /**
+     * Adds a MACRO module that triggers a macro when pressed.
+     * @param doc The layout document
+     * @param macroId The ID of the macro to trigger (from MacrosManager.Macro.id)
+     * @param triggerMode "tap", "long", or "combo"
+     * @param comboKey HID key code for combo mode (ignored if not combo mode)
+     */
+    public static void addMacroModule(GamepadLayoutPresetDocument doc, long macroId,
+                                       String triggerMode, Integer comboKey) {
+        if (doc == null || doc.modules == null) {
+            return;
+        }
+        int count = countMacroModules(doc);
+        if (count >= GamepadLayoutPresetConstants.MAX_MACRO_MODULES) {
+            return;
+        }
+        GamepadLayoutPresetDocument.GamepadModule m = new GamepadLayoutPresetDocument.GamepadModule();
+        m.id = GamepadLayoutDocumentStore.nextMacroModuleId(doc);
+        m.type = GamepadLayoutPresetConstants.MODULE_TYPE_MACRO;
+        m.zIndex = nextZ(doc);
+        m.scale = 1.0f;
+        // Position macro modules in a grid pattern
+        float ax = 0.5f + 0.08f * (count % 4) - 0.12f;
+        float ay = 0.7f + 0.08f * (count / 4);
+        m.anchorX = Math.max(0.1f, Math.min(0.9f, ax));
+        m.anchorY = Math.max(0.12f, Math.min(0.82f, ay));
+        m.macroId = macroId;
+        m.macroTriggerMode = triggerMode != null ? triggerMode : "tap";
+        m.macroComboKey = comboKey;
+        m.displayLabel = "M" + (count + 1);
+        doc.modules.add(m);
+    }
+
+    public static int countMacroModules(@Nullable GamepadLayoutPresetDocument doc) {
+        if (doc == null || doc.modules == null) {
+            return 0;
+        }
+        int n = 0;
+        for (GamepadLayoutPresetDocument.GamepadModule m : doc.modules) {
+            if (m != null && GamepadLayoutPresetConstants.MODULE_TYPE_MACRO.equals(m.type)) {
+                n++;
+            }
+        }
+        return n;
+    }
+
+    /**
      * When a touchpad is first added, bundle left + right only (no middle by default).
      * Fills in either side if missing so re-imported layouts can self-heal missing halves.
      */

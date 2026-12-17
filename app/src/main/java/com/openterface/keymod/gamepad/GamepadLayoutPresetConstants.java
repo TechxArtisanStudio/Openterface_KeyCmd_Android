@@ -189,6 +189,12 @@ public final class GamepadLayoutPresetConstants {
      * for UI copy / future analog simulation.
      */
     public static final String MODULE_TYPE_TRIGGER = "TRIGGER";
+    /**
+     * Macro module: triggers a macro playback when pressed. Uses {@code macroId} to reference
+     * the macro in MacrosManager. Supports tap, long-press, and combination triggers.
+     * Phase 3 of macro system enhancement.
+     */
+    public static final String MODULE_TYPE_MACRO = "MACRO";
 
     public static final String MOUSE_BTN_LEFT_ID = "mouse_btn_l";
     public static final String MOUSE_BTN_MIDDLE_ID = "mouse_btn_m";
@@ -205,6 +211,8 @@ public final class GamepadLayoutPresetConstants {
     public static final int MAX_MOUSE_BUTTON_MODULES = 24;
     public static final int MAX_SHOULDER_MODULES = 2;
     public static final int MAX_TRIGGER_MODULES = 2;
+    /** Phase 3: Maximum number of MACRO modules per layout. */
+    public static final int MAX_MACRO_MODULES = 8;
 
     public static final String DEFAULT_PRESET_ID = "preset_default";
 
@@ -274,6 +282,18 @@ public final class GamepadLayoutPresetConstants {
             return false;
         }
         String suffix = id.substring(MOUSE_BTN_COPY_ID_PREFIX.length());
+        return !suffix.isEmpty() && suffix.matches("[0-9]+");
+    }
+
+    /** Phase 3: Prefix for auto-generated MACRO module ids. */
+    public static final String MACRO_MODULE_ID_PREFIX = "macro_";
+
+    /** {@code true} for ids {@code macro_}<em>n</em> with positive integer {@code n}. */
+    public static boolean isMacroModuleId(@Nullable String id) {
+        if (id == null || !id.startsWith(MACRO_MODULE_ID_PREFIX)) {
+            return false;
+        }
+        String suffix = id.substring(MACRO_MODULE_ID_PREFIX.length());
         return !suffix.isEmpty() && suffix.matches("[0-9]+");
     }
 

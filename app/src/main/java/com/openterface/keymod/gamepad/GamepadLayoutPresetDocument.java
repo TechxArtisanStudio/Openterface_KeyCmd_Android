@@ -323,6 +323,22 @@ public class GamepadLayoutPresetDocument {
         /** SCROLL_STRIP only: when {@code true}, flip vertical wheel sign vs finger motion. */
         @Nullable public Boolean scrollStripInvertY;
         /**
+         * MACRO: ID of the macro to trigger (references MacrosManager.Macro.id).
+         * When this module is pressed, the specified macro is played back.
+         * Phase 3 of macro system enhancement.
+         */
+        @Nullable public Long macroId;
+        /**
+         * MACRO: trigger mode - how the macro is activated.
+         * null or "tap" = trigger on press; "long" = trigger on long press; "combo" = trigger with combination.
+         */
+        @Nullable public String macroTriggerMode;
+        /**
+         * MACRO: for "combo" trigger mode, the HID key that must be held while pressing this module.
+         * Only used when macroTriggerMode is "combo".
+         */
+        @Nullable public Integer macroComboKey;
+        /**
          * Optional per-module accent (ARGB). Null = theme default for sticks/D-pad and template colors for face
          * buttons; see {@link GamepadModuleAccent}.
          */
@@ -482,6 +498,7 @@ public class GamepadLayoutPresetDocument {
         int scrollStripCount = 0;
         int shoulderCount = 0;
         int triggerCount = 0;
+        int macroCount = 0;
         Set<String> seenModuleIds = new HashSet<>();
         for (GamepadModule m : d.modules) {
             if (m == null || m.id == null || m.type == null) {
@@ -761,6 +778,22 @@ public class GamepadLayoutPresetDocument {
                         && !GamepadLayoutPresetConstants.isAllowedTriggerVariant(m.triggerVariant.trim())) {
                     throw new IllegalArgumentException("Module " + m.id + ": invalid triggerVariant");
                 }
+            } else if (GamepadLayoutPresetConstants.MODULE_TYPE_MACRO.equals(m.type)) {
+                macroCount++;
+                if (m.macroId == null) {
+                    throw new IllegalArgumentException("Module " + m.id + ": MACRO needs macroId");
+                }
+                // Validate trigger mode if specified
+                if (m.macroTriggerMode != null && !m.macroTriggerMode.trim().isEmpty()) {
+                    String mode = m.macroTriggerMode.trim();
+                    if (!"tap".equals(mode) && !"long".equals(mode) && !"combo".equals(mode)) {
+                        throw new IllegalArgumentException("Module " + m.id + ": invalid macroTriggerMode '" + mode + "'");
+                    }
+                    // combo mode requires macroComboKey
+                    if ("combo".equals(mode) && m.macroComboKey == null) {
+                        throw new IllegalArgumentException("Module " + m.id + ": combo trigger requires macroComboKey");
+                    }
+                }
             } else {
                 throw new IllegalArgumentException("Unknown module type: " + m.type);
             }
@@ -789,6 +822,10 @@ public class GamepadLayoutPresetDocument {
         if (triggerCount > GamepadLayoutPresetConstants.MAX_TRIGGER_MODULES) {
             throw new IllegalArgumentException("Too many TRIGGER modules (max "
                     + GamepadLayoutPresetConstants.MAX_TRIGGER_MODULES + ")");
+        }
+        if (macroCount > GamepadLayoutPresetConstants.MAX_MACRO_MODULES) {
+            throw new IllegalArgumentException("Too many MACRO modules (max "
+                    + GamepadLayoutPresetConstants.MAX_MACRO_MODULES + ")");
         }
     }
 

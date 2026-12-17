@@ -56,6 +56,8 @@ import android.widget.CompoundButton;
 import android.widget.LinearLayout;
 import android.widget.GridLayout;
 import android.widget.RadioGroup;
+import android.widget.Spinner;
+import android.widget.ArrayAdapter;
 import androidx.core.widget.NestedScrollView;
 import android.widget.SeekBar;
 import android.widget.TextView;
@@ -103,6 +105,7 @@ import com.openterface.keymod.R;
 import com.openterface.keymod.MainActivity;
 import com.openterface.keymod.ThemeManager;
 import com.openterface.keymod.ConnectionManager;
+import com.openterface.keymod.MacrosManager;
 import com.openterface.keymod.GamepadConfigManager;
 import com.openterface.keymod.GamepadLayout;
 import com.openterface.keymod.GamepadView;
@@ -119,6 +122,7 @@ import com.openterface.keymod.gamepad.GamepadLayoutPresetConstants;
 import com.openterface.keymod.gamepad.GamepadLayoutPresetDocument;
 import com.openterface.keymod.gamepad.GamepadLayoutPresetRepository;
 import com.openterface.keymod.gamepad.GamepadLayoutPresetSnapshotBuilder;
+import com.openterface.keymod.gamepad.GamepadMacroTrigger;
 import com.openterface.keymod.gamepad.GamepadModuleAccent;
 import com.openterface.keymod.gamepad.GamepadPreferenceKeys;
 import com.openterface.keymod.gamepad.GamepadPresetExportCreator;
@@ -252,6 +256,8 @@ public class GamepadFragment extends Fragment {
 
     private GamepadLayoutPresetDocument layoutDoc;
     private final Map<String, Boolean> faceButtonPressed = new HashMap<>();
+    /** Phase 3: Handles macro triggering from MACRO modules. */
+    private GamepadMacroTrigger gamepadMacroTrigger;
     /** Latched keyboard keys from hold-lock gesture (module id). */
     private final Set<String> keyboardHoldLockedModuleIds = new HashSet<>();
     /** Latched turbo (continuous fire) for module native output or key_turbo override (module id). */
@@ -433,6 +439,21 @@ public class GamepadFragment extends Fragment {
         loadSavedSensitivity();
         layoutDoc = GamepadLayoutDocumentStore.loadOrCreate(requireContext());
         syncFieldsFromLayoutDoc();
+
+        // Phase 3: Initialize macro trigger handler
+        try {
+            MainActivity ma = (MainActivity) getActivity();
+            if (ma != null) {
+                MacrosManager macrosManager = MacrosManager.getInstance(requireContext());
+                ConnectionManager connectionManager = ma.getConnectionManager();
+                if (macrosManager != null && connectionManager != null) {
+                    gamepadMacroTrigger = new GamepadMacroTrigger(macrosManager, connectionManager);
+                }
+            }
+        } catch (Exception e) {
+            Log.e(TAG, "Failed to initialize GamepadMacroTrigger", e);
+            gamepadMacroTrigger = null;
+        }
 
         gamepadView = view.findViewById(R.id.gamepad_view);
         currentLayout = GamepadLayout.SIMPLE;
@@ -894,6 +915,16 @@ public class GamepadFragment extends Fragment {
                 sendMouseClick(hid, true);
                 return;
             }
+            // Phase 3: Check if this is a MACRO module
+            GamepadLayoutPresetDocument.GamepadModule module = findModuleById(buttonId);
+            if (module != null && GamepadMacroTrigger.isMacroModule(module) && gamepadMacroTrigger != null) {
+                try {
+                    gamepadMacroTrigger.onModuleDown(module, SystemClock.uptimeMillis());
+                } catch (Exception e) {
+                    Log.e(TAG, "Error in macro module down", e);
+                }
+                return;
+            }
             if (keyCode == 1001 || keyCode == 1002) {
                 return;
             }
@@ -945,6 +976,16 @@ public class GamepadFragment extends Fragment {
                 int hid = semanticMouseButtonToHidMask(mouseBtn);
                 gamepadMouseButtonFingerHoldRemoveHidMask(hid);
                 sendMouseClick(hid, false);
+                return;
+            }
+            // Phase 3: Check if this is a MACRO module
+            GamepadLayoutPresetDocument.GamepadModule module = findModuleById(buttonId);
+            if (module != null && GamepadMacroTrigger.isMacroModule(module) && gamepadMacroTrigger != null) {
+                try {
+                    gamepadMacroTrigger.onModuleUp(module, SystemClock.uptimeMillis());
+                } catch (Exception e) {
+                    Log.e(TAG, "Error in macro module up", e);
+                }
                 return;
             }
             if (isPresetKeyboardHoldToggleId(buttonId)) {
@@ -2280,18 +2321,121 @@ public class GamepadFragment extends Fragment {
                         getString(R.string.gamepad_add_scroll_strip),
                         getString(R.string.gamepad_add_dpad_cross_left),
                         getString(R.string.gamepad_add_extra_button),
+                        getString(R.string.gamepad_add_macro),
                 }, (d, which) -> {
                     if (which == 0) {
                         GamepadLayoutDocEditor.addTouchpad(layoutDoc);
+                        applyLayoutDocFromMemory();
                     } else if (which == 1) {
                         GamepadLayoutDocEditor.addScrollStrip(layoutDoc);
+                        applyLayoutDocFromMemory();
                     } else if (which == 2) {
                         GamepadLayoutDocEditor.addLeftDpadStickModule(layoutDoc);
-                    } else {
+                        applyLayoutDocFromMemory();
+                    } else if (which == 3) {
                         GamepadLayoutDocEditor.addButton(layoutDoc);
+                        applyLayoutDocFromMemory();
+                    } else if (which == 4) {
+                        showAddMacroModuleDialog();
                     }
-                    applyLayoutDocFromMemory();
                 })
+                .show();
+    }
+
+    private void showAddMacroModuleDialog() {
+        if (layoutDoc == null) {
+            return;
+        }
+
+        // Check if we've reached the macro module limit
+        int currentMacroCount = GamepadLayoutDocEditor.countMacroModules(layoutDoc);
+        if (currentMacroCount >= GamepadLayoutPresetConstants.MAX_MACRO_MODULES) {
+            Toast.makeText(requireContext(),
+                    "Maximum " + GamepadLayoutPresetConstants.MAX_MACRO_MODULES + " macro modules allowed",
+                    Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        // Get available macros
+        MacrosManager macrosManager = MacrosManager.getInstance(requireContext());
+        List<MacrosManager.Macro> macros = macrosManager.getAllMacros();
+
+        if (macros.isEmpty()) {
+            Toast.makeText(requireContext(),
+                    R.string.gamepad_macro_no_macros,
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
+
+        // Build macro name array for selection
+        String[] macroNames = new String[macros.size()];
+        for (int i = 0; i < macros.size(); i++) {
+            macroNames[i] = macros.get(i).name;
+        }
+
+        // Create dialog for macro selection and configuration
+        View dialogView = LayoutInflater.from(requireContext())
+                .inflate(R.layout.dialog_add_macro_module, null);
+
+        Spinner macroSpinner = dialogView.findViewById(R.id.macro_spinner);
+        RadioGroup triggerModeGroup = dialogView.findViewById(R.id.trigger_mode_group);
+        EditText comboKeyInput = dialogView.findViewById(R.id.combo_key_input);
+        TextView comboKeyLabel = dialogView.findViewById(R.id.combo_key_label);
+
+        // Setup spinner
+        ArrayAdapter<String> adapter = new ArrayAdapter<>(
+                requireContext(),
+                android.R.layout.simple_spinner_item,
+                macroNames
+        );
+        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        macroSpinner.setAdapter(adapter);
+
+        // Show/hide combo key input based on trigger mode
+        triggerModeGroup.setOnCheckedChangeListener((group, checkedId) -> {
+            boolean isCombo = checkedId == R.id.radio_combo;
+            comboKeyInput.setVisibility(isCombo ? View.VISIBLE : View.GONE);
+            comboKeyLabel.setVisibility(isCombo ? View.VISIBLE : View.GONE);
+        });
+
+        new MaterialAlertDialogBuilder(requireContext())
+                .setTitle(R.string.gamepad_macro_config_title)
+                .setView(dialogView)
+                .setPositiveButton(android.R.string.ok, (dialog, which) -> {
+                    int selectedMacroIndex = macroSpinner.getSelectedItemPosition();
+                    if (selectedMacroIndex < 0 || selectedMacroIndex >= macros.size()) {
+                        return;
+                    }
+
+                    long macroId = macros.get(selectedMacroIndex).id;
+                    String triggerMode = "tap";
+                    Integer comboKey = null;
+
+                    int checkedId = triggerModeGroup.getCheckedRadioButtonId();
+                    if (checkedId == R.id.radio_long) {
+                        triggerMode = "long";
+                    } else if (checkedId == R.id.radio_combo) {
+                        triggerMode = "combo";
+                        String comboKeyStr = comboKeyInput.getText().toString().trim();
+                        if (!comboKeyStr.isEmpty()) {
+                            try {
+                                comboKey = Integer.parseInt(comboKeyStr);
+                            } catch (NumberFormatException e) {
+                                Toast.makeText(requireContext(),
+                                        "Invalid combo key code",
+                                        Toast.LENGTH_SHORT).show();
+                                return;
+                            }
+                        }
+                    }
+
+                    GamepadLayoutDocEditor.addMacroModule(layoutDoc, macroId, triggerMode, comboKey);
+                    applyLayoutDocFromMemory();
+                    Toast.makeText(requireContext(),
+                            "Macro module added",
+                            Toast.LENGTH_SHORT).show();
+                })
+                .setNegativeButton(android.R.string.cancel, null)
                 .show();
     }
 

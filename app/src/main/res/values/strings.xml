@@ -1176,6 +1176,7 @@ by TechxArtisan</string>
     <string name="gamepad_add_extra_button">Button</string>
     <string name="gamepad_add_touchpad">Touchpad</string>
     <string name="gamepad_add_scroll_strip">Scroll strip (mouse wheel)</string>
+    <string name="gamepad_add_macro">Macro trigger</string>
     <!-- Left-thumb slot only: adds cross D-pad by default; open Configure control for stick / split D-pad / pointer modes. -->
     <string name="gamepad_add_dpad_cross_left">D-Pad / Stick</string>
     <string name="gamepad_component_scroll_strip">Scroll strip</string>
@@ -1191,6 +1192,14 @@ by TechxArtisan</string>
     <string name="gamepad_mouse_btn_module_size_title">Mouse button size</string>
     <string name="gamepad_mouse_btn_size_pct">Size (%)</string>
     <string name="gamepad_touchpad_size_title">Touchpad size</string>
+    <string name="gamepad_macro_config_title">Configure macro trigger</string>
+    <string name="gamepad_macro_select">Select macro</string>
+    <string name="gamepad_macro_trigger_mode">Trigger mode</string>
+    <string name="gamepad_macro_trigger_tap">Tap (press to trigger)</string>
+    <string name="gamepad_macro_trigger_long">Long press (hold 0.5s)</string>
+    <string name="gamepad_macro_trigger_combo">Combo (hold key + press)</string>
+    <string name="gamepad_macro_combo_key">Combo key (HID code)</string>
+    <string name="gamepad_macro_no_macros">No macros available. Create one in the Macros section first.</string>
     <string name="gamepad_touchpad_width_pct">Width (%)</string>
     <string name="gamepad_touchpad_height_pct">Height (%)</string>
     <string name="gamepad_menu_touchpad_color">Touchpad color…</string>

@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "kb": {
+      "type": "http",
+      "url": "https://kb.techxartisan.com/api/mcp",
+      "headers": {
+        "Authorization": "Bearer 40c4638f-76b3-485d-89e4-f146ea319812"
+      }
+    }
+  }
+}

@@ -132,13 +132,28 @@ public final class CreateMacroBottomSheet {
         MaterialButton cancel = root.findViewById(R.id.create_macro_cancel);
         MaterialButton save = root.findViewById(R.id.create_macro_save);
 
+        // Phase 2: Overlap timing controls (from XML layout)
+        View overlapLayout = root.findViewById(R.id.create_macro_overlap_layout);
+        SwitchCompat overlapSwitch = root.findViewById(R.id.create_macro_overlap_switch);
+        TextView overlapFramesLabel = root.findViewById(R.id.create_macro_overlap_frames_label);
+        SeekBar overlapFramesSeek = root.findViewById(R.id.create_macro_overlap_frames_seek);
+        TextView holdAfterLabel = root.findViewById(R.id.create_macro_hold_after_label);
+        SeekBar holdAfterSeek = root.findViewById(R.id.create_macro_hold_after_seek);
+        TextView gapFramesLabel = root.findViewById(R.id.create_macro_gap_frames_label);
+        SeekBar gapFramesSeek = root.findViewById(R.id.create_macro_gap_frames_seek);
+
         String[][] keyEntries = {
                 {"⎇ Alt", "<ALT>"}, {"^ Ctrl", "<CTRL>"}, {"⇧ Shift", "<SHIFT>"}, {"⌘ Cmd", "<CMD>"},
                 {"</ALT>", "</ALT>"}, {"</CTRL>", "</CTRL>"}, {"</SHIFT>", "</SHIFT>"}, {"</CMD>", "</CMD>"},
                 {"⎋ Esc", "<ESC>"}, {"⌫ Back", "<BACK>"}, {"⏎ Enter", "<ENTER>"}, {"␣ Space", "<SPACE>"},
                 {"←", "<LEFT>"}, {"→", "<RIGHT>"}, {"↑", "<UP>"}, {"↓", "<DOWN>"},
                 {"⇱ Home", "<HOME>"}, {"⇲ End", "<END>"},
-                {"⏱ 1s", "<DELAY1S>"}, {"⏱ 2s", "<DELAY2S>"}, {"⏱ 5s", "<DELAY5S>"}, {"⏱ 10s", "<DELAY10S>"}
+                {"⏱ 1s", "<DELAY1S>"}, {"⏱ 2s", "<DELAY2S>"}, {"⏱ 5s", "<DELAY5S>"}, {"⏱ 10s", "<DELAY10S>"},
+                // Phase 2: Explicit down/up tokens for overlap timing
+                {"↓←", "<DOWN:LEFT>"}, {"↑←", "<UP:LEFT>"},
+                {"↓→", "<DOWN:RIGHT>"}, {"↑→", "<UP:RIGHT>"},
+                {"↓↑", "<DOWN:UP>"}, {"↑↑", "<UP:UP>"},
+                {"↓↓", "<DOWN:DOWN>"}, {"↑↓", "<UP:DOWN>"},
         };
         for (String[] keyEntry : keyEntries) {
             addTokenChip(activity, tokenChips, dataInput, keyEntry[0], keyEntry[1]);
@@ -148,6 +163,56 @@ public final class CreateMacroBottomSheet {
         intervalSeek.setProgress(Math.max(0, Math.min(99, (initialIntervalMs / 10) - 1)));
         intervalLabel.setText(activity.getString(R.string.macros_editor_interval_ms,
                 (intervalSeek.getProgress() + 1) * 10));
+
+        // Phase 2: Set initial values from macro if editing
+        if (isEditing) {
+            overlapSwitch.setChecked(macro.hasOverlap());
+            overlapFramesSeek.setProgress(macro.overlapFrames);
+            holdAfterSeek.setProgress(macro.holdAfterNextDownFrames);
+            gapFramesSeek.setProgress(macro.gapFrames);
+        }
+
+        // Update labels
+        Runnable updateOverlapLabels = () -> {
+            long overlapMs = MacroTimelineScheduler.framesToMs(overlapFramesSeek.getProgress());
+            overlapFramesLabel.setText("Overlap: " + overlapFramesSeek.getProgress()
+                    + " frames (" + overlapMs + "ms)");
+            long holdMs = MacroTimelineScheduler.framesToMs(holdAfterSeek.getProgress());
+            holdAfterLabel.setText("Hold after next down: " + holdAfterSeek.getProgress()
+                    + " frames (" + holdMs + "ms)");
+            long gapMs = MacroTimelineScheduler.framesToMs(gapFramesSeek.getProgress());
+            gapFramesLabel.setText("Gap between groups: " + gapFramesSeek.getProgress()
+                    + " frames (" + gapMs + "ms)");
+        };
+        updateOverlapLabels.run();
+
+        // Visibility control for overlap sub-controls
+        Runnable syncOverlapVisibility = () -> {
+            int v = overlapSwitch.isChecked() ? View.VISIBLE : View.GONE;
+            overlapFramesLabel.setVisibility(v);
+            overlapFramesSeek.setVisibility(v);
+            holdAfterLabel.setVisibility(v);
+            holdAfterSeek.setVisibility(v);
+            gapFramesLabel.setVisibility(v);
+            gapFramesSeek.setVisibility(v);
+        };
+        overlapSwitch.setOnCheckedChangeListener((buttonView, isChecked) -> syncOverlapVisibility.run());
+        syncOverlapVisibility.run();
+
+        // Update labels when seek bars change
+        SeekBar.OnSeekBarChangeListener overlapListener = new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                updateOverlapLabels.run();
+            }
+            @Override
+            public void onStartTrackingTouch(SeekBar seekBar) {}
+            @Override
+            public void onStopTrackingTouch(SeekBar seekBar) {}
+        };
+        overlapFramesSeek.setOnSeekBarChangeListener(overlapListener);
+        holdAfterSeek.setOnSeekBarChangeListener(overlapListener);
+        gapFramesSeek.setOnSeekBarChangeListener(overlapListener);
 
         pickTimeButton.setOnClickListener(v -> {
             Calendar c = Calendar.getInstance();
@@ -278,6 +343,11 @@ public final class CreateMacroBottomSheet {
             long repeatIntervalSeconds = parseLongOrZero(
                     repeatIntervalInput.getText() != null ? repeatIntervalInput.getText().toString() : "");
 
+            // Phase 2: Overlap parameters
+            int overlapFrames = overlapSwitch.isChecked() ? overlapFramesSeek.getProgress() : 0;
+            int holdAfterNextDownFrames = overlapSwitch.isChecked() ? holdAfterSeek.getProgress() : 0;
+            int gapFrames = overlapSwitch.isChecked() ? gapFramesSeek.getProgress() : 0;
+
             List<KeyEvent> events = buildKeyEventsFromMacroData(data, intervalMs);
             if (events.isEmpty()) {
                 Toast.makeText(activity, R.string.macros_toast_no_events, Toast.LENGTH_LONG).show();
@@ -295,7 +365,10 @@ public final class CreateMacroBottomSheet {
                         scheduledAtMillis[0],
                         repeatCount,
                         repeatIntervalSeconds,
-                        events
+                        events,
+                        overlapFrames,
+                        holdAfterNextDownFrames,
+                        gapFrames
                 );
             } else {
                 macrosManager.createMacro(
@@ -306,7 +379,10 @@ public final class CreateMacroBottomSheet {
                         scheduledAtMillis[0],
                         repeatCount,
                         repeatIntervalSeconds,
-                        events
+                        events,
+                        overlapFrames,
+                        holdAfterNextDownFrames,
+                        gapFrames
                 );
                 saved = true;
             }
@@ -397,6 +473,20 @@ public final class CreateMacroBottomSheet {
                 default: break;
             }
 
+            // Phase 2: Parse explicit down/up tokens like <DOWN:LEFT> or <UP:a>
+            if (token.startsWith("<DOWN:") || token.startsWith("<UP:")) {
+                String action = token.startsWith("<DOWN:") ? "down" : "up";
+                String keyName = token.substring(6, token.length() - 1); // Extract key name
+                int keyCode = mapKeyNameToHidCode(keyName);
+                if (keyCode >= 0) {
+                    events.add(new KeyEvent(keyCode, activeModifiers, timestamp, action));
+                    // Explicit down/up don't auto-advance timestamp (user controls timing)
+                } else {
+                    Log.w(TAG, "Unknown key in explicit token: " + token);
+                }
+                continue;
+            }
+
             int keyCode = mapTokenToHidCode(token);
             int modifiers = activeModifiers;
 
@@ -417,6 +507,39 @@ public final class CreateMacroBottomSheet {
         }
 
         return events;
+    }
+
+    /**
+     * Map a key name (from explicit down/up tokens) to HID key code.
+     * Supports arrow keys, letters, and special keys.
+     */
+    private static int mapKeyNameToHidCode(String keyName) {
+        if (keyName == null || keyName.isEmpty()) return -1;
+
+        // Arrow keys
+        switch (keyName.toUpperCase(Locale.US)) {
+            case "LEFT": return 80;
+            case "RIGHT": return 79;
+            case "UP": return 82;
+            case "DOWN": return 81;
+            case "ENTER": return 40;
+            case "SPACE": return 44;
+            case "ESC": return 41;
+            case "BACK": return 42;
+            case "HOME": return 74;
+            case "END": return 77;
+        }
+
+        // Single letter
+        if (keyName.length() == 1) {
+            char c = keyName.charAt(0);
+            if (c >= 'a' && c <= 'z') return 4 + (c - 'a');
+            if (c >= 'A' && c <= 'Z') return 4 + (c - 'A');
+            if (c >= '1' && c <= '9') return 30 + (c - '1');
+            if (c == '0') return 39;
+        }
+
+        return -1;
     }
 
     private static int mapTokenToHidCode(String token) {
