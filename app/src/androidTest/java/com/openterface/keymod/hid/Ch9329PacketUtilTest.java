@@ -195,8 +195,8 @@ public class Ch9329PacketUtilTest {
         byte[] bytes = Ch9329PacketUtil.hexStringToByteArray(fullPacket);
 
         assertNotNull("字节数组不应为空", bytes);
-        assertEquals("字节数组长度应为15", 15, bytes.length);
-        assertEquals("最后一个字节应为校验和", (byte) 0x10, bytes[14]);
+        assertEquals("字节数组长度应为14", 14, bytes.length);
+        assertEquals("最后一个字节应为校验和", (byte) 0x10, bytes[13]);
     }
 
     @Test
