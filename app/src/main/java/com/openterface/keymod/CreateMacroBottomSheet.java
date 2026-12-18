@@ -159,6 +159,42 @@ public final class CreateMacroBottomSheet {
             addTokenChip(activity, tokenChips, dataInput, keyEntry[0], keyEntry[1]);
         }
 
+        // Phase 3: Hold Mode toggle and letter key chips
+        // Hold Mode: when enabled, letter chips insert <x></x> instead of x
+        final boolean[] holdMode = {false};
+        Chip holdModeChip = (Chip) activity.getLayoutInflater().inflate(R.layout.item_macro_token_chip, tokenChips, false);
+        holdModeChip.setText("Hold");
+        holdModeChip.setCheckable(true);
+        holdModeChip.setChecked(false);
+        holdModeChip.setOnCheckedChangeListener((buttonView, isChecked) -> {
+            holdMode[0] = isChecked;
+            // Update letter chip labels to show current mode
+            for (int i = 0; i < tokenChips.getChildCount(); i++) {
+                View child = tokenChips.getChildAt(i);
+                if (child instanceof Chip && child.getTag() instanceof Character) {
+                    char c = (Character) child.getTag();
+                    ((Chip) child).setText(holdMode[0] ? "<" + c + "></" + c + ">" : String.valueOf(c));
+                }
+            }
+        });
+        tokenChips.addView(holdModeChip);
+
+        // Add letter key chips (a-z)
+        for (char c = 'a'; c <= 'z'; c++) {
+            final char keyChar = c;
+            Chip letterChip = (Chip) activity.getLayoutInflater().inflate(R.layout.item_macro_token_chip, tokenChips, false);
+            letterChip.setText(String.valueOf(c));
+            letterChip.setTag(c); // Store the character for mode switching
+            letterChip.setOnClickListener(v -> {
+                if (holdMode[0]) {
+                    insertToken(dataInput, "<" + keyChar + "></" + keyChar + ">");
+                } else {
+                    insertToken(dataInput, String.valueOf(keyChar));
+                }
+            });
+            tokenChips.addView(letterChip);
+        }
+
         int initialIntervalMs = isEditing && macro.intervalMs > 0 ? macro.intervalMs : 100;
         intervalSeek.setProgress(Math.max(0, Math.min(99, (initialIntervalMs / 10) - 1)));
         intervalLabel.setText(activity.getString(R.string.macros_editor_interval_ms,
@@ -483,6 +519,29 @@ public final class CreateMacroBottomSheet {
                     // Explicit down/up don't auto-advance timestamp (user controls timing)
                 } else {
                     Log.w(TAG, "Unknown key in explicit token: " + token);
+                }
+                continue;
+            }
+
+            // Phase 3: Parse <x> and </x> tokens (e.g., <a>s</a> means hold a, press s, release a)
+            if (token.length() == 3 && token.startsWith("<") && token.endsWith(">")) {
+                char keyChar = token.charAt(1);
+                int keyCode = mapCharToHidCode(keyChar);
+                if (keyCode >= 0) {
+                    // <x> = down event, </x> = up event (both don't advance timestamp)
+                    events.add(new KeyEvent(keyCode, activeModifiers, timestamp, "down"));
+                } else {
+                    Log.w(TAG, "Unknown key in hold token: " + token);
+                }
+                continue;
+            }
+            if (token.length() == 4 && token.startsWith("</") && token.endsWith(">")) {
+                char keyChar = token.charAt(2);
+                int keyCode = mapCharToHidCode(keyChar);
+                if (keyCode >= 0) {
+                    events.add(new KeyEvent(keyCode, activeModifiers, timestamp, "up"));
+                } else {
+                    Log.w(TAG, "Unknown key in release token: " + token);
                 }
                 continue;
             }
