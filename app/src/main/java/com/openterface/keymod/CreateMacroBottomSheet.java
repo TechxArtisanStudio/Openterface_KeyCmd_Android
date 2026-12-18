@@ -146,14 +146,13 @@ public final class CreateMacroBottomSheet {
                 {"⎇ Alt", "<ALT>"}, {"^ Ctrl", "<CTRL>"}, {"⇧ Shift", "<SHIFT>"}, {"⌘ Cmd", "<CMD>"},
                 {"</ALT>", "</ALT>"}, {"</CTRL>", "</CTRL>"}, {"</SHIFT>", "</SHIFT>"}, {"</CMD>", "</CMD>"},
                 {"⎋ Esc", "<ESC>"}, {"⌫ Back", "<BACK>"}, {"⏎ Enter", "<ENTER>"}, {"␣ Space", "<SPACE>"},
-                {"←", "<LEFT>"}, {"→", "<RIGHT>"}, {"↑", "<UP>"}, {"↓", "<DOWN>"},
                 {"⇱ Home", "<HOME>"}, {"⇲ End", "<END>"},
                 {"⏱ 1s", "<DELAY1S>"}, {"⏱ 2s", "<DELAY2S>"}, {"⏱ 5s", "<DELAY5S>"}, {"⏱ 10s", "<DELAY10S>"},
                 // Phase 2: Explicit down/up tokens for overlap timing
-                {"↓←", "<LEFT>"}, {"↑←", "</LEFT>"},
-                {"↓→", "<RIGHT>"}, {"↑→", "</RIGHT>"},
-                {"↓↑", "<UP>"}, {"↑↑", "</UP>"},
-                {"↓↓", "<DOWN>"}, {"↑↓", "</DOWN>"},
+                {"<LEFT>", "<LEFT>"}, {"</LEFT>", "</LEFT>"},
+                {"<RIGHT>", "<RIGHT>"}, {"</RIGHT>", "</RIGHT>"},
+                {"<UP>", "<UP>"}, {"</UP>", "</UP>"},
+                {"<DOWN>", "<DOWN>"}, {"</DOWN>", "</DOWN>"},
         };
         for (String[] keyEntry : keyEntries) {
             addTokenChip(activity, tokenChips, dataInput, keyEntry[0], keyEntry[1]);
