@@ -150,10 +150,10 @@ public final class CreateMacroBottomSheet {
                 {"⇱ Home", "<HOME>"}, {"⇲ End", "<END>"},
                 {"⏱ 1s", "<DELAY1S>"}, {"⏱ 2s", "<DELAY2S>"}, {"⏱ 5s", "<DELAY5S>"}, {"⏱ 10s", "<DELAY10S>"},
                 // Phase 2: Explicit down/up tokens for overlap timing
-                {"↓←", "<DOWN:LEFT>"}, {"↑←", "<UP:LEFT>"},
-                {"↓→", "<DOWN:RIGHT>"}, {"↑→", "<UP:RIGHT>"},
-                {"↓↑", "<DOWN:UP>"}, {"↑↑", "<UP:UP>"},
-                {"↓↓", "<DOWN:DOWN>"}, {"↑↓", "<UP:DOWN>"},
+                {"↓←", "<LEFT>"}, {"↑←", "</LEFT>"},
+                {"↓→", "<RIGHT>"}, {"↑→", "</RIGHT>"},
+                {"↓↑", "<UP>"}, {"↑↑", "</UP>"},
+                {"↓↓", "<DOWN>"}, {"↑↓", "</DOWN>"},
         };
         for (String[] keyEntry : keyEntries) {
             addTokenChip(activity, tokenChips, dataInput, keyEntry[0], keyEntry[1]);
@@ -542,6 +542,27 @@ public final class CreateMacroBottomSheet {
                     events.add(new KeyEvent(keyCode, activeModifiers, timestamp, "up"));
                 } else {
                     Log.w(TAG, "Unknown key in release token: " + token);
+                }
+                continue;
+            }
+
+            // Phase 4: Parse <LEFT>, <RIGHT>, <UP>, <DOWN> as down events, and </LEFT>, </RIGHT>, etc. as up events
+            if (token.equals("<LEFT>") || token.equals("<RIGHT>") || token.equals("<UP>") || token.equals("<DOWN>")) {
+                int keyCode = mapTokenToHidCode(token);
+                if (keyCode >= 0) {
+                    events.add(new KeyEvent(keyCode, activeModifiers, timestamp, "down"));
+                } else {
+                    Log.w(TAG, "Unknown key in down token: " + token);
+                }
+                continue;
+            }
+            if (token.equals("</LEFT>") || token.equals("</RIGHT>") || token.equals("</UP>") || token.equals("</DOWN>")) {
+                String keyName = token.substring(2, token.length() - 1);
+                int keyCode = mapKeyNameToHidCode(keyName);
+                if (keyCode >= 0) {
+                    events.add(new KeyEvent(keyCode, activeModifiers, timestamp, "up"));
+                } else {
+                    Log.w(TAG, "Unknown key in up token: " + token);
                 }
                 continue;
             }
