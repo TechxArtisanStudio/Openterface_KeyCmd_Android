@@ -1612,6 +1612,7 @@
     <!-- KM Pro keyboard layout names -->
     <string name="km_pro_settings_section_keyboard_layout">键盘布局</string>
     <string name="km_pro_settings_section_keyboard_layout_summary">选择与物理键盘匹配的布局。布局决定每个按键产生的字符以及重音字符的输入方式。</string>
+    <string name="km_pro_settings_section_keyboard_layout_note">提示：受显示空间限制，每个按键仅展示前6个备选字符，实际布局包含更多可通过长按输入的备选字符。</string>
     <string name="km_pro_layout_us">英语 (美国) ANSI</string>
     <string name="km_pro_layout_uk">英语 (英国) ISO</string>
     <string name="km_pro_layout_it">意大利语 (意大利) ISO</string>

@@ -2002,6 +2002,7 @@ by TechxArtisan</string>
     <string name="layout_probe_recheck">Recheck Layout</string>
     <string name="km_pro_settings_section_keyboard_layout">Keyboard Layout</string>
     <string name="km_pro_settings_section_keyboard_layout_summary">Select the key mapping for your region</string>
+    <string name="km_pro_settings_section_keyboard_layout_note">Note: Due to display space limitations, only the first 6 alternate characters are shown on each key. The actual layout contains more alternate characters accessible via long-press.</string>
     <string name="settings_km_basic_keyboard_layout_title">Keyboard Layout</string>
     <string name="settings_km_basic_keyboard_layout_desc">Choose the keyboard layout for KM Basic</string>
 
