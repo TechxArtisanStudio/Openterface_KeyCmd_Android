@@ -29,13 +29,15 @@ public class KeyCapModelTest {
     private final LayoutTable jp = LayoutTableJP.table();
 
     @Test
-    public void usLetterKeepsItsFrameCandidates() {
-        KeyCapModel m = KeyCapModel.forHid(us, 0x07);
+    public void usNumberRowKeyFoldsDigitAndShiftSymbolTogether() {
+        KeyCapModel m = KeyCapModel.forHid(us, 0x14);
         assertNotNull(m);
-        assertEquals("d", m.label);
-        assertEquals("D", m.shiftLabel);
-        assertEquals("$", m.cornerHint);
-        assertEquals("the folded keypad must not be reordered", "$", m.candidates.get(0));
+        assertEquals("q", m.label);
+        assertEquals("Q", m.shiftLabel);
+        assertEquals("1", m.cornerHint);
+        assertEquals("the folded digit must lead", "1", m.candidates.get(0));
+        assertTrue("the Shift symbol belongs to the same key as its digit, got " + m.candidates,
+                m.candidates.contains("!"));
         // A US table has no AltGr layer, so a currency symbol has no stroke behind it. The
         // candidate list only carries what the layout can type; everything else is typed
         // through the OS Unicode fallback rather than offered as a long press that some hosts
@@ -44,11 +46,22 @@ public class KeyCapModelTest {
     }
 
     @Test
-    public void usSlashStillOffersBackslashAndPipe() {
+    public void usSlashOffersItsShiftQuestionMark() {
         KeyCapModel m = KeyCapModel.forHid(us, 0x38);
         assertNotNull(m);
-        assertTrue(m.candidates.contains("\\"));
-        assertTrue(m.candidates.contains("|"));
+        assertTrue(m.candidates.contains("?"));
+        assertFalse("backslash and pipe follow the punctuation row, not the slash key",
+                m.candidates.contains("\\") || m.candidates.contains("|"));
+    }
+
+    @Test
+    public void usPunctuationMovedOffTheNumberRowAlphabetKeys() {
+        KeyCapModel s = KeyCapModel.forHid(us, 0x16);
+        KeyCapModel d = KeyCapModel.forHid(us, 0x07);
+        assertNotNull(s);
+        assertNotNull(d);
+        assertTrue("backslash rides on s, got " + s.candidates, s.candidates.contains("\\"));
+        assertTrue("pipe rides on d, got " + d.candidates, d.candidates.contains("|"));
     }
 
     @Test
