@@ -3,7 +3,6 @@ package com.openterface.keymod.keymap;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
-import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -193,8 +192,7 @@ public final class KeyCapModel {
 
     /** True for a single lowercase letter that carries a diacritic, e.g. {@code â}. */
     private static boolean isAccentedLowercase(char c) {
-        return Character.isLowerCase(c)
-                && Normalizer.normalize(String.valueOf(c), Normalizer.Form.NFD).length() == 2;
+        return Character.isLowerCase(c) && LayoutTable.nfd(c).length() == 2;
     }
 
     /**
@@ -231,24 +229,16 @@ public final class KeyCapModel {
         if (base == 0) {
             return;
         }
-        for (Character variant : table.characters()) {
-            char c = variant.charValue();
+        for (Character variant : table.accentedVariantsOf(base)) {
             if (out.size() >= MAX_CANDIDATES) {
                 return;
             }
-            if (c == base || c > LAST_COMMON_ACCENT || !isAccentedVariantOf(c, base)) {
+            char c = variant.charValue();
+            if (c > LAST_COMMON_ACCENT) {
                 continue;
             }
             addIfSendable(table, cell, out, c);
         }
-    }
-
-    /** True when {@code candidate} decomposes to {@code base} plus one combining mark. */
-    private static boolean isAccentedVariantOf(char candidate, char base) {
-        String decomposed = Normalizer.normalize(String.valueOf(candidate), Normalizer.Form.NFD);
-        return decomposed.length() == 2
-                && decomposed.charAt(0) == base
-                && Character.getType(decomposed.charAt(1)) == Character.NON_SPACING_MARK;
     }
 
     @Nullable

@@ -12,6 +12,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Immutable per-language key table: physical position (HID usage) to the four character
@@ -97,6 +98,18 @@ public final class LayoutTable {
     private final Map<Character, List<Character>> compositions;
     /** Lazily built view of {@link #directStrokes} keys; the table is read-only after build. */
     private volatile List<Character> charactersCache;
+    /** Per-base memoized dead-key compositions; the derivation only depends on this table. */
+    private final Map<Character, List<Character>> compositionsForBaseCache =
+            new ConcurrentHashMap<>();
+    /** Per-base memoized precomposed variants already present in this table. */
+    private final Map<Character, List<Character>> accentedVariantsCache = new ConcurrentHashMap<>();
+    /**
+     * Unicode normalization is expensive on Android (ICU calls allocate and show up in ANR
+     * traces when key caps are rebuilt), and the same characters are decomposed over and
+     * over across every cell and every table rebuild. Cache the decompositions globally.
+     */
+    private static final Map<Character, String> NFD_CACHE = new ConcurrentHashMap<>();
+    private static final Map<Integer, String> NFC_PAIR_CACHE = new ConcurrentHashMap<>();
 
     private LayoutTable(LayoutId id,
                         Map<Integer, LayoutCell> cells,
@@ -155,14 +168,17 @@ public final class LayoutTable {
         if (baseChar == 0 || deadKeysByAccent.isEmpty()) {
             return Collections.emptyList();
         }
+        List<Character> cached = compositionsForBaseCache.get(baseChar);
+        if (cached != null) {
+            return cached;
+        }
         List<Character> out = new ArrayList<>();
         for (Character accent : deadKeysByAccent.keySet()) {
             Character mark = COMBINING_OF_ACCENT.get(accent);
             if (mark == null) {
                 continue;
             }
-            String nfc = Normalizer.normalize(baseChar + String.valueOf(mark.charValue()),
-                    Normalizer.Form.NFC);
+            String nfc = nfc(baseChar, mark.charValue());
             if (nfc.length() != 1) {
                 continue;
             }
@@ -171,7 +187,74 @@ public final class LayoutTable {
                 out.add(Character.valueOf(candidate));
             }
         }
-        return out;
+        List<Character> result =
+                out.isEmpty()
+                        ? Collections.<Character>emptyList()
+                        : Collections.unmodifiableList(out);
+        compositionsForBaseCache.put(baseChar, result);
+        return result;
+    }
+
+    /**
+     * Precomposed characters already printed by this table whose NFD decomposition is
+     * {@code baseChar} plus one combining mark, e.g. {@code é è} for {@code 'e'}. Memoized so
+     * rebuilding the key caps does not renormalize the whole character set for every cell.
+     */
+    @NonNull
+    public List<Character> accentedVariantsOf(char baseChar) {
+        if (baseChar == 0) {
+            return Collections.emptyList();
+        }
+        List<Character> cached = accentedVariantsCache.get(baseChar);
+        if (cached != null) {
+            return cached;
+        }
+        List<Character> out = new ArrayList<>();
+        for (Character variant : characters()) {
+            char c = variant.charValue();
+            if (c == baseChar) {
+                continue;
+            }
+            String decomposed = nfd(c);
+            if (decomposed.length() == 2
+                    && decomposed.charAt(0) == baseChar
+                    && Character.getType(decomposed.charAt(1)) == Character.NON_SPACING_MARK) {
+                out.add(variant);
+            }
+        }
+        List<Character> result =
+                out.isEmpty()
+                        ? Collections.<Character>emptyList()
+                        : Collections.unmodifiableList(out);
+        accentedVariantsCache.put(baseChar, result);
+        return result;
+    }
+
+    /**
+     * NFD decomposition of a single BMP character, cached across tables. Composition checks run
+     * once per key cap candidate and per typed character, so the cache turns thousands of ICU
+     * calls into map lookups.
+     */
+    @NonNull
+    static String nfd(char c) {
+        String cached = NFD_CACHE.get(c);
+        if (cached == null) {
+            cached = Normalizer.normalize(String.valueOf(c), Normalizer.Form.NFD);
+            NFD_CACHE.put(c, cached);
+        }
+        return cached;
+    }
+
+    /** NFC composition of {@code base} plus one combining {@code mark}, cached across tables. */
+    @NonNull
+    private static String nfc(char base, char mark) {
+        int key = (base << 16) | mark;
+        String cached = NFC_PAIR_CACHE.get(key);
+        if (cached == null) {
+            cached = Normalizer.normalize(base + String.valueOf(mark), Normalizer.Form.NFC);
+            NFC_PAIR_CACHE.put(key, cached);
+        }
+        return cached;
     }
 
     /** Characters this table can produce without composition, in declaration order. */
@@ -294,7 +377,7 @@ public final class LayoutTable {
         if (byAccent.isEmpty()) {
             return null;
         }
-        String decomposed = Normalizer.normalize(String.valueOf(c), Normalizer.Form.NFD);
+        String decomposed = nfd(c);
         if (decomposed.length() != 2) {
             // Only single-mark compositions are supported; two-mark characters stay unsupported
             // instead of risking a wrong sequence on the host.
@@ -496,8 +579,7 @@ public final class LayoutTable {
                 List<Character> composed = out.get(entry.getKey());
                 for (Integer codePoint : direct.keySet()) {
                     char baseChar = (char) codePoint.intValue();
-                    String nfc = Normalizer.normalize(baseChar + String.valueOf(mark.charValue()),
-                            Normalizer.Form.NFC);
+                    String nfc = nfc(baseChar, mark.charValue());
                     if (nfc.length() != 1) {
                         continue;
                     }
