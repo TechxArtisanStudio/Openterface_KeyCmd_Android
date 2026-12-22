@@ -171,10 +171,6 @@ public class BasicComposeFragment extends Fragment implements ImeSavedTextFragme
     private static final long PROBE_VALIDITY_MS = 24 * 60 * 60 * 1000L; // 24 hours
     /** Group 1 result from simple probe: "qwerty", "azerty", or "qwertz" */
     private String probeGroup1Result;
-    /** Pending text to send after layout probe completes */
-    private String probePendingText;
-    /** Whether editor buffer should be cleared after send */
-    private boolean probeEditorIsSourceBuffer;
 
     private String getLayoutDisplayName(BasicKeyboardLayout layout) {
         if (layout == null) return "Unknown";
@@ -250,10 +246,6 @@ public class BasicComposeFragment extends Fragment implements ImeSavedTextFragme
     }
 
     private void showLayoutProbeVerifyDialog(MainActivity ma, ConnectionManager cm, String text, boolean editorIsSourceBuffer) {
-        // Save pending text for after probe completes
-        probePendingText = text;
-        probeEditorIsSourceBuffer = editorIsSourceBuffer;
-
         View dialogView = getLayoutInflater().inflate(R.layout.dialog_layout_probe_initial, null);
         new MaterialAlertDialogBuilder(requireContext())
                 .setTitle(R.string.layout_probe_verify_title)
@@ -709,6 +701,29 @@ public class BasicComposeFragment extends Fragment implements ImeSavedTextFragme
         return BasicKeyboardLayout.US_QWERTY;
     }
 
+    /** Maps a probe result layout to the matching KM Pro layout id. */
+    @NonNull
+    private static LayoutId kmProLayoutIdFor(@NonNull BasicKeyboardLayout layout) {
+        switch (layout) {
+            case US_QWERTY: return LayoutId.US;
+            case UK_QWERTY: return LayoutId.UK;
+            case AU_QWERTY: return LayoutId.AU;
+            case CA_QWERTY: return LayoutId.CA;
+            case IT_QWERTY: return LayoutId.IT;
+            case ES_LATAM_QWERTY: return LayoutId.ES_LATAM;
+            case ES_SPAIN_QWERTY: return LayoutId.ES_SPAIN;
+            case DE_QWERTZ: return LayoutId.DE;
+            case CH_QWERTZ: return LayoutId.CH;
+            case FR_AZERTY: return LayoutId.FR;
+            case BE_AZERTY: return LayoutId.BE;
+            case JP_JIS: return LayoutId.JP;
+            case DK_QWERTY: return LayoutId.DK;
+            case PT_QWERTY: return LayoutId.PT;
+            case NORDIC_QWERTY: return LayoutId.NORDIC;
+            default: return LayoutId.US;
+        }
+    }
+
     private void applyProbeResult(BasicKeyboardLayout layout, String resultText, ConnectionManager cm) {
         SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(requireContext());
         prefs.edit()
@@ -717,6 +732,13 @@ public class BasicComposeFragment extends Fragment implements ImeSavedTextFragme
                 .apply();
 
         BasicKeyboardLayoutManager.get(requireContext()).setLayout(layout);
+        if (isEmbeddedInKmPro()) {
+            // Keep the KM Pro layout preference in lockstep: KM Pro text injection resolves
+            // LayoutSettings (km_pro_keyboard_layout), so updating only the Basic preference
+            // left the sender on the old table (e.g. detection showed English (US) ✓ while
+            // text was still typed with the German QWERTZ table, swapping y/z).
+            LayoutSettings.setLayout(requireContext(), kmProLayoutIdFor(layout));
+        }
         refreshLayoutProbeStatus();
 
         Toast.makeText(requireContext(),
@@ -725,13 +747,9 @@ public class BasicComposeFragment extends Fragment implements ImeSavedTextFragme
 
         LayoutProbeHelper.sendBackspaces(requireContext(), cm);
 
-        // Continue with send flow after layout selection
-        MainActivity ma = mainActivity();
-        if (ma != null && probePendingText != null) {
-            sendBufferAfterGate(ma, cm, probePendingText, probeEditorIsSourceBuffer);
-            // Clear pending text after use
-            probePendingText = null;
-        }
+        // Do not auto-send the pending text here: probe characters/backspaces are still being
+        // flushed asynchronously on the probe executor, and sending text concurrently garbles output.
+        // The editor keeps its content; the user can press Send again once the probe has finished.
     }
 
     private void onLayoutProbeRecheckClicked() {
