@@ -24,4 +24,13 @@ public interface KeySink {
 
     /** True when the channel can actually carry a report right now. */
     boolean isConnected();
+
+    /**
+     * True when the sink gave up because the underlying link stopped accepting reports.
+     * The player checks this between steps and stops the plan instead of counting the
+     * remaining characters as sent. Terminal/SSH sinks keep the default (never stalled).
+     */
+    default boolean isStalled() {
+        return false;
+    }
 }

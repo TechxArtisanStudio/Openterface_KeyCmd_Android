@@ -334,6 +334,8 @@ public final class TerminalToolExecutor implements AgentToolExecutor {
 
                 if (result.outcome == TextSender.Outcome.CANCELLED) {
                     callback.onFailure("Error: HID fallback cancelled");
+                } else if (result.outcome == TextSender.Outcome.LINK_STALLED) {
+                    callback.onFailure("Error: HID fallback stopped because the link stalled");
                 } else {
                     Log.i(TAG, "HID fallback: command typed successfully: " + command);
                     callback.onSuccess("✅ Command typed: " + command

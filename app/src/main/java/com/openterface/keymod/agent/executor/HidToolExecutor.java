@@ -131,6 +131,11 @@ public final class HidToolExecutor implements AgentToolExecutor {
                     } else {
                         callback.onFailure("HID step cancelled");
                     }
+                } else if (result.outcome == TextSender.Outcome.LINK_STALLED) {
+                    Log.w(TAG, "HID link stalled mid-step");
+                    safeReleaseKeys(cm);
+                    callback.onFailure("HID link stopped responding. "
+                            + "Check the USB/Bluetooth connection and try again.");
                 } else {
                     Log.i(TAG, "HID step completed: " + keys);
                     safeReleaseKeys(cm);

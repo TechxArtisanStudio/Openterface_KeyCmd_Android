@@ -1469,6 +1469,7 @@ public class BasicComposeFragment extends Fragment implements ImeSavedTextFragme
         new Thread(
                         () -> {
                             boolean cancelled = false;
+                            boolean linkStalled = false;
                             List<KeyPlan.Skipped> kmProSkipped = Collections.emptyList();
                             try {
                                 if (embeddedInKmPro) {
@@ -1491,6 +1492,9 @@ public class BasicComposeFragment extends Fragment implements ImeSavedTextFragme
                                     if (kmProResult.outcome
                                             == com.openterface.keymod.keymap.sender.TextSender.Outcome.CANCELLED) {
                                         cancelled = true;
+                                    } else if (kmProResult.outcome
+                                            == com.openterface.keymod.keymap.sender.TextSender.Outcome.LINK_STALLED) {
+                                        linkStalled = true;
                                     } else if (kmProResult.outcome
                                             == com.openterface.keymod.keymap.sender.TextSender.Outcome.COMPLETED) {
                                         kmProSkipped = kmProResult.skipped();
@@ -1534,6 +1538,7 @@ public class BasicComposeFragment extends Fragment implements ImeSavedTextFragme
                                 return;
                             }
                             final boolean finalCancelled = cancelled;
+                            final boolean finalLinkStalled = linkStalled;
                             final List<KeyPlan.Skipped> finalKmProSkipped = kmProSkipped;
                             postSendFinished(
                                     () -> {
@@ -1547,6 +1552,12 @@ public class BasicComposeFragment extends Fragment implements ImeSavedTextFragme
                                                             requireContext(),
                                                             R.string.compose_cancelled,
                                                             Toast.LENGTH_SHORT)
+                                                    .show();
+                                        } else if (finalLinkStalled) {
+                                            Toast.makeText(
+                                                            requireContext(),
+                                                            R.string.compose_send_link_stalled,
+                                                            Toast.LENGTH_LONG)
                                                     .show();
                                         } else {
                                             undoSnapshot = null;

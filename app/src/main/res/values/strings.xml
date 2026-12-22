@@ -672,6 +672,7 @@ by TechxArtisan</string>
     <string name="compose_empty">No text to send.</string>
     <string name="compose_sent">Sent %1$d characters.</string>
     <string name="compose_cancelled">Send stopped.</string>
+    <string name="compose_send_link_stalled">Send stopped: the Bluetooth link did not respond. Check the connection and try again.</string>
     <string name="compose_skipped_title">Some characters may not be sent</string>
     <string name="compose_skipped_intro">The current layout or target OS may not be able to type %1$d characters; they may be skipped:</string>
     <string name="compose_skipped_reason_no_mapping">May not be available in the current layout</string>

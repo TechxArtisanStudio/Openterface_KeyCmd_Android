@@ -13,10 +13,16 @@ public final class RecordingKeySink implements KeySink {
 
     private final List<String> reports = new ArrayList<>();
     private boolean connected = true;
+    private boolean stalled;
+    private boolean stallAfterNextKey;
 
     @Override
     public void sendKey(int modifierMask, int hid) {
         reports.add("key(" + modifierMask + "," + hid + ")");
+        if (stallAfterNextKey) {
+            stallAfterNextKey = false;
+            stalled = true;
+        }
     }
 
     @Override
@@ -29,8 +35,22 @@ public final class RecordingKeySink implements KeySink {
         return connected;
     }
 
+    @Override
+    public boolean isStalled() {
+        return stalled;
+    }
+
     public void setConnected(boolean connected) {
         this.connected = connected;
+    }
+
+    public void setStalled(boolean stalled) {
+        this.stalled = stalled;
+    }
+
+    /** Simulates a link that stops accepting reports right after the next key press. */
+    public void stallAfterNextKey() {
+        stallAfterNextKey = true;
     }
 
     /** Recorded reports in order. */

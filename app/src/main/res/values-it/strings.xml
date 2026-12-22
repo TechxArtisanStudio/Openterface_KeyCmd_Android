@@ -517,6 +517,7 @@ di TechxArtisan</string>
     <string name="compose_empty">Nessun testo da inviare.</string>
     <string name="compose_sent">Inviati %1$d caratteri.</string>
     <string name="compose_cancelled">Invio interrotto.</string>
+    <string name="compose_send_link_stalled">Invio interrotto: il collegamento Bluetooth non ha risposto. Controlla la connessione e riprova.</string>
     <string name="compose_skipped_title">Alcuni caratteri potrebbero non essere inviati</string>
     <string name="compose_skipped_intro">Il layout attuale o il sistema di destinazione potrebbe non riuscire a digitare %1$d caratteri; potrebbero essere saltati:</string>
     <string name="compose_skipped_reason_no_mapping">Potrebbe non essere disponibile nel layout attuale</string>

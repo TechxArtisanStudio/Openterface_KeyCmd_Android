@@ -97,6 +97,18 @@ public class TextSenderTest {
     }
 
     @Test
+    public void aStalledSinkReportsLinkStalled() throws InterruptedException {
+        sink.stallAfterNextKey();
+
+        TextSender.Result result = TextSender.send("abc", sink,
+                LayoutTableRegistry.table(null), TargetOs.MACOS, UnicodePolicy.OFF, null, null);
+
+        assertEquals(TextSender.Outcome.LINK_STALLED, result.outcome);
+        assertTrue("no character after the stalled one may be typed",
+                sink.keyReports().size() == 1);
+    }
+
+    @Test
     public void countUnitsMatchesWhatIsReported() {
         assertEquals(3, TextSender.countUnits("abc", LayoutTableRegistry.table(null),
                 TargetOs.MACOS, UnicodePolicy.OFF));
