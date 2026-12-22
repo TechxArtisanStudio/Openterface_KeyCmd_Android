@@ -44,9 +44,9 @@ public final class LayoutTableFR {
         // KeyCapModel still appends whatever else the key can produce, so these tokens only
         // decide the order - every reachable character stays reachable without being listed.
         b.cell(0x04, 'q', 'Q', "@", "@")
-                .cell(0x05, 'b', 'B', ";", ";")
+                .cell(0x05, 'b', 'B', ";,.", ";")
                 .cell(0x06, 'c', 'C', "ç,'", "'")
-                .cell(0x07, 'd', 'D', "€", "€")
+                .cell(0x07, 'd', 'D', "¤", "¤")
                 .cell(0x08, 'e', 'E', '€', (char) 0, "3,é,è,ê,ë", "3")
                 .cell(0x09, 'f', 'F', "{", "{")
                 .cell(0x0A, 'g', 'G', "[", "[")
@@ -57,30 +57,33 @@ public final class LayoutTableFR {
                 // that position has no cap on any phone frame, so `¨` (its Shift level) would
                 // otherwise be unreachable. Picking it commits the accent with a space, exactly
                 // like `^`, so a lone diaeresis is still one long press away.
-                .cell(0x0E, 'k', 'K', "^,¨", "^")
+                .cell(0x0E, 'k', 'K', "^,¨,~", "^")
                 // An AZERTY keyboard has ten home-row keys (q…m); the phone frame only has the
                 // nine ANSI ones before Backspace, so `m` - which a fr-FR host produces at 0x33 -
                 // has no cap of its own. It leads the l candidates so it is one short slide away
                 // instead of the last slot. `M` rides along for the same reason: the centre cell
                 // derives from the label `l`, so without it the capital would only be reachable
                 // by locking Shift first.
-                .cell(0x0F, 'l', 'L', "m,M,]", "]")
-                // The comma key carries everything the phone frame has no cap for. The frame only
-                // exposes 0x04-0x1D and 0x38, so the `;` `.` row (0x36) and the `:` `/` row (0x37)
-                // have no cap at all: `.` and `/` live here, next to the ISO `<` `>`, while `;`
-                // and `:` ride on the b and v caps. The popup wraps over rows, so 17 tokens draw.
-                .cell(0x10, ',', '?', "_,+,-,(,),%,°,²,µ,&,¤,~,.,/,<,>", ".")
+                .cell(0x0F, 'l', 'L', "m,M,],µ", "]")
+                // The comma key keeps only what the other caps cannot hold: the underscore `_`,
+                // the minus `-`, the brackets `( )` and `%` - five tokens, one screen row.
+                // Everything else the phone frame has no cap for is folded onto a neighbour:
+                // `;` `.` ride on b, `:` `/` on v, the ISO `<` `>` and the double quote on x,
+                // `&` on z, `°` on r, `²` on t, `¤` on d, `µ` on l, `~` on k, and the `=` `+` pair
+                // with `$` `£` `}` and the grave symbol on the `!` cap. Twenty-seven caps, no
+                // hidden tail.
+                .cell(0x10, ',', '?', "_,-,(,),%", "_")
                 .cell(0x11, 'n', 'N', "!,ñ", "!")
                 .cell(0x12, 'o', 'O', "9,ô,ö", "9")
                 .cell(0x13, 'p', 'P', "0", "0")
                 .cell(0x14, 'a', 'A', "1,à,â,ä,ã", "1")
-                .cell(0x15, 'r', 'R', "4", "4")
+                .cell(0x15, 'r', 'R', "4,°", "4")
                 .cell(0x16, 's', 'S', "#", "#")
-                .cell(0x17, 't', 'T', "5", "5")
+                .cell(0x17, 't', 'T', "5,²", "5")
                 .cell(0x18, 'u', 'U', "7,ù,û,ü", "7")
-                .cell(0x19, 'v', 'V', ":", ":")
-                .cell(0x1A, 'z', 'Z', "2", "2")
-                .cell(0x1B, 'x', 'X', "\"", "\"")
+                .cell(0x19, 'v', 'V', ":,/", ":")
+                .cell(0x1A, 'z', 'Z', "2,&", "2")
+                .cell(0x1B, 'x', 'X', "\",<,>", "\"")
                 .cell(0x1C, 'y', 'Y', "6,ÿ", "6")
                 .cell(0x1D, 'w', 'W', "*", "*");
 
@@ -104,14 +107,15 @@ public final class LayoutTableFR {
                 // The *µ key sits at 0x32, not at 0x31 - a fr-FR host answers 0x32
                 // with *, and so does the phone frame, as confirmed on a real target.
                 .cell(0x32, '*', 'µ')
-                .cell(0x33, 'm', 'M', "}", "}")
+                .cell(0x33, 'm', 'M')
                 .cell(0x34, 'ù', '%')
                 .cell(0x35, '²', (char) 0)
                 .cell(0x36, ';', '.')
                 .cell(0x37, ':', '/')
-                // The remaining no-cap symbols: `$` `£` and `¤` live on the `$` key, `=` and `}`
-                // on the `=` key, and the grave symbol on AltGr+7. None of them has a phone cap.
-                .cell(0x38, '!', '§', "$,£,=,},`", "§");
+                // The remaining no-cap symbols: `$` `£` and `¤` live on the `$` key, the `=` `+`
+                // pair and `}` on the `=` key, and the grave symbol on AltGr+7. None of them has
+                // a phone cap, so they fold here; `¤` rides on d instead to keep this grid at six.
+                .cell(0x38, '!', '§', "$,£,=,+,},`", "§");
 
         // ISO-only key. Absent from the phone frames, still sendable from the text pipeline.
         b.cell(0x64, '<', '>');

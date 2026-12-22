@@ -20,6 +20,12 @@ import com.openterface.keymod.keymap.LayoutTable;
  * that is wrong (it swaps base/Shift on 0x2E, 0x34 and 0x31, and misses AltGr+E {@code €});
  * those entries are recorded as {@code BASIC_BUG} in {@code BasicProParityTest} instead of
  * being copied here.
+ *
+ * <p>The {@code alternates} use the same folding as the other tables: the number row rides in
+ * pairs on {@code q..p} ({@code 1 !}, {@code 2 "}, {@code 3 #} ... {@code 0 =}), {@code } and
+ * {@code ]} stay together on {@code m}, {@code ñ/Ñ} derive onto {@code n} from the table itself
+ * instead of being repeated on unrelated keys, and the remaining punctuation is spread over the
+ * rest of the letter block.
  */
 public final class LayoutTableESLatAm {
 
@@ -36,33 +42,35 @@ public final class LayoutTableESLatAm {
     private static LayoutTable build() {
         LayoutTable.Builder b = LayoutTable.builder(LayoutId.ES_LATAM);
 
-        // Letters: QWERTY order, ñ where US keeps the semicolon.
+        // Letters: QWERTY order, ñ where US keeps the semicolon. Each top-row key folds its
+        // number-row pair; the remaining punctuation and AltGr symbols are spread over the
+        // other keys. ñ/Ñ are not listed anywhere - they derive on n.
         b.cell(0x04, 'a', 'A', "'", "'")
-                .cell(0x05, 'b', 'B', "¡", "¡")
-                .cell(0x06, 'c', 'C', "_", "_")
-                .cell(0x07, 'd', 'D', "¿", "¿")
-                .cell(0x08, 'e', 'E', '€', (char) 0, "#", "#")
-                .cell(0x09, 'f', 'F', "+", "+")
-                .cell(0x0A, 'g', 'G', "*", "*")
-                .cell(0x0B, 'h', 'H', "?", "?")
-                .cell(0x0C, 'i', 'I', "(", "(")
-                .cell(0x0D, 'j', 'J')
-                .cell(0x0E, 'k', 'K', "ñ,Ñ", "ñ")
-                .cell(0x0F, 'l', 'L', "{,[,},]", "{")
-                .cell(0x10, 'm', 'M', "]", "]")
-                .cell(0x11, 'n', 'N', "[", "[")
-                .cell(0x12, 'o', 'O', ")", ")")
-                .cell(0x13, 'p', 'P', "=", "=")
-                .cell(0x14, 'q', 'Q', '@', (char) 0, "!", "!")
-                .cell(0x15, 'r', 'R', "$", "$")
-                .cell(0x16, 's', 'S', "&", "&")
-                .cell(0x17, 't', 'T', "%", "%")
-                .cell(0x18, 'u', 'U', "/", "/")
-                .cell(0x19, 'v', 'V', ">", ">")
-                .cell(0x1A, 'w', 'W', "\"", "\"")
-                .cell(0x1B, 'x', 'X', "<", "<")
-                .cell(0x1C, 'y', 'Y', "'", "'")
-                .cell(0x1D, 'z', 'Z', "ñ,Ñ", "ñ");
+                .cell(0x05, 'b', 'B', "\\", "\\")
+                .cell(0x06, 'c', 'C', "~", "~")
+                .cell(0x07, 'd', 'D', "|", "|")
+                .cell(0x08, 'e', 'E', '€', (char) 0, "3,#", "3")
+                .cell(0x09, 'f', 'F', "¡,¿", "¡")
+                .cell(0x0A, 'g', 'G', "°", "°")
+                .cell(0x0B, 'h', 'H', "¬", "¬")
+                .cell(0x0C, 'i', 'I', "8,(", "8")
+                .cell(0x0D, 'j', 'J', "+,*", "+")
+                .cell(0x0E, 'k', 'K', (char) 0, (char) 0, new String[]{",", ";"}, ",")
+                .cell(0x0F, 'l', 'L', "{,[", "{")
+                .cell(0x10, 'm', 'M', "},]", "}")
+                .cell(0x11, 'n', 'N')
+                .cell(0x12, 'o', 'O', "9,)", "9")
+                .cell(0x13, 'p', 'P', "0,=", "0")
+                .cell(0x14, 'q', 'Q', '@', (char) 0, "1,!", "1")
+                .cell(0x15, 'r', 'R', "4,$", "4")
+                .cell(0x16, 's', 'S', "?", "?")
+                .cell(0x17, 't', 'T', "5,%", "5")
+                .cell(0x18, 'u', 'U', "7,/", "7")
+                .cell(0x19, 'v', 'V', "<", "<")
+                .cell(0x1A, 'w', 'W', "2,\"", "2")
+                .cell(0x1B, 'x', 'X', ">", ">")
+                .cell(0x1C, 'y', 'Y', "6,&", "6")
+                .cell(0x1D, 'z', 'Z', ".,:", ".");
 
         // Number row. XKB also answers AltGr+1 with a bar, but 0x35 already carries it as the
         // base character; a table declares one sending position per character, so that alias is

@@ -55,19 +55,19 @@ public final class LayoutTableBE {
                 .cell(0x07, 'd', 'D', "(", "(")
                 .cell(0x08, 'e', 'E', '€', (char) 0, "3,é", "3")
                 .cell(0x09, 'f', 'F', "§", "§")
-                .cell(0x0A, 'g', 'G', "è", "è")
+                .cell(0x0A, 'g', 'G', ";", ";")
                 .cell(0x0B, 'h', 'H', "!", "!")
-                .cell(0x0C, 'i', 'I', "8,ç", "8")
-                .cell(0x0D, 'j', 'J', "à", "à")
+                .cell(0x0C, 'i', 'I', "8", "8")
+                .cell(0x0D, 'j', 'J', ":", ":")
                 // `k` hosts the dead-key pair at 0x2F: `^` on the base level and `¨` behind
                 // Shift. That position has no cap on any frame, so both accents have to ride
                 // here or they are unreachable. Picking one commits it with a space.
                 .cell(0x0E, 'k', 'K', "),^,¨", ")")
-                .cell(0x0F, 'l', 'L', "°,m", "°")
+                .cell(0x0F, 'l', 'L', "°,m,M", "°")
                 // The comma key carries the punctuation the frame has no cap for.
-                .cell(0x10, ',', '?', "-,_,;,:,.,/", "-")
+                .cell(0x10, ',', '?', "-,_,.,/", "-")
                 // `n` hosts the µ/£/`/´ key at 0x31, `o` the $/* key at 0x30, `u` the ù from 0x34.
-                .cell(0x11, 'n', 'N', "£,µ,`,´", "£")
+                .cell(0x11, 'n', 'N', "£,`,´", "£")
                 .cell(0x12, 'o', 'O', "9,$,*", "9")
                 .cell(0x13, 'p', 'P', "0", "0")
                 .cell(0x14, 'a', 'A', "1,%,²", "1")
@@ -79,7 +79,7 @@ public final class LayoutTableBE {
                 .cell(0x1A, 'z', 'Z', "2,\\", "2")
                 .cell(0x1B, 'x', 'X', "\"", "\"")
                 .cell(0x1C, 'y', 'Y', "6", "6")
-                .cell(0x1D, 'w', 'W');
+                .cell(0x1D, 'w', 'W', "µ", "µ");
 
         // Number row: symbols unshifted, digits with Shift - the Belgian order, the opposite of
         // US. Putting the digits on the base level would type "1" where a Belgian host expects

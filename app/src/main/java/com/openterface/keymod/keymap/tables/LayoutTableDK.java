@@ -16,6 +16,11 @@ import com.openterface.keymod.keymap.LayoutTable;
  *
  * <p>Braces, brackets, dollar, euro and the bar are AltGr characters on positions the phone
  * frame does not have, so they are folded onto the letter keys.
+ *
+ * <p>The {@code alternates} fold each key's own layers together: the number row rides with its
+ * base, Shift and AltGr characters on {@code q..p} ({@code 1 !}, {@code 2 " @}, {@code 3 # £}
+ * ... {@code 0 = }}), the Danish letters stay on {@code a/s/d}, {@code µ} stays on {@code m}'s
+ * AltGr level, and {@code ñ/Ñ} derive onto {@code n} through the tilde dead key.
  */
 public final class LayoutTableDK {
 
@@ -33,32 +38,35 @@ public final class LayoutTableDK {
         LayoutTable.Builder b = LayoutTable.builder(LayoutId.DK);
 
         // Letters keep their ANSI positions; the three Danish letters live on the symbol row.
+        // Each top-row key folds its own number-row layers: q=1!, w=2"@, e=3#£, t=5%€ etc.
+        // m keeps µ on its AltGr level (derived automatically) and n leaves ñ/Ñ to the
+        // tilde dead key; the remaining punctuation is spread over the other letters.
         b.cell(0x04, 'a', 'A', "å,Å", "å")
-                .cell(0x05, 'b', 'B')
-                .cell(0x06, 'c', 'C', "\\", "\\")
+                .cell(0x05, 'b', 'B', "\\", "\\")
+                .cell(0x06, 'c', 'C', "|", "|")
                 .cell(0x07, 'd', 'D', "ø,Ø", "ø")
-                .cell(0x08, 'e', 'E', "#,£", "#")
+                .cell(0x08, 'e', 'E', "3,#,£", "3")
                 .cell(0x09, 'f', 'F', "½,§", "½")
-                .cell(0x0A, 'g', 'G', "+,?", "+")
+                .cell(0x0A, 'g', 'G', "+", "+")
                 .cell(0x0B, 'h', 'H', "'", "'")
-                .cell(0x0C, 'i', 'I', "(,[", "(")
+                .cell(0x0C, 'i', 'I', "8,(,[", "8")
                 .cell(0x0D, 'j', 'J', "*", "*")
-                .cell(0x0E, 'k', 'K', "~", "~")
-                .cell(0x0F, 'l', 'L', "|", "|")
+                .cell(0x0E, 'k', 'K', (char) 0, (char) 0, new String[]{",", ";"}, ",")
+                .cell(0x0F, 'l', 'L', "?", "?")
                 .cell(0x10, 'm', 'M', 'µ', (char) 0)
                 .cell(0x11, 'n', 'N')
-                .cell(0x12, 'o', 'O', "),]", ")")
-                .cell(0x13, 'p', 'P', "=,}", "=")
-                .cell(0x14, 'q', 'Q', "!", "!")
-                .cell(0x15, 'r', 'R', "¤,$", "¤")
+                .cell(0x12, 'o', 'O', "9,),]", "9")
+                .cell(0x13, 'p', 'P', "0,=,}", "0")
+                .cell(0x14, 'q', 'Q', "1,!", "1")
+                .cell(0x15, 'r', 'R', "4,¤,$", "4")
                 .cell(0x16, 's', 'S', "æ,Æ", "æ")
-                .cell(0x17, 't', 'T', "%,€", "%")
-                .cell(0x18, 'u', 'U', "/,{", "/")
-                .cell(0x19, 'v', 'V')
-                .cell(0x1A, 'w', 'W', "\",@", "\"")
+                .cell(0x17, 't', 'T', "5,%,€", "5")
+                .cell(0x18, 'u', 'U', "7,/,{", "7")
+                .cell(0x19, 'v', 'V', "<", "<")
+                .cell(0x1A, 'w', 'W', "2,\",@", "2")
                 .cell(0x1B, 'x', 'X', ">", ">")
-                .cell(0x1C, 'y', 'Y', "&", "&")
-                .cell(0x1D, 'z', 'Z', "<", "<");
+                .cell(0x1C, 'y', 'Y', "6,&", "6")
+                .cell(0x1D, 'z', 'Z', ".,:", ".");
 
         // Number row: @ £ $ € and the brace pair sit on AltGr.
         b.cell(0x1E, '1', '!')

@@ -16,6 +16,9 @@ import com.openterface.keymod.keymap.LayoutTable;
 
 import org.junit.Test;
 
+import java.util.HashMap;
+import java.util.Map;
+
 /**
  * Golden values for the Belgian table: French AZERTY letters with the symbols on the base level
  * and the digits behind Shift, which is where Belgian and French part company.
@@ -140,5 +143,66 @@ public class LayoutTableBEGoldenTest {
         assertNotProduced(be, "~");
         assertResolves(be, "éèàçùâêîôûëï@#{}[]|\\€²³&");
         assertResolves(be, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ");
+    }
+
+    @Test
+    public void foldedMKeepsItsCapital() {
+        KeyCapModel l = KeyCapModel.forHid(be, 0x0F);
+        assertNotNull(l);
+        assertTrue("m rides on l, got " + l.candidates, l.candidates.contains("m"));
+        assertTrue("M must ride with m, got " + l.candidates, l.candidates.contains("M"));
+    }
+
+    @Test
+    public void accentsDeriveOnTheirOwnVowelsInsteadOfBeingRepeated() {
+        assertTrue(KeyCapModel.forHid(be, 0x14).candidates.contains("à"));
+        assertTrue(KeyCapModel.forHid(be, 0x08).candidates.contains("è"));
+        assertTrue(KeyCapModel.forHid(be, 0x06).candidates.contains("ç"));
+        assertTrue("g must not repeat è", !be.cell(0x0A).alternates.contains("è"));
+        assertTrue("j must not repeat à", !be.cell(0x0D).alternates.contains("à"));
+        assertTrue("i must not repeat ç", !be.cell(0x0C).alternates.contains("ç"));
+    }
+
+    @Test
+    public void everyFrameKeyOffersAtLeastOneCandidate() {
+        int[] frame = {
+                0x14, 0x1A, 0x08, 0x15, 0x17, 0x1C, 0x18, 0x0C, 0x12, 0x13,
+                0x04, 0x16, 0x07, 0x09, 0x0A, 0x0B, 0x0D, 0x0E, 0x0F,
+                0x1D, 0x1B, 0x06, 0x19, 0x05, 0x11, 0x10, 0x38
+        };
+        for (int hid : frame) {
+            KeyCapModel m = KeyCapModel.forHid(be, hid);
+            assertNotNull("0x" + Integer.toHexString(hid), m);
+            int visible = 0;
+            for (String token : m.candidates) {
+                if (!token.equalsIgnoreCase(m.label)) {
+                    visible++;
+                }
+            }
+            assertTrue("0x" + Integer.toHexString(hid) + " has no candidate: " + m.candidates,
+                    visible >= 1);
+        }
+    }
+
+    @Test
+    public void alternatesAreUniqueSendableAndNeverTruncated() {
+        Map<Character, Integer> home = new HashMap<>();
+        for (LayoutCell cell : be.cells()) {
+            assertTrue("0x" + Integer.toHexString(cell.hid) + " declares "
+                            + cell.alternates.size() + " alternates",
+                    cell.alternates.size() <= 4);
+            for (String token : cell.alternates) {
+                assertEquals("tokens are single characters", 1, token.length());
+                char c = token.charAt(0);
+                assertNotNull("0x" + Integer.toHexString(cell.hid) + " offers untypeable '"
+                        + c + "'", be.resolve(c));
+                Integer previous = home.put(c, cell.hid);
+                if (previous != null) {
+                    throw new AssertionError("'" + c + "' is offered by both 0x"
+                            + Integer.toHexString(previous) + " and 0x"
+                            + Integer.toHexString(cell.hid));
+                }
+            }
+        }
     }
 }

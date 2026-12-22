@@ -30,6 +30,11 @@ import com.openterface.keymod.keymap.LayoutTable;
  * characters, so they are not part of the character table either.
  *
  * <p>No dead keys: a JIS keyboard has none.
+ *
+ * <p>The {@code alternates} fold the number row in pairs onto {@code q..p} ({@code 1 !},
+ * {@code 2 "} ... {@code 9 )}, {@code 0}), and spread the JIS punctuation row and the two
+ * JIS-only usage characters over the remaining letter keys so every phone frame key offers at
+ * least one candidate. Kana mode stays host state and is never invented here.
  */
 public final class LayoutTableJP {
 
@@ -46,22 +51,23 @@ public final class LayoutTableJP {
     private static LayoutTable build() {
         LayoutTable.Builder b = LayoutTable.builder(LayoutId.JP);
 
-        // Letters keep their ANSI positions; the folded candidates carry the digit row and the
-        // JIS-specific punctuation, which no phone frame has a position for.
+        // Letters keep their ANSI positions; the folded candidates carry each top-row key's
+        // number-row pair and spread the JIS punctuation and the two JIS-only characters over
+        // the remaining keys, so no frame key is left without a candidate.
         b.cell(0x04, 'a', 'A', "-,=", "-")
-                .cell(0x05, 'b', 'B')
-                .cell(0x06, 'c', 'C')
+                .cell(0x05, 'b', 'B', "<", "<")
+                .cell(0x06, 'c', 'C', (char) 0, (char) 0, new String[]{","}, ",")
                 .cell(0x07, 'd', 'D', "@,`", "@")
                 .cell(0x08, 'e', 'E', "3,#", "3")
                 .cell(0x09, 'f', 'F', "[,{", "[")
                 .cell(0x0A, 'g', 'G', "],}", "]")
                 .cell(0x0B, 'h', 'H', ";,+", ";")
                 .cell(0x0C, 'i', 'I', "8,(", "8")
-                .cell(0x0D, 'j', 'J', ":,*", ":")
-                .cell(0x0E, 'k', 'K', "\\,_", "\\")
-                .cell(0x0F, 'l', 'L', "¥,|", "¥")
-                .cell(0x10, 'm', 'M')
-                .cell(0x11, 'n', 'N')
+                .cell(0x0D, 'j', 'J', ":", ":")
+                .cell(0x0E, 'k', 'K', "*", "*")
+                .cell(0x0F, 'l', 'L', "¥", "¥")
+                .cell(0x10, 'm', 'M', ">", ">")
+                .cell(0x11, 'n', 'N', ".", ".")
                 .cell(0x12, 'o', 'O', "9,)", "9")
                 .cell(0x13, 'p', 'P', "0", "0")
                 .cell(0x14, 'q', 'Q', "1,!", "1")
@@ -69,11 +75,11 @@ public final class LayoutTableJP {
                 .cell(0x16, 's', 'S', "^,~", "^")
                 .cell(0x17, 't', 'T', "5,%", "5")
                 .cell(0x18, 'u', 'U', "7,'", "7")
-                .cell(0x19, 'v', 'V')
+                .cell(0x19, 'v', 'V', "|", "|")
                 .cell(0x1A, 'w', 'W', "2,\"", "2")
-                .cell(0x1B, 'x', 'X')
+                .cell(0x1B, 'x', 'X', "_", "_")
                 .cell(0x1C, 'y', 'Y', "6,&", "6")
-                .cell(0x1D, 'z', 'Z');
+                .cell(0x1D, 'z', 'Z', "\\", "\\");
 
         // Number row. 0 has no shifted symbol on JIS, so it declares only its base level.
         b.cell(0x1E, '1', '!')

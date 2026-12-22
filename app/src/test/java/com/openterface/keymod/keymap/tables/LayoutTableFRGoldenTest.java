@@ -116,14 +116,22 @@ public class LayoutTableFRGoldenTest {
     public void thePunctuationCandidatesFitTheWrappedPopup() {
         KeyCapModel comma = KeyCapModel.forHid(fr, 0x10);
         assertNotNull(comma);
-        assertTrue("the comma key offers ~", comma.candidates.contains("~"));
-        assertTrue("the comma key offers ²", comma.candidates.contains("²"));
-        assertTrue("the popup cannot draw " + comma.candidates.size() + " candidates",
-                comma.candidates.size() <= KeyCapModel.MAX_CANDIDATES);
+        assertEquals("the comma key keeps only the five visible slots", 5,
+                comma.candidates.size() - 1 /* the Shift ? is printed on the cap */);
+        assertTrue("the comma key offers its first punctuation", comma.candidates.contains("_"));
+
+        KeyCapModel k = KeyCapModel.forHid(fr, 0x0E);
+        assertNotNull(k);
+        assertTrue("k offers the ~ dead key", k.candidates.contains("~"));
+        KeyCapModel t = KeyCapModel.forHid(fr, 0x17);
+        assertNotNull(t);
+        assertTrue("t offers ²", t.candidates.contains("²"));
 
         KeyCapModel bang = KeyCapModel.forHid(fr, 0x38);
         assertNotNull(bang);
         assertTrue("the ! key offers $", bang.candidates.contains("$"));
+        assertTrue("the ! key keeps the = + pair together", bang.candidates.contains("=")
+                && bang.candidates.contains("+"));
         assertTrue("the ! key offers the grave symbol", bang.candidates.contains("`"));
     }
 
@@ -189,13 +197,16 @@ public class LayoutTableFRGoldenTest {
     /** Seen on a device as G3: `.` and `¨` had neither a cap nor a long-press slot. */
     @Test
     public void charactersWithoutACapAreFoldedOntoTheKeysTheFrameShows() {
-        KeyCapModel comma = KeyCapModel.forHid(fr, 0x10);
-        assertNotNull(comma);
-        for (String token : new String[] {".", "/", "<", ">"}) {
-            assertTrue("the comma key offers " + token, comma.candidates.contains(token));
-        }
-        assertTrue("the popup cannot draw " + comma.candidates.size() + " candidates",
-                comma.candidates.size() <= KeyCapModel.MAX_CANDIDATES);
+        KeyCapModel b = KeyCapModel.forHid(fr, 0x05);
+        KeyCapModel v = KeyCapModel.forHid(fr, 0x19);
+        KeyCapModel x = KeyCapModel.forHid(fr, 0x1B);
+        assertNotNull(b);
+        assertNotNull(v);
+        assertNotNull(x);
+        assertTrue("b offers .", b.candidates.contains("."));
+        assertTrue("v offers /", v.candidates.contains("/"));
+        assertTrue("x offers <", x.candidates.contains("<"));
+        assertTrue("x offers >", x.candidates.contains(">"));
 
         KeyCapModel k = KeyCapModel.forHid(fr, 0x0E);
         assertNotNull(k);
@@ -204,6 +215,74 @@ public class LayoutTableFRGoldenTest {
                 new KeyStroke[] {new KeyStroke(Modifier.LEFT_SHIFT.mask, 0x2F),
                         new KeyStroke(0, LayoutTable.HID_SPACE)},
                 fr.resolve('¨'));
+    }
+
+    @Test
+    public void everyOverflowCandidateIsVisibleWithoutExceedingSixSlots() {
+        int[][] hosts = {
+                {0x07}, {0x0E}, {0x0F}, {0x15}, {0x17}, {0x1A}, {0x05}, {0x19}, {0x1B}, {0x10}
+        };
+        for (int[] host : hosts) {
+            int hid = host[0];
+            KeyCapModel m = KeyCapModel.forHid(fr, hid);
+            assertNotNull("0x" + Integer.toHexString(hid), m);
+            java.util.List<String> visible = new java.util.ArrayList<>();
+            for (String token : m.candidates) {
+                if (visible.size() >= 6) {
+                    break;
+                }
+                if (!token.equalsIgnoreCase(m.label)) {
+                    visible.add(token);
+                }
+            }
+            if (hid == 0x07) {
+                assertTrue("d offers the currency sign within the grid", visible.contains("¤"));
+            } else if (hid == 0x0E) {
+                assertTrue("k offers all three dead-key symbols", visible.containsAll(
+                        java.util.Arrays.asList("^", "¨", "~")));
+            } else if (hid == 0x0F) {
+                assertTrue("l offers m, M and µ", visible.containsAll(
+                        java.util.Arrays.asList("m", "M", "µ")));
+            } else if (hid == 0x15) {
+                assertTrue("r offers °", visible.contains("°"));
+            } else if (hid == 0x17) {
+                assertTrue("t offers ²", visible.contains("²"));
+            } else if (hid == 0x1A) {
+                assertTrue("z offers &", visible.contains("&"));
+            } else if (hid == 0x05) {
+                assertTrue("b offers .", visible.contains("."));
+            } else if (hid == 0x19) {
+                assertTrue("v offers /", visible.contains("/"));
+            } else if (hid == 0x1B) {
+                assertTrue("x offers < and >", visible.containsAll(
+                        java.util.Arrays.asList("<", ">")));
+            } else if (hid == 0x10) {
+                assertTrue("the comma key stays within six visible slots",
+                        visible.size() <= 6);
+            }
+        }
+    }
+
+    @Test
+    public void alternatesAreUniqueSendableAndNeverTruncated() {
+        java.util.Map<Character, Integer> home = new java.util.HashMap<>();
+        for (LayoutCell cell : fr.cells()) {
+            assertTrue("0x" + Integer.toHexString(cell.hid) + " declares "
+                            + cell.alternates.size() + " alternates",
+                    cell.alternates.size() <= 6);
+            for (String token : cell.alternates) {
+                assertEquals("tokens are single characters", 1, token.length());
+                char c = token.charAt(0);
+                assertNotNull("0x" + Integer.toHexString(cell.hid) + " offers untypeable '"
+                        + c + "'", fr.resolve(c));
+                Integer previous = home.put(c, cell.hid);
+                if (previous != null) {
+                    throw new AssertionError("'" + c + "' is offered by both 0x"
+                            + Integer.toHexString(previous) + " and 0x"
+                            + Integer.toHexString(cell.hid));
+                }
+            }
+        }
     }
 
     @Test
