@@ -3,7 +3,10 @@ package com.openterface.keymod.keymap;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
+import com.openterface.keymod.keymap.tables.LayoutTableAU;
 import com.openterface.keymod.keymap.tables.LayoutTableBE;
+import com.openterface.keymod.keymap.tables.LayoutTableCA;
+import com.openterface.keymod.keymap.tables.LayoutTableCH;
 import com.openterface.keymod.keymap.tables.LayoutTableDE;
 import com.openterface.keymod.keymap.tables.LayoutTableDK;
 import com.openterface.keymod.keymap.tables.LayoutTableES;
@@ -11,6 +14,8 @@ import com.openterface.keymod.keymap.tables.LayoutTableESLatAm;
 import com.openterface.keymod.keymap.tables.LayoutTableFR;
 import com.openterface.keymod.keymap.tables.LayoutTableIT;
 import com.openterface.keymod.keymap.tables.LayoutTableJP;
+import com.openterface.keymod.keymap.tables.LayoutTableNORDIC;
+import com.openterface.keymod.keymap.tables.LayoutTablePT;
 import com.openterface.keymod.keymap.tables.LayoutTableUK;
 import com.openterface.keymod.keymap.tables.LayoutTableUS;
 
@@ -42,6 +47,11 @@ public final class LayoutTableRegistry {
         register(LayoutTableBE.table());
         register(LayoutTableDK.table());
         register(LayoutTableJP.table());
+        register(LayoutTablePT.table());
+        register(LayoutTableAU.table());
+        register(LayoutTableCH.table());
+        register(LayoutTableNORDIC.table());
+        register(LayoutTableCA.table());
     }
 
     private LayoutTableRegistry() {
