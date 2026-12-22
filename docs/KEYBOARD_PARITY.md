@@ -117,6 +117,65 @@
 | 0x30 | shift | '^' | '^' | DEAD_KEY_SEMANTIC |
 | 0x30 | altGr | '~' | '~' | DEAD_KEY_SEMANTIC |
 
+## PT
+
+8 条差异
+
+| HID | 层 | Basic | Pro | 分类 |
+|---|---|---|---|---|
+| 0x22 | altGr | U+20AC | — | ALTGR_ALIAS |
+| 0x2C | base | ' ' | — | SPACE_KEY |
+| 0x2F | altGr | U+00A8 | U+00A8 | DEAD_KEY_SEMANTIC |
+| 0x30 | base | U+00B4 | U+00B4 | DEAD_KEY_SEMANTIC |
+| 0x30 | shift | '`' | '`' | DEAD_KEY_SEMANTIC |
+| 0x30 | altGr | '^' | — | ALTGR_ALIAS |
+| 0x31 | base | '~' | '~' | DEAD_KEY_SEMANTIC |
+| 0x31 | shift | '^' | '^' | DEAD_KEY_SEMANTIC |
+
+## AU
+
+1 条差异
+
+| HID | 层 | Basic | Pro | 分类 |
+|---|---|---|---|---|
+| 0x2C | base | ' ' | — | SPACE_KEY |
+
+## CH
+
+8 条差异
+
+| HID | 层 | Basic | Pro | 分类 |
+|---|---|---|---|---|
+| 0x21 | altGr | U+00B0 | — | ALTGR_ALIAS |
+| 0x22 | altGr | U+00A7 | — | ALTGR_ALIAS |
+| 0x2C | base | ' ' | — | SPACE_KEY |
+| 0x2D | altGr | U+00B4 | U+00B4 | DEAD_KEY_SEMANTIC |
+| 0x2E | base | '^' | '^' | DEAD_KEY_SEMANTIC |
+| 0x2E | shift | '`' | '`' | DEAD_KEY_SEMANTIC |
+| 0x2E | altGr | '~' | '~' | DEAD_KEY_SEMANTIC |
+| 0x30 | base | U+00A8 | U+00A8 | DEAD_KEY_SEMANTIC |
+
+## NORDIC
+
+6 条差异
+
+| HID | 层 | Basic | Pro | 分类 |
+|---|---|---|---|---|
+| 0x2C | base | ' ' | — | SPACE_KEY |
+| 0x2E | base | U+00B4 | U+00B4 | DEAD_KEY_SEMANTIC |
+| 0x2E | shift | '`' | '`' | DEAD_KEY_SEMANTIC |
+| 0x30 | base | U+00A8 | U+00A8 | DEAD_KEY_SEMANTIC |
+| 0x30 | shift | '^' | '^' | DEAD_KEY_SEMANTIC |
+| 0x30 | altGr | '~' | '~' | DEAD_KEY_SEMANTIC |
+
+## CA
+
+1 条差异
+
+| HID | 层 | Basic | Pro | 分类 |
+|---|---|---|---|---|
+| 0x2C | base | ' ' | — | SPACE_KEY |
+
 ## Basic 待修（Basic 冻结期，Pro 不照抄）
 
 下面这些位置 KM Basic 与参考布局（XKB `latam(basic)` / Windows es-419）不符，账本里标记为 `BASIC_BUG`。Pro 保留正确值，等 Basic 解冻后再单独修。

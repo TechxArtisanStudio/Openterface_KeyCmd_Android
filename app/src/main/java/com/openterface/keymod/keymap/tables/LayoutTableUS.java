@@ -21,7 +21,7 @@ import com.openterface.keymod.keymap.LayoutTable;
  */
 public final class LayoutTableUS {
 
-    private static final LayoutTable INSTANCE = build();
+    private static final LayoutTable INSTANCE = build(LayoutId.US);
 
     private LayoutTableUS() {
     }
@@ -31,8 +31,18 @@ public final class LayoutTableUS {
         return INSTANCE;
     }
 
-    private static LayoutTable build() {
-        LayoutTable.Builder b = LayoutTable.builder(LayoutId.US);
+    /**
+     * Builds an ANSI table with the US key data under another layout id. Australia and Canada
+     * share the US key positions and characters on the KM Basic reference side, so their tables
+     * must not drift from this one.
+     */
+    @NonNull
+    static LayoutTable usAnsi(@NonNull LayoutId id) {
+        return build(id);
+    }
+
+    private static LayoutTable build(LayoutId id) {
+        LayoutTable.Builder b = LayoutTable.builder(id);
 
         // A US keyboard has no AltGr layer, so a candidate can only be a character the table
         // itself can type. The number-row key keeps its whole character pair together (digit and

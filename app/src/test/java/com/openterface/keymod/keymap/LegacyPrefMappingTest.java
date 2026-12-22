@@ -24,7 +24,27 @@ public class LegacyPrefMappingTest {
             persisted.add(id.prefId());
             assertEquals(id, LayoutId.fromPref(id.prefId()));
         }
+        // All fifteen picker entries persist and resolve; the first ten shipped before LayoutId
+        // existed, PT/AU/CH/NORDIC/CA were added with their Basic counterparts.
         assertEquals(15, persisted.size());
+    }
+
+    @Test
+    public void newerLayoutIdsAndTheirLocaleAliasesResolve() {
+        assertEquals(LayoutId.PT, LayoutId.fromPref("pt"));
+        assertEquals(LayoutId.PT, LayoutId.fromPref("pt-PT"));
+        assertEquals(LayoutId.PT, LayoutId.fromPref("pt_BR"));
+        assertEquals(LayoutId.AU, LayoutId.fromPref("au"));
+        assertEquals(LayoutId.AU, LayoutId.fromPref("en-AU"));
+        assertEquals(LayoutId.CH, LayoutId.fromPref("ch"));
+        assertEquals(LayoutId.CH, LayoutId.fromPref("de-CH"));
+        assertEquals(LayoutId.CH, LayoutId.fromPref("fr_CH"));
+        assertEquals(LayoutId.NORDIC, LayoutId.fromPref("nordic"));
+        assertEquals(LayoutId.NORDIC, LayoutId.fromPref("sv-SE"));
+        assertEquals(LayoutId.NORDIC, LayoutId.fromPref("no_NO"));
+        assertEquals(LayoutId.NORDIC, LayoutId.fromPref("fi"));
+        assertEquals(LayoutId.CA, LayoutId.fromPref("ca"));
+        assertEquals(LayoutId.CA, LayoutId.fromPref("en-CA"));
     }
 
     @Test
@@ -94,6 +114,8 @@ public class LegacyPrefMappingTest {
         LayoutId[] ordered = LayoutId.ordered();
         assertEquals(15, ordered.length);
         assertEquals(LayoutId.US, ordered[0]);
+        assertEquals(LayoutId.DK, ordered[9]);
+        assertEquals(LayoutId.PT, ordered[10]);
         assertEquals(LayoutId.CA, ordered[14]);
     }
 }

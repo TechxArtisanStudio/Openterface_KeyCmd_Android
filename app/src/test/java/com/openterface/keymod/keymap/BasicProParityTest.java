@@ -66,14 +66,19 @@ public class BasicProParityTest {
      * Step 1a snapshot. These may only shrink; see {@code docs/KEYBOARD_PARITY.md}.
      * A gap moving from one kind to another is also a failure, so a real difference cannot
      * be hidden by re-labelling it as an expected one.
+     *
+     * <p>The count covers all fifteen picker layouts. Compared with the first ten, the five
+     * added later contribute five {@code SPACE_KEY} rows, fifteen {@code DEAD_KEY_SEMANTIC}
+     * rows (five accents each on PT, CH and NORDIC) and four {@code ALTGR_ALIAS} rows (two
+     * alias positions each on PT and CH).
      */
-    private static final int EXPECTED_TOTAL = 43;
+    private static final int EXPECTED_TOTAL = 67;
     private static final int EXPECTED_PRO_MISSING = 0;
     private static final int EXPECTED_BASIC_MISSING = 0;
     private static final int EXPECTED_MISMATCH = 0;
-    private static final int EXPECTED_DEAD_KEY_SEMANTIC = 21;
-    private static final int EXPECTED_SPACE_KEY = 10;
-    private static final int EXPECTED_ALTGR_ALIAS = 5;
+    private static final int EXPECTED_DEAD_KEY_SEMANTIC = 36;
+    private static final int EXPECTED_SPACE_KEY = 15;
+    private static final int EXPECTED_ALTGR_ALIAS = 9;
     private static final int EXPECTED_BASIC_BUG = 7;
 
     /**
