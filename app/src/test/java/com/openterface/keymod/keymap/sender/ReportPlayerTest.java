@@ -167,4 +167,20 @@ public class ReportPlayerTest {
         assertTrue(sink.reports().isEmpty());
         assertTrue(progress.isEmpty());
     }
+
+    @Test
+    public void stalledSinkStopsThePlanWithoutCountingUnsentUnits() throws Exception {
+        KeyPlan plan = KeyPlan.builder()
+                .endUnit(new KeyStroke(0, 0x04))
+                .endUnit(new KeyStroke(0, 0x05))
+                .build();
+        sink.stallAfterNextKey();
+
+        ReportPlayer.Outcome outcome = player.play(plan, null, recorder);
+
+        assertEquals(ReportPlayer.Outcome.STALLED, outcome);
+        assertTrue("a stalled unit must not advance progress", progress.isEmpty());
+        assertFalse("later strokes must not be attempted after a stall",
+                sink.reports().contains("key(0,5)"));
+    }
 }

@@ -45,6 +45,8 @@ public final class ReportPlayer {
     public enum Outcome {
         COMPLETED,
         CANCELLED,
+        /** The sink detected a stalled link and stopped accepting reports. */
+        STALLED,
     }
 
     /** Press/release timings; {@link #IMMEDIATE} is for tests. */
@@ -115,6 +117,12 @@ public final class ReportPlayer {
                 default:
                     playStroke(action);
                     break;
+            }
+
+            if (sink.isStalled()) {
+                // The sink already dropped/queued whatever it could not deliver. Do not keep
+                // playing more strokes or advance progress as if they were sent.
+                return Outcome.STALLED;
             }
 
             if (action.endsUnit) {

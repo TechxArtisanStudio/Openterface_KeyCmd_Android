@@ -218,6 +218,14 @@ public class HIDSender {
     }
 
     /**
+     * Build the all-keys-released CH9329 packet so callers can hand it to the BLE queue with
+     * priority (cancel path) instead of going through the normal FIFO.
+     */
+    public static byte[] buildKeyReleasePacket() {
+        return buildKeyboardPacket(0, 0);
+    }
+
+    /**
      * Build keyboard HID packet (CH9329: 5-byte header + 8-byte data + 1-byte checksum = 14 bytes)
      * Format: 57 AB 00 02 08 | modifier | 00 | key1..key6 | checksum
      */

@@ -31,6 +31,8 @@ public final class TextSender {
         CANCELLED,
         /** No report was sent because the sink had no connection when the send started. */
         NOT_CONNECTED,
+        /** The link stopped responding mid-send; remaining characters were not typed. */
+        LINK_STALLED,
     }
 
     /** What happened, plus the plan so callers can report skipped characters. */
@@ -99,8 +101,14 @@ public final class TextSender {
             return new Result(Outcome.COMPLETED, plan);
         }
         ReportPlayer.Outcome played = new ReportPlayer(sink).play(plan, cancel, progress);
-        return new Result(
-                played == ReportPlayer.Outcome.CANCELLED ? Outcome.CANCELLED : Outcome.COMPLETED,
-                plan);
+        Outcome outcome;
+        if (played == ReportPlayer.Outcome.CANCELLED) {
+            outcome = Outcome.CANCELLED;
+        } else if (played == ReportPlayer.Outcome.STALLED) {
+            outcome = Outcome.LINK_STALLED;
+        } else {
+            outcome = Outcome.COMPLETED;
+        }
+        return new Result(outcome, plan);
     }
 }

@@ -454,6 +454,7 @@
     <string name="compose_empty">No text to send.</string>
     <string name="compose_sent">Sent %1$d characters.</string>
     <string name="compose_cancelled">Send stopped.</string>
+    <string name="compose_send_link_stalled">傳送已停止：藍牙連線無回應。請檢查連線後重試。</string>
     <string name="compose_skipped_title">部分字元可能無法傳送</string>
     <string name="compose_skipped_intro">目前鍵盤配置或目標系統可能無法輸入以下 %1$d 個字元，傳送時可能被略過：</string>
     <string name="compose_skipped_reason_no_mapping">目前鍵盤配置中可能沒有這些字元</string>

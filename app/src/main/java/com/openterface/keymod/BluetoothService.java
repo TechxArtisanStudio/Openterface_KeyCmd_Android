@@ -6,6 +6,7 @@ import android.bluetooth.BluetoothGattCharacteristic;
 import android.content.Intent;
 import android.os.Binder;
 import android.os.IBinder;
+import android.os.Looper;
 import android.os.SystemClock;
 import android.util.Log;
 
@@ -163,6 +164,15 @@ public class BluetoothService extends Service {
     @Nullable private byte[] hidPendingMotion;
     private final java.util.ArrayDeque<byte[]> hidKeyQueue = new java.util.ArrayDeque<>();
     private static final int HID_KEY_QUEUE_MAX = 24;
+    /**
+     * Keyboard report currently being written (0 or 1). Guarded by {@link #hidWriteLock}.
+     * Queue depth alone under-counted the in-flight report, so the sender could still keep
+     * one extra press/release pair in the pipe while the link was busy; counting it makes the
+     * back-pressure reflect what the radio actually still has to carry.
+     */
+    private int hidKeyInFlight;
+    /** Number of queued key reports discarded by a cancel-time priority release. */
+    private long hidKeyClearedOnCancel;
 
     /**
      * In-flight gate for the fire-and-forget motion path.
@@ -1279,6 +1289,129 @@ public class BluetoothService extends Service {
         maybeLogHidStats();
     }
 
+    /**
+     * Blocks the calling thread until the queue plus any in-flight write is at most
+     * {@code maxPending} reports, or {@code timeoutMs} elapses, or {@code cancel} turns true.
+     *
+     * <p>Acknowledged BLE writes only fit about one report per connection interval, which is
+     * slower than a text sender producing press+release reports on a fixed 50 ms per character
+     * cadence. Without this back-pressure the bounded key queue overflows and drops the oldest
+     * report, leaving characters missing or keys stuck down. Main-thread callers return
+     * immediately so UI key taps are never blocked.
+     *
+     * @return true when the pipe drained to the requested depth; false on timeout, cancel,
+     *         interruption or disconnect. Callers on the main thread always get true.
+     */
+    public boolean awaitHidKeyQueue(int maxPending, long timeoutMs) {
+        return awaitHidKeyQueue(maxPending, timeoutMs, null);
+    }
+
+    /**
+     * Cancel-aware variant of {@link #awaitHidKeyQueue(int, long)}. The cancel flag is polled
+     * on every wake-up so stopping a text send never waits out the whole timeout.
+     */
+    public boolean awaitHidKeyQueue(int maxPending, long timeoutMs,
+                                    @Nullable AtomicBoolean cancel) {
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            return true;
+        }
+        long deadline = SystemClock.uptimeMillis() + Math.max(0L, timeoutMs);
+        synchronized (hidWriteLock) {
+            while (pendingKeyCountLocked() > maxPending
+                    && activeConnection != null
+                    && (cancel == null || !cancel.get())) {
+                long remaining = deadline - SystemClock.uptimeMillis();
+                if (remaining <= 0L) {
+                    return false;
+                }
+                try {
+                    hidWriteLock.wait(Math.min(remaining, 10L));
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    return false;
+                }
+            }
+            return activeConnection != null
+                    && pendingKeyCountLocked() <= maxPending
+                    && (cancel == null || !cancel.get());
+        }
+    }
+
+    /**
+     * Waits until every queued key report has been written and nothing is in flight.
+     * Used after a cancel-time priority release so the all-keys-released report reaches the
+     * host before the UI reports the send as stopped.
+     */
+    public boolean awaitHidKeyEmpty(long timeoutMs) {
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            return false;
+        }
+        long deadline = SystemClock.uptimeMillis() + Math.max(0L, timeoutMs);
+        synchronized (hidWriteLock) {
+            while ((!hidKeyQueue.isEmpty() || hidKeyInFlight > 0) && activeConnection != null) {
+                long remaining = deadline - SystemClock.uptimeMillis();
+                if (remaining <= 0L) {
+                    break;
+                }
+                try {
+                    hidWriteLock.wait(Math.min(remaining, 10L));
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    return false;
+                }
+            }
+            return hidKeyQueue.isEmpty() && hidKeyInFlight == 0;
+        }
+    }
+
+    /**
+     * Cancel path: drops queued key reports (their presses must not reach the host after the
+     * user stopped) and puts the all-keys-released report at the head of the queue, ahead of
+     * anything else that may still arrive, then waits for it to be written.
+     *
+     * @return true when the release report was written (or is queued on the main thread)
+     */
+    public boolean sendHidReleasePriority(@Nullable byte[] releasePacket, long timeoutMs) {
+        if (releasePacket == null || releasePacket.length == 0) {
+            return false;
+        }
+        if (activeConnection == null) {
+            return false;
+        }
+        final byte[] packet = Arrays.copyOf(releasePacket, releasePacket.length);
+        ensureHidWriterStarted();
+        synchronized (hidWriteLock) {
+            int cleared = hidKeyQueue.size();
+            if (cleared > 0) {
+                hidKeyQueue.clear();
+                hidKeyClearedOnCancel += cleared;
+                Log.w(TAG, LOG_PREFIX + "HID cancel: cleared " + cleared
+                        + " pending key reports before release");
+            }
+            hidKeyQueue.addFirst(packet);
+            hidWriteLock.notifyAll();
+        }
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            return true;
+        }
+        return awaitHidKeyEmpty(timeoutMs);
+    }
+
+    /** Guarded by {@link #hidWriteLock}: queued key reports plus the one being written. */
+    private int pendingKeyCountLocked() {
+        return hidKeyQueue.size() + hidKeyInFlight;
+    }
+
+    /** Called by the writer thread once a key report write returns (success or failure). */
+    private void finishHidKeyInFlight() {
+        synchronized (hidWriteLock) {
+            if (hidKeyInFlight > 0) {
+                hidKeyInFlight--;
+            }
+            hidWriteLock.notifyAll();
+        }
+    }
+
     /** FIFO with bounded depth: on overflow the oldest report goes, so input stays current. */
     private void enqueueKeyLocked(byte[] packet) {
         if (hidKeyQueue.size() >= HID_KEY_QUEUE_MAX) {
@@ -1297,6 +1430,7 @@ public class BluetoothService extends Service {
             hidWriteThread = null;
             hidPendingMotion = null;
             hidKeyQueue.clear();
+            hidWriteLock.notifyAll();
             if (hidMotionFff2Token != null) {
                 hidMotionFff2Token = null;
                 hidMotionInFlight.set(0);
@@ -1339,6 +1473,8 @@ public class BluetoothService extends Service {
                             // itself, so handing them to the BLE stack here is safe as soon as no
                             // motion write is in flight.
                             packet = hidKeyQueue.poll();
+                            hidKeyInFlight++;
+                            hidWriteLock.notifyAll();
                             motion = false;
                             break;
                         }
@@ -1356,13 +1492,20 @@ public class BluetoothService extends Service {
                 }
             }
             if (packet == null || activeConnection == null) {
+                if (!motion && packet != null) {
+                    finishHidKeyInFlight();
+                }
                 continue;
             }
             if (motion) {
                 // No sleep needed: the in-flight gate and FFF2 arbiter pace motion to the radio.
                 writeHidReportFast(packet);
             } else {
-                writeHidReport(packet);
+                try {
+                    writeHidReport(packet);
+                } finally {
+                    finishHidKeyInFlight();
+                }
             }
         }
     }
@@ -1531,6 +1674,8 @@ public class BluetoothService extends Service {
         long pollSkipped;
         long fff2Stale;
         int keyQ;
+        int keyInFlight;
+        long clearedOnCancel;
         synchronized (hidWriteLock) {
             in = hidMotionIn;
             sent = hidMotionSent;
@@ -1540,6 +1685,8 @@ public class BluetoothService extends Service {
             dropped = hidKeyDropped;
             pollSkipped = hidPollSkipped;
             keyQ = hidKeyQueue.size();
+            keyInFlight = hidKeyInFlight;
+            clearedOnCancel = hidKeyClearedOnCancel;
             hidMotionIn = 0;
             hidMotionSent = 0;
             hidMotionFailed = 0;
@@ -1547,6 +1694,7 @@ public class BluetoothService extends Service {
             hidMotionStallResets = 0;
             hidKeyDropped = 0;
             hidPollSkipped = 0;
+            hidKeyClearedOnCancel = 0;
             hidStatWindowStart = now;
             synchronized (fff2WriteLock) {
                 fff2Stale = fff2WriteStaleReleases;
@@ -1557,7 +1705,8 @@ public class BluetoothService extends Service {
                 + " coalesced=" + coalesced + " failed=" + failed + " stallResets=" + resets
                 + " keyDropped=" + dropped + " pollSkipped=" + pollSkipped
                 + " fff2Stale=" + fff2Stale + " inflight=" + hidMotionInFlight.get()
-                + " keyQ=" + keyQ);
+                + " keyQ=" + keyQ + " keyInFlight=" + keyInFlight
+                + " keyClearedOnCancel=" + clearedOnCancel);
     }
 
     /** CH9329 relative mouse frame: {@code 57 AB 00 05 05 01 <buttons> <dx> <dy> <wheel> SUM}. */

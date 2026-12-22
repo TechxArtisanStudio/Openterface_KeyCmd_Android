@@ -300,6 +300,7 @@ TechxArtisan により</string>
     <string name="compose_empty">送信するテキストがありません。</string>
     <string name="compose_sent">%1$d 文字を送信しました。</string>
     <string name="compose_cancelled">送信が停止されました。</string>
+    <string name="compose_send_link_stalled">送信を停止しました。Bluetooth 接続が応答しません。接続を確認して再試行してください。</string>
     <string name="compose_skipped_title">一部の文字は送信されない可能性があります</string>
     <string name="compose_skipped_intro">現在のレイアウトまたはターゲット OS では %1$d 文字を入力できない可能性があり、スキップされる場合があります：</string>
     <string name="compose_skipped_reason_no_mapping">現在のレイアウトにない可能性があります</string>

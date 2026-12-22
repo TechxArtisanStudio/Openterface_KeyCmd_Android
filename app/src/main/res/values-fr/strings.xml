@@ -301,6 +301,7 @@ par TechxArtisan</string>
     <string name="compose_empty">Aucun SMS à envoyer.</string>
     <string name="compose_sent">%1$d caractères envoyés.</string>
     <string name="compose_cancelled">L\'envoi s\'est arrêté.</string>
+    <string name="compose_send_link_stalled">Envoi arrêté : la liaison Bluetooth n’a pas répondu. Vérifiez la connexion et réessayez.</string>
     <string name="compose_skipped_title">Certains caractères pourraient ne pas être envoyés</string>
     <string name="compose_skipped_intro">La disposition actuelle ou le système cible pourrait ne pas pouvoir saisir %1$d caractères ; ils pourraient être ignorés :</string>
     <string name="compose_skipped_reason_no_mapping">Pourrait être indisponible dans la disposition actuelle</string>

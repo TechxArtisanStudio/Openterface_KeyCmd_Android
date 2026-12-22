@@ -47,7 +47,7 @@ public final class KmProTextSender {
                                          @Nullable ReportPlayer.ProgressListener progress)
             throws InterruptedException {
         LayoutSettings.Resolved resolved = LayoutSettings.resolve(ctx);
-        return TextSender.send(text, new HidKeySink(cm), resolved.table, resolved.targetOs,
+        return TextSender.send(text, new HidKeySink(cm, cancel), resolved.table, resolved.targetOs,
                 policy, cancel, progress);
     }
 
@@ -64,7 +64,7 @@ public final class KmProTextSender {
                                          @Nullable AtomicBoolean cancel,
                                          @Nullable ReportPlayer.ProgressListener progress)
             throws InterruptedException {
-        return TextSender.send(text, new HidKeySink(cm), table, targetOs, policy, cancel, progress);
+        return TextSender.send(text, new HidKeySink(cm, cancel), table, targetOs, policy, cancel, progress);
     }
 
     /**
@@ -85,7 +85,7 @@ public final class KmProTextSender {
         LayoutTable table = ctx != null
                 ? LayoutSettings.resolve(ctx).table
                 : LayoutTableRegistry.table(null);
-        return TextSender.send(text, new HidKeySink(cm), table, TargetOs.fromPref(targetOsPref),
+        return TextSender.send(text, new HidKeySink(cm, cancel), table, TargetOs.fromPref(targetOsPref),
                 policy, cancel, progress);
     }
 }

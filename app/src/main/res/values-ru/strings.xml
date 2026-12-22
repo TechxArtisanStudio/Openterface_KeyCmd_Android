@@ -517,6 +517,7 @@
     <string name="compose_empty">Нет текста для отправки.</string>
     <string name="compose_sent">Отправлено символов %1$d.</string>
     <string name="compose_cancelled">Отправка остановлена.</string>
+    <string name="compose_send_link_stalled">Отправка остановлена: Bluetooth-соединение не отвечает. Проверьте подключение и повторите попытку.</string>
     <string name="compose_skipped_title">Некоторые символы могут не отправиться</string>
     <string name="compose_skipped_intro">Текущая раскладка или целевая ОС может не иметь возможности ввести %1$d символов; они могут быть пропущены:</string>
     <string name="compose_skipped_reason_no_mapping">Может отсутствовать в текущей раскладке</string>

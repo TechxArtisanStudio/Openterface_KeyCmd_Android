@@ -302,6 +302,7 @@ por TechxArtisan</string>
     <string name="compose_empty">No hay texto para enviar.</string>
     <string name="compose_sent">Envió %1$d caracteres.</string>
     <string name="compose_cancelled">Envío detenido.</string>
+    <string name="compose_send_link_stalled">Envío detenido: el enlace Bluetooth no respondió. Comprueba la conexión e inténtalo de nuevo.</string>
     <string name="compose_skipped_title">Algunos caracteres podrían no enviarse</string>
     <string name="compose_skipped_intro">La distribución actual o el sistema de destino podría no poder escribir %1$d caracteres; podrían omitirse:</string>
     <string name="compose_skipped_reason_no_mapping">Podría no estar disponible en la distribución actual</string>

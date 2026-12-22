@@ -301,6 +301,7 @@ von TechxArtisan</string>
     <string name="compose_empty">Kein Text zum Senden vorhanden.</string>
     <string name="compose_sent">%1$d Zeichen gesendet.</string>
     <string name="compose_cancelled">Senden gestoppt.</string>
+    <string name="compose_send_link_stalled">Senden gestoppt: Die Bluetooth-Verbindung hat nicht reagiert. Verbindung prüfen und erneut versuchen.</string>
     <string name="compose_skipped_title">Einige Zeichen werden möglicherweise nicht gesendet</string>
     <string name="compose_skipped_intro">%1$d Zeichen können mit dem aktuellen Layout oder Zielsystem möglicherweise nicht erzeugt werden und werden dann übersprungen:</string>
     <string name="compose_skipped_reason_no_mapping">Im aktuellen Layout möglicherweise nicht verfügbar</string>

@@ -12,6 +12,8 @@ import android.os.Looper;
 import android.util.Log;
 import android.widget.Toast;
 
+import androidx.annotation.Nullable;
+
 import com.hoho.android.usbserial.driver.UsbSerialDriver;
 import com.hoho.android.usbserial.driver.UsbSerialPort;
 import com.hoho.android.usbserial.driver.UsbSerialProber;
@@ -33,12 +35,21 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArraySet;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Centralized connection manager for handling USB and BLE connections
  */
 public class ConnectionManager {
     private static final String TAG = "ConnectionManager";
+    /**
+     * Back-pressure timeout for one text-injection report. Must exceed a single acknowledged
+     * BLE write (5 s) so a legitimately slow connection interval does not abort the send;
+     * after this the link is treated as stalled and the send stops with an error.
+     */
+    private static final long AWAIT_HID_KEY_DRAIN_TIMEOUT_MS = 6000L;
+    /** Short wait for the cancel-time priority release; the link may be dead. */
+    private static final long AWAIT_HID_RELEASE_TIMEOUT_MS = 1500L;
     private static final String PREFS_NAME = "ConnectionPrefs";
     private static final String KEY_LAST_CONNECTION_TYPE = "last_connection_type";
     private static final String KEY_LAST_BLE_DEVICE_MAC = "last_ble_device_mac";
@@ -909,6 +920,60 @@ public class ConnectionManager {
             }
         }
         HIDSender.sendKeyboardReport(usbPort, service, modifiers, keyCodes);
+    }
+
+    /**
+     * Waits for the BLE key-report queue (including the report currently being written) to
+     * hold at most one report before the next report is queued, so text injection is paced by
+     * the link instead of overflowing the queue. USB writes are synchronous, so this is a
+     * no-op there; the main thread also returns immediately
+     * (see {@link BluetoothService#awaitHidKeyQueue}).
+     *
+     * @return false when the link stalled, disconnected or was cancelled while waiting
+     */
+    public boolean awaitHidKeyDrain() {
+        return awaitHidKeyDrain(null);
+    }
+
+    /**
+     * Cancel-aware variant of {@link #awaitHidKeyDrain()}. The timeout is deliberately longer
+     * than one acknowledged BLE write (5 s) so a single slow write is allowed to finish before
+     * the sender gives up and reports the link as stalled.
+     */
+    public boolean awaitHidKeyDrain(@Nullable AtomicBoolean cancel) {
+        if (currentConnectionType != ConnectionType.BLUETOOTH) {
+            return true;
+        }
+        BluetoothService service = bluetoothService;
+        if (service == null) {
+            return false;
+        }
+        return service.awaitHidKeyQueue(1, AWAIT_HID_KEY_DRAIN_TIMEOUT_MS, cancel);
+    }
+
+    /**
+     * Cancel/abort path: discards queued key reports and puts the all-keys-released report at
+     * the head of the BLE queue, so a stopped send never leaves a key held or keeps typing
+     * through the backlog. USB releases synchronously through the normal path.
+     */
+    public void releaseHidKeysNow() {
+        if (!isConnected()) {
+            return;
+        }
+        BluetoothService service = bluetoothService;
+        if (currentConnectionType == ConnectionType.BLUETOOTH) {
+            if (service == null) {
+                service = getBluetoothService();
+            }
+            if (service != null) {
+                byte[] release = HIDSender.buildKeyReleasePacket();
+                // Short wait: the release is already at the head of the queue; if the link is
+                // dead we must not freeze the cancel path for the full drain timeout.
+                service.sendHidReleasePriority(release, AWAIT_HID_RELEASE_TIMEOUT_MS);
+                return;
+            }
+        }
+        sendKeyRelease();
     }
 
     /**
