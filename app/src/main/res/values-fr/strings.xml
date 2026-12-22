@@ -301,6 +301,14 @@ par TechxArtisan</string>
     <string name="compose_empty">Aucun SMS à envoyer.</string>
     <string name="compose_sent">%1$d caractères envoyés.</string>
     <string name="compose_cancelled">L\'envoi s\'est arrêté.</string>
+    <string name="compose_skipped_title">Certains caractères pourraient ne pas être envoyés</string>
+    <string name="compose_skipped_intro">La disposition actuelle ou le système cible pourrait ne pas pouvoir saisir %1$d caractères ; ils pourraient être ignorés :</string>
+    <string name="compose_skipped_reason_no_mapping">Pourrait être indisponible dans la disposition actuelle</string>
+    <string name="compose_skipped_reason_unicode_disabled">Nécessite peut-être la saisie Unicode de l’hôte, désactivée pour cet envoi</string>
+    <string name="compose_skipped_reason_unsupported_os_sequence">Le système cible pourrait ne pas prendre en charge de séquence Unicode pour ces caractères</string>
+    <string name="compose_skipped_more">… et %1$d autres</string>
+    <string name="compose_skipped_hint">Ces caractères pourraient être ignorés pour que le reste du texte soit envoyé sans modification. Changez de disposition, supprimez-les ou utilisez la saisie Unicode de l’hôte si disponible.</string>
+    <string name="compose_check_all_typeable">Tous les caractères semblent pouvoir être saisis avec la disposition et le système cible actuels.</string>
     <string name="top_mode_slot_picker_title">Choisir le mode pour ce raccourci</string>
     <string name="top_profile_slot_picker_title">Choisissez le profil Shortcut Hub pour cet emplacement</string>
     <string name="top_strip_favorite_picker_title">Choisissez un raccourci pour cet emplacement</string>

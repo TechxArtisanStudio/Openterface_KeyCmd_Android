@@ -499,6 +499,14 @@
     <string name="compose_empty">No text to send.</string>
     <string name="compose_sent">Sent %1$d characters.</string>
     <string name="compose_cancelled">Send stopped.</string>
+    <string name="compose_skipped_title">部分字符可能无法发送</string>
+    <string name="compose_skipped_intro">当前布局或目标系统可能无法输入以下 %1$d 个字符，发送时可能被跳过：</string>
+    <string name="compose_skipped_reason_no_mapping">当前布局中可能没有这些字符</string>
+    <string name="compose_skipped_reason_unicode_disabled">可能需要 Unicode 宿主输入，本次发送未启用</string>
+    <string name="compose_skipped_reason_unsupported_os_sequence">目标系统可能不支持这些字符的 Unicode 输入序列</string>
+    <string name="compose_skipped_more">…以及另外 %1$d 个</string>
+    <string name="compose_skipped_hint">这些字符可能被跳过，其余文本正常发送。可切换布局、删除这些字符，或在支持时启用 Unicode 宿主输入。</string>
+    <string name="compose_check_all_typeable">按当前布局和目标系统检查，未发现可能无法输入的字符。</string>
     <string name="top_mode_slot_picker_title">为此快捷方式选择模式</string>
     <string name="top_profile_slot_picker_title">为此槽位选择快捷方式中心的配置文件</string>
     <string name="top_strip_favorite_picker_title">为此槽位选择快捷方式</string>

@@ -301,6 +301,14 @@ von TechxArtisan</string>
     <string name="compose_empty">Kein Text zum Senden vorhanden.</string>
     <string name="compose_sent">%1$d Zeichen gesendet.</string>
     <string name="compose_cancelled">Senden gestoppt.</string>
+    <string name="compose_skipped_title">Einige Zeichen werden möglicherweise nicht gesendet</string>
+    <string name="compose_skipped_intro">%1$d Zeichen können mit dem aktuellen Layout oder Zielsystem möglicherweise nicht erzeugt werden und werden dann übersprungen:</string>
+    <string name="compose_skipped_reason_no_mapping">Im aktuellen Layout möglicherweise nicht verfügbar</string>
+    <string name="compose_skipped_reason_unicode_disabled">Erfordert möglicherweise Unicode-Hosteingabe, die für diesen Sendevorgang deaktiviert ist</string>
+    <string name="compose_skipped_reason_unsupported_os_sequence">Das Zielsystem unterstützt dafür möglicherweise keine Unicode-Eingabesequenz</string>
+    <string name="compose_skipped_more">… und %1$d weitere</string>
+    <string name="compose_skipped_hint">Diese Zeichen werden möglicherweise übersprungen, damit der übrige Text unverändert ankommt. Layout wechseln, Zeichen entfernen oder, falls verfügbar, die Unicode-Hosteingabe verwenden.</string>
+    <string name="compose_check_all_typeable">Alle Zeichen scheinen mit dem aktuellen Layout und Zielsystem eingebbar zu sein.</string>
     <string name="top_mode_slot_picker_title">Wählen Sie den Modus für diese Verknüpfung</string>
     <string name="top_profile_slot_picker_title">Wählen Sie das Shortcut Hub-Profil für diesen Slot</string>
     <string name="top_strip_favorite_picker_title">Wählen Sie eine Verknüpfung für diesen Slot</string>

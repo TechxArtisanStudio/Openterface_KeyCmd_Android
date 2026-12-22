@@ -517,6 +517,14 @@
     <string name="compose_empty">Нет текста для отправки.</string>
     <string name="compose_sent">Отправлено символов %1$d.</string>
     <string name="compose_cancelled">Отправка остановлена.</string>
+    <string name="compose_skipped_title">Некоторые символы могут не отправиться</string>
+    <string name="compose_skipped_intro">Текущая раскладка или целевая ОС может не иметь возможности ввести %1$d символов; они могут быть пропущены:</string>
+    <string name="compose_skipped_reason_no_mapping">Может отсутствовать в текущей раскладке</string>
+    <string name="compose_skipped_reason_unicode_disabled">Может требовать Unicode-ввода на хосте, который отключён для этой отправки</string>
+    <string name="compose_skipped_reason_unsupported_os_sequence">Целевая ОС может не поддерживать Unicode-последовательность для этих символов</string>
+    <string name="compose_skipped_more">…и ещё %1$d</string>
+    <string name="compose_skipped_hint">Эти символы могут быть пропущены, чтобы остальной текст пришёл без изменений. Смените раскладку, удалите их или включите Unicode-ввод на хосте, если он доступен.</string>
+    <string name="compose_check_all_typeable">С текущей раскладкой и целевой ОС не найдено символов, которые могли бы не ввестись.</string>
     <string name="compose_send_warning_title">Просмотр рисков отправки</string>
     <string name="compose_send_warning_count_label">Общая длина</string>
     <string name="compose_send_warning_issues_header">Потенциальные проблемы</string>

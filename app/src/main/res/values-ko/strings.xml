@@ -517,6 +517,14 @@ by TechxArtisan</string>
     <string name="compose_empty">보낼 텍스트가 없습니다.</string>
     <string name="compose_sent">%1$d자를 전송했습니다.</string>
     <string name="compose_cancelled">전송이 중지되었습니다.</string>
+    <string name="compose_skipped_title">일부 문자가 전송되지 않을 수 있습니다</string>
+    <string name="compose_skipped_intro">현재 레이아웃 또는 대상 OS에서 %1$d개 문자를 입력하지 못할 수 있으며, 건너뛸 수 있습니다:</string>
+    <string name="compose_skipped_reason_no_mapping">현재 레이아웃에 없을 수 있음</string>
+    <string name="compose_skipped_reason_unicode_disabled">Unicode 호스트 입력이 필요할 수 있지만 이번 전송에서 꺼져 있음</string>
+    <string name="compose_skipped_reason_unsupported_os_sequence">대상 OS가 이 문자들의 Unicode 입력 시퀀스를 지원하지 않을 수 있음</string>
+    <string name="compose_skipped_more">…외 %1$d개</string>
+    <string name="compose_skipped_hint">이 문자들은 건너뛸 수 있으며 나머지 텍스트는 그대로 전송됩니다. 레이아웃을 바꾸거나 문자를 삭제하거나, 지원되는 경우 Unicode 호스트 입력을 사용하세요.</string>
+    <string name="compose_check_all_typeable">현재 레이아웃과 대상 OS에서 입력하지 못할 수 있는 문자를 찾지 못했습니다.</string>
     <string name="compose_send_warning_title">전송 위험 검토</string>
     <string name="compose_send_warning_count_label">총 길이</string>
     <string name="compose_send_warning_issues_header">잠재적 문제</string>
