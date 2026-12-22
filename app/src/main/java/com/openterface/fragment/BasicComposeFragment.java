@@ -49,17 +49,23 @@ import com.openterface.keymod.prefs.KmProComposeDraftRetentionPrefs;
 import com.openterface.keymod.prefs.KmProEmbeddedComposeDraftHolder;
 import com.openterface.keymod.util.ComposeSendPreviewDialog;
 import com.openterface.keymod.util.ComposeSendWarningDialog;
+import com.openterface.keymod.util.ComposeSkippedCharsDialog;
 import com.openterface.keymod.util.HidTextKeystrokeSender;
 import com.openterface.keymod.util.KmProTextSender;
 import com.openterface.keymod.util.LayoutProbeHelper;
 import com.openterface.keymod.util.MacUnicodeHexAuditFlow;
 import com.openterface.keymod.util.ImeComposeSendGate;
 import com.openterface.keymod.util.NonAsciiTextHighlighter;
+import com.openterface.keymod.keymap.KeyPlan;
 import com.openterface.keymod.keymap.LayoutId;
+import com.openterface.keymod.keymap.SkippedCharsReport;
 import com.openterface.keymod.keymap.UnicodePolicy;
 import com.openterface.keymod.prefs.LayoutSettings;
 import com.hoho.android.usbserial.driver.UsbSerialPort;
 
+import java.util.Collections;
+import java.util.List;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
@@ -1283,13 +1289,7 @@ public class BasicComposeFragment extends Fragment implements ImeSavedTextFragme
                     }
                     startSend(ma2, cm, now, editorIsSourceBuffer, false);
                 },
-                () -> {
-                    highlightNonAsciiChars = true;
-                    refreshEditorNonAsciiHighlights(true);
-                    if (editor != null) {
-                        editor.requestFocus();
-                    }
-                },
+                () -> runComposeSendCheck(pendingSendText, editorIsSourceBuffer),
                 () -> {
                     String preview =
                             editorIsSourceBuffer
@@ -1320,6 +1320,52 @@ public class BasicComposeFragment extends Fragment implements ImeSavedTextFragme
                 "macos".equalsIgnoreCase(ma.getTargetOs())
                         ? () -> MacUnicodeHexAuditFlow.start(ma, ma.getConnectionManager())
                         : null);
+    }
+
+    /**
+     * The warning dialog's Check action. Keeps the existing non-ASCII highlight, and in KM Pro
+     * (where the send is layout-aware) also runs the real translator with the current layout and
+     * target OS so the user sees which characters would actually be skipped instead of every
+     * code point above ASCII.
+     */
+    private void runComposeSendCheck(
+            @NonNull String pendingSendText,
+            boolean editorIsSourceBuffer) {
+        highlightNonAsciiChars = true;
+        if (editor != null) {
+            editor.requestFocus();
+        }
+        if (!isEmbeddedInKmPro() || !isAdded()) {
+            refreshEditorNonAsciiHighlights(true);
+            return;
+        }
+        if (editor == null || editor.getText() == null) {
+            return;
+        }
+        String text =
+                editorIsSourceBuffer
+                        ? editor.getText().toString()
+                        : pendingSendText;
+        if (text.isEmpty()) {
+            refreshEditorNonAsciiHighlights(false);
+            return;
+        }
+        LayoutSettings.Resolved resolved = LayoutSettings.resolve(requireContext());
+        // "Send anyway" sends with Unicode host entry off, so the check must use the same policy.
+        KeyPlan plan =
+                com.openterface.keymod.keymap.sender.TextSender.plan(
+                        text, resolved.table, resolved.targetOs, UnicodePolicy.OFF);
+        Set<Integer> targets = SkippedCharsReport.codePoints(plan.skipped());
+        applyEditorHighlights(editor.getText(), targets, false);
+        if (plan.skipped().isEmpty()) {
+            Toast.makeText(
+                            requireContext(),
+                            R.string.compose_check_all_typeable,
+                            Toast.LENGTH_SHORT)
+                    .show();
+        } else {
+            ComposeSkippedCharsDialog.show(requireContext(), plan.skipped());
+        }
     }
 
     private void showUnicodeHostSendConfirmDialog(
@@ -1405,6 +1451,7 @@ public class BasicComposeFragment extends Fragment implements ImeSavedTextFragme
         new Thread(
                         () -> {
                             boolean cancelled = false;
+                            List<KeyPlan.Skipped> kmProSkipped = Collections.emptyList();
                             try {
                                 if (embeddedInKmPro) {
                                     // KM Pro embedded: use layout-aware KmProTextSender
@@ -1419,9 +1466,17 @@ public class BasicComposeFragment extends Fragment implements ImeSavedTextFragme
                                                         postThrottledSendProgress(completed, finalTotal);
                                                     }
                                                     : null;
-                                    KmProTextSender.send(text, cm, ctx,
-                                            allowUnicode ? UnicodePolicy.ON : UnicodePolicy.OFF,
-                                            cancelSend, kmProProgress);
+                                    com.openterface.keymod.keymap.sender.TextSender.Result kmProResult =
+                                            KmProTextSender.send(text, cm, ctx,
+                                                    allowUnicode ? UnicodePolicy.ON : UnicodePolicy.OFF,
+                                                    cancelSend, kmProProgress);
+                                    if (kmProResult.outcome
+                                            == com.openterface.keymod.keymap.sender.TextSender.Outcome.CANCELLED) {
+                                        cancelled = true;
+                                    } else if (kmProResult.outcome
+                                            == com.openterface.keymod.keymap.sender.TextSender.Outcome.COMPLETED) {
+                                        kmProSkipped = kmProResult.skipped();
+                                    }
                                     if (cancelSend.get()) {
                                         cancelled = true;
                                     }
@@ -1461,6 +1516,7 @@ public class BasicComposeFragment extends Fragment implements ImeSavedTextFragme
                                 return;
                             }
                             final boolean finalCancelled = cancelled;
+                            final List<KeyPlan.Skipped> finalKmProSkipped = kmProSkipped;
                             postSendFinished(
                                     () -> {
                                         sending = false;
@@ -1479,11 +1535,19 @@ public class BasicComposeFragment extends Fragment implements ImeSavedTextFragme
                                             undoClearEligible = false;
                                             highlightNonAsciiChars = false;
                                             refreshEditorNonAsciiHighlights(false);
-                                            Toast.makeText(
-                                                            requireContext(),
-                                                            getString(R.string.compose_sent, sentLen),
-                                                            Toast.LENGTH_SHORT)
-                                                    .show();
+                                            if (!finalKmProSkipped.isEmpty() && isAdded()) {
+                                                // The sender skips characters it cannot type rather
+                                                // than guessing a key; say which ones and why so a
+                                                // short paste is never silent.
+                                                ComposeSkippedCharsDialog.show(
+                                                        requireContext(), finalKmProSkipped);
+                                            } else {
+                                                Toast.makeText(
+                                                                requireContext(),
+                                                                getString(R.string.compose_sent, sentLen),
+                                                                Toast.LENGTH_SHORT)
+                                                        .show();
+                                            }
                                             if (clearEditorAfterSuccess
                                                     && editor != null
                                                     && !isEmbeddedInKmPro()) {
@@ -1582,12 +1646,37 @@ public class BasicComposeFragment extends Fragment implements ImeSavedTextFragme
             NonAsciiTextHighlighter.clear(editable);
             return;
         }
+        // KM Pro can type many non-ASCII characters through its layout table / dead keys, so the
+        // highlight must cover only what the translator would actually skip. Basic keeps the
+        // legacy all-non-ASCII highlight because its sender has no layout table.
+        Set<Integer> layoutSkipped =
+                isEmbeddedInKmPro() ? layoutSkippedCodePoints(editable.toString()) : null;
+        applyEditorHighlights(editable, layoutSkipped, showNoneFoundToast);
+    }
+
+    @NonNull
+    private Set<Integer> layoutSkippedCodePoints(@NonNull String text) {
+        if (!isAdded()) {
+            return Collections.emptySet();
+        }
+        LayoutSettings.Resolved resolved = LayoutSettings.resolve(requireContext());
+        // Same policy as the "Send anyway" path the warning dialog guards.
+        KeyPlan plan =
+                com.openterface.keymod.keymap.sender.TextSender.plan(
+                        text, resolved.table, resolved.targetOs, UnicodePolicy.OFF);
+        return SkippedCharsReport.codePoints(plan.skipped());
+    }
+
+    private void applyEditorHighlights(
+            @NonNull Editable editable,
+            @Nullable Set<Integer> codePoints,
+            boolean showNoneFoundToast) {
         int color =
                 MaterialColors.getColor(
                         editor,
                         com.google.android.material.R.attr.colorTertiaryContainer,
                         ThemeManager.getColorPrimaryContainer(editor.getContext()));
-        int highlighted = NonAsciiTextHighlighter.apply(editable, color);
+        int highlighted = NonAsciiTextHighlighter.apply(editable, color, codePoints);
         if (highlighted == 0) {
             highlightNonAsciiChars = false;
             NonAsciiTextHighlighter.clear(editable);

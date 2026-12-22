@@ -517,6 +517,14 @@ di TechxArtisan</string>
     <string name="compose_empty">Nessun testo da inviare.</string>
     <string name="compose_sent">Inviati %1$d caratteri.</string>
     <string name="compose_cancelled">Invio interrotto.</string>
+    <string name="compose_skipped_title">Alcuni caratteri potrebbero non essere inviati</string>
+    <string name="compose_skipped_intro">Il layout attuale o il sistema di destinazione potrebbe non riuscire a digitare %1$d caratteri; potrebbero essere saltati:</string>
+    <string name="compose_skipped_reason_no_mapping">Potrebbe non essere disponibile nel layout attuale</string>
+    <string name="compose_skipped_reason_unicode_disabled">Potrebbe richiedere l’immissione Unicode dell’host, disattivata per questo invio</string>
+    <string name="compose_skipped_reason_unsupported_os_sequence">Il sistema di destinazione potrebbe non supportare una sequenza Unicode per questi caratteri</string>
+    <string name="compose_skipped_more">… e altri %1$d</string>
+    <string name="compose_skipped_hint">Questi caratteri potrebbero essere saltati per inviare il resto del testo senza modifiche. Cambia layout, rimuovili o usa l’immissione Unicode dell’host quando disponibile.</string>
+    <string name="compose_check_all_typeable">Tutti i caratteri sembrano poter essere digitati con il layout e il sistema di destinazione attuali.</string>
     <string name="compose_send_warning_title">Verifica rischi di invio</string>
     <string name="compose_send_warning_count_label">Lunghezza totale</string>
     <string name="compose_send_warning_issues_header">Potenziali problemi</string>

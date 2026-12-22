@@ -672,6 +672,14 @@ by TechxArtisan</string>
     <string name="compose_empty">No text to send.</string>
     <string name="compose_sent">Sent %1$d characters.</string>
     <string name="compose_cancelled">Send stopped.</string>
+    <string name="compose_skipped_title">Some characters may not be sent</string>
+    <string name="compose_skipped_intro">The current layout or target OS may not be able to type %1$d characters; they may be skipped:</string>
+    <string name="compose_skipped_reason_no_mapping">May not be available in the current layout</string>
+    <string name="compose_skipped_reason_unicode_disabled">May need Unicode host input, which is off for this send</string>
+    <string name="compose_skipped_reason_unsupported_os_sequence">The target OS may not have a Unicode entry sequence for these characters</string>
+    <string name="compose_skipped_more">…and %1$d more</string>
+    <string name="compose_skipped_hint">These characters may be skipped so the rest of the text can be sent unchanged. Switch layouts, remove them, or use Unicode host entry when available.</string>
+    <string name="compose_check_all_typeable">All characters appear typeable with the current layout and target OS.</string>
     <string name="compose_send_warning_title">Review send risks</string>
     <string name="compose_send_warning_count_label">Total length</string>
     <string name="compose_send_warning_issues_header">Potential issues</string>
