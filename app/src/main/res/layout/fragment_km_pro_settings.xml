@@ -613,6 +613,15 @@
                     android:textColor="@color/text_secondary"
                     android:textSize="14sp" />
 
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:text="@string/km_pro_settings_section_keyboard_layout_note"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="12sp"
+                    android:textStyle="italic" />
+
                 <Spinner
                     android:id="@+id/km_pro_keyboard_layout_spinner"
                     android:layout_width="match_parent"
