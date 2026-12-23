@@ -230,9 +230,16 @@ public class MacrosManager {
             } else {
                 // Phase 1: Sequential expansion with min gap enforcement
                 timeline = MacroTimelineScheduler.expandMacroToTimeline(macro, KEY_HOLD_TIME_MS);
-                int safeInterval = getSafeIntervalMs(macro.intervalMs);
-                timeline = MacroTimelineScheduler.enforceMinGap(timeline, safeInterval);
-                Log.v(TAG, "Expanded timeline: " + timeline.size() + " events, safe interval: " + safeInterval + "ms");
+                // Skip enforceMinGap when macro contains explicit down/up events —
+                // user is controlling timing manually (e.g., <a><s></a></s> for key rolling)
+                if (hasExplicitDownUpEvents(macro)) {
+                    Log.v(TAG, "Expanded timeline with explicit down/up events: " + timeline.size()
+                            + " events, skipping enforceMinGap");
+                } else {
+                    int safeInterval = getSafeIntervalMs(macro.intervalMs);
+                    timeline = MacroTimelineScheduler.enforceMinGap(timeline, safeInterval);
+                    Log.v(TAG, "Expanded timeline: " + timeline.size() + " events, safe interval: " + safeInterval + "ms");
+                }
             }
 
             // Create and execute scheduler
@@ -284,6 +291,21 @@ public class MacrosManager {
      */
     private int getSafeIntervalMs(int userInterval) {
         return Math.max(userInterval, MIN_SAFE_INTERVAL_MS);
+    }
+
+    /**
+     * Check if a macro contains any explicit down/up events.
+     * When true, the user is controlling timing manually (e.g., <a><s></a></s> for key rolling),
+     * so enforceMinGap should be skipped to preserve event ordering.
+     */
+    private boolean hasExplicitDownUpEvents(Macro macro) {
+        if (macro.keyEvents == null) return false;
+        for (KeyEvent ke : macro.keyEvents) {
+            if ("down".equals(ke.action) || "up".equals(ke.action)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
