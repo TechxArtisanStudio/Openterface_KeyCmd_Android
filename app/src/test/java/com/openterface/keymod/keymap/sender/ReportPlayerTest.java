@@ -169,6 +169,64 @@ public class ReportPlayerTest {
     }
 
     @Test
+    public void adaptiveTempoKeepsBaseValuesWithoutAMeasurement() {
+        ReportPlayer.Tempo tuned =
+                ReportPlayer.tuneForLink(ReportPlayer.Tempo.DEFAULT, 0);
+
+        assertTrue("DEFAULT is adaptive", ReportPlayer.Tempo.DEFAULT.adaptive);
+        assertEquals(ReportPlayer.DEFAULT_HOLD_MS, tuned.holdMs);
+        assertEquals(ReportPlayer.DEFAULT_GAP_MS, tuned.gapMs);
+        assertEquals(ReportPlayer.DEFAULT_RELEASE_SETTLE_MS, tuned.releaseSettleMs);
+        assertTrue(tuned.adaptive);
+    }
+
+    @Test
+    public void adaptiveTempoShortensPausesOnAFastLink() {
+        // 15 ms write ack: hold 11->floor 12, gap 3->floor 4, settle 7->floor 8.
+        ReportPlayer.Tempo fast =
+                ReportPlayer.tuneForLink(ReportPlayer.Tempo.DEFAULT, 15);
+
+        assertEquals(12, fast.holdMs);
+        assertEquals(4, fast.gapMs);
+        assertEquals(8, fast.releaseSettleMs);
+        assertTrue(fast.adaptive);
+    }
+
+    @Test
+    public void adaptiveTempoNeverGoesBelowTheSafeFloors() {
+        ReportPlayer.Tempo tiny =
+                ReportPlayer.tuneForLink(ReportPlayer.Tempo.DEFAULT, 3);
+
+        assertEquals(ReportPlayer.ADAPTIVE_MIN_HOLD_MS, tiny.holdMs);
+        assertEquals(ReportPlayer.ADAPTIVE_MIN_GAP_MS, tiny.gapMs);
+        assertEquals(ReportPlayer.ADAPTIVE_MIN_RELEASE_SETTLE_MS, tiny.releaseSettleMs);
+    }
+
+    @Test
+    public void adaptiveTempoNeverExceedsTheBasePauses() {
+        // A slow link already paces the reports through acknowledged writes; sleeps must not
+        // stretch past the defaults.
+        ReportPlayer.Tempo slow =
+                ReportPlayer.tuneForLink(ReportPlayer.Tempo.DEFAULT, 120);
+
+        assertEquals(ReportPlayer.DEFAULT_HOLD_MS, slow.holdMs);
+        assertEquals(ReportPlayer.DEFAULT_GAP_MS, slow.gapMs);
+        assertEquals(ReportPlayer.DEFAULT_RELEASE_SETTLE_MS, slow.releaseSettleMs);
+    }
+
+    @Test
+    public void fixedTempoIgnoresTheMeasuredLinkRtt() {
+        ReportPlayer.Tempo fixed = new ReportPlayer.Tempo(30, 20, 20);
+        ReportPlayer.Tempo tuned = ReportPlayer.tuneForLink(fixed, 15);
+
+        assertFalse(fixed.adaptive);
+        assertFalse(tuned.adaptive);
+        assertEquals(30, tuned.holdMs);
+        assertEquals(20, tuned.gapMs);
+        assertEquals(20, tuned.releaseSettleMs);
+    }
+
+    @Test
     public void stalledSinkStopsThePlanWithoutCountingUnsentUnits() throws Exception {
         KeyPlan plan = KeyPlan.builder()
                 .endUnit(new KeyStroke(0, 0x04))

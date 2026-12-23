@@ -33,4 +33,13 @@ public interface KeySink {
     default boolean isStalled() {
         return false;
     }
+
+    /**
+     * Smoothed duration of one report write in milliseconds, or {@code 0} when the sink has no
+     * measurement yet (USB/SSH, or a BLE link that has not carried a report). The player uses
+     * it to shorten its pauses on a fast link, never going below the safe press duration.
+     */
+    default int linkRttMs() {
+        return 0;
+    }
 }

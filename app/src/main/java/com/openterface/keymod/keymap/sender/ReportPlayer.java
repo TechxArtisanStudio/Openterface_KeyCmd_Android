@@ -32,6 +32,17 @@ public final class ReportPlayer {
     /** Pause after an all-keys-released report. */
     public static final int DEFAULT_RELEASE_SETTLE_MS = 20;
 
+    /**
+     * Floor for an adaptive hold. Even when the radio write finishes faster than this, the
+     * host's USB HID poll (typically 8-10 ms) still needs to observe the key down before the
+     * release report arrives, or the keystroke is lost.
+     */
+    static final int ADAPTIVE_MIN_HOLD_MS = 12;
+    /** Floor for the pause between strokes; the radio paces the reports on top of this. */
+    static final int ADAPTIVE_MIN_GAP_MS = 4;
+    /** Floor for the settle after an all-keys-released report. */
+    static final int ADAPTIVE_MIN_RELEASE_SETTLE_MS = 8;
+
     /** Receives progress on the playing thread, once per completed unit. */
     @FunctionalInterface
     public interface ProgressListener {
@@ -49,20 +60,35 @@ public final class ReportPlayer {
         STALLED,
     }
 
-    /** Press/release timings; {@link #IMMEDIATE} is for tests. */
+    /**
+     * Press/release timings; {@link #IMMEDIATE} is for tests.
+     *
+     * <p>An adaptive tempo keeps its values as upper bounds and shortens them against the
+     * link's measured write time: a fast BLE connection (short connection interval, or USB)
+     * does not need the full 30/20 ms pauses, while a slow one still gets the defaults because
+     * the acknowledged writes already pace the reports. The floors above keep the host able to
+     * see each press before its release.
+     */
     public static final class Tempo {
         public static final Tempo DEFAULT =
-                new Tempo(DEFAULT_HOLD_MS, DEFAULT_GAP_MS, DEFAULT_RELEASE_SETTLE_MS);
+                new Tempo(DEFAULT_HOLD_MS, DEFAULT_GAP_MS, DEFAULT_RELEASE_SETTLE_MS, true);
         public static final Tempo IMMEDIATE = new Tempo(0, 0, 0);
 
         public final int holdMs;
         public final int gapMs;
         public final int releaseSettleMs;
+        /** True when the player may shorten the pauses to match the link's measured RTT. */
+        public final boolean adaptive;
 
         public Tempo(int holdMs, int gapMs, int releaseSettleMs) {
+            this(holdMs, gapMs, releaseSettleMs, false);
+        }
+
+        public Tempo(int holdMs, int gapMs, int releaseSettleMs, boolean adaptive) {
             this.holdMs = Math.max(0, holdMs);
             this.gapMs = Math.max(0, gapMs);
             this.releaseSettleMs = Math.max(0, releaseSettleMs);
+            this.adaptive = adaptive;
         }
     }
 
@@ -84,6 +110,39 @@ public final class ReportPlayer {
     }
 
     /**
+     * Tempo for the next step. With adaptive timing and a measured link RTT, pauses shrink
+     * toward the floors as the link gets faster; without a measurement (USB, SSH, tests) the
+     * base tempo is used unchanged.
+     */
+    @NonNull
+    private Tempo tempoForLink() {
+        if (!tempo.adaptive) {
+            return tempo;
+        }
+        return tuneForLink(tempo, sink.linkRttMs());
+    }
+
+    /** Pure, package-visible core of the adaptive rule so tests can assert it without sleeping. */
+    @NonNull
+    static Tempo tuneForLink(@NonNull Tempo base, int rttMs) {
+        if (!base.adaptive || rttMs <= 0) {
+            return base;
+        }
+        int hold = clamp((rttMs * 3) / 4, ADAPTIVE_MIN_HOLD_MS, base.holdMs);
+        int gap = clamp(rttMs / 4, ADAPTIVE_MIN_GAP_MS, base.gapMs);
+        int settle = clamp(rttMs / 2, ADAPTIVE_MIN_RELEASE_SETTLE_MS, base.releaseSettleMs);
+        return new Tempo(hold, gap, settle, true);
+    }
+
+    private static int clamp(int value, int min, int max) {
+        if (max < min) {
+            // Base tempo is already below the safety floor; never exceed the caller's maximum.
+            return max;
+        }
+        return Math.max(min, Math.min(max, value));
+    }
+
+    /**
      * Plays the whole plan.
      *
      * @param cancel   polled between steps; when it turns true the keys are released and
@@ -99,9 +158,10 @@ public final class ReportPlayer {
         int completed = 0;
 
         for (KeyPlan.Action action : actions) {
+            Tempo stepTempo = tempoForLink();
             if (isCancelled(cancel)) {
                 sink.releaseKeys();
-                sleep(tempo.releaseSettleMs);
+                sleep(stepTempo.releaseSettleMs);
                 return Outcome.CANCELLED;
             }
 
@@ -111,11 +171,11 @@ public final class ReportPlayer {
                     break;
                 case RELEASE_ALL:
                     sink.releaseKeys();
-                    sleep(tempo.releaseSettleMs);
+                    sleep(stepTempo.releaseSettleMs);
                     break;
                 case STROKE:
                 default:
-                    playStroke(action);
+                    playStroke(action, stepTempo);
                     break;
             }
 
@@ -135,13 +195,14 @@ public final class ReportPlayer {
         return Outcome.COMPLETED;
     }
 
-    private void playStroke(@NonNull KeyPlan.Action action) throws InterruptedException {
+    private void playStroke(@NonNull KeyPlan.Action action, @NonNull Tempo stepTempo)
+            throws InterruptedException {
         KeyStroke stroke = action.stroke;
         if (stroke == null) {
             return;
         }
         sink.sendKey(stroke.modifiers, stroke.hid);
-        sleep(tempo.holdMs);
+        sleep(stepTempo.holdMs);
         if (action.keepModifiers) {
             // Release the key but keep the modifier asserted: hosts that watch for a held
             // modifier (macOS Option-hex, Windows Alt codes) need this.
@@ -149,7 +210,7 @@ public final class ReportPlayer {
         } else {
             sink.releaseKeys();
         }
-        sleep(tempo.gapMs);
+        sleep(stepTempo.gapMs);
     }
 
     private static boolean isCancelled(@Nullable AtomicBoolean cancel) {

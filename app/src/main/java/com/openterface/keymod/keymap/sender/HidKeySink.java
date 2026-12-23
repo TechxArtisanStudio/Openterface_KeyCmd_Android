@@ -23,6 +23,8 @@ public final class HidKeySink implements KeySink {
      * soon as the user stops the send instead of sitting out its timeout.
      */
     @Nullable private final AtomicBoolean cancel;
+    /** Queue drops observed before this send started; any increase means reports were lost. */
+    private final long dropBaseline;
     private volatile boolean stalled;
     private volatile boolean cancelReleaseSent;
 
@@ -34,6 +36,7 @@ public final class HidKeySink implements KeySink {
                       @Nullable AtomicBoolean cancel) {
         this.connectionManager = connectionManager;
         this.cancel = cancel;
+        this.dropBaseline = connectionManager.hidKeyDroppedTotal();
     }
 
     @NonNull
@@ -43,19 +46,19 @@ public final class HidKeySink implements KeySink {
 
     @Override
     public void sendKey(int modifierMask, int hid) {
-        if (isCancelled() || stalled) {
+        if (isCancelled() || isStalled()) {
             // ReportPlayer will issue the release report; do not start a new press.
             return;
         }
         if (!connectionManager.awaitHidKeyDrain(cancel)) {
-            if (!isCancelled()) {
+            if (!isCancelled() && !isStalled()) {
                 stalled = true;
                 // Best-effort key release; the user-facing outcome is already "link stalled".
                 connectionManager.releaseHidKeysNow();
             }
             return;
         }
-        if (isCancelled()) {
+        if (isCancelled() || isStalled()) {
             return;
         }
         connectionManager.sendRawHIDReport(modifierMask, hid);
@@ -67,8 +70,9 @@ public final class HidKeySink implements KeySink {
             releaseNowOnce();
             return;
         }
-        if (stalled) {
-            // The link was already declared stalled; do not block once more per report.
+        if (isStalled()) {
+            // Either the link was already declared stalled or a queued report was dropped;
+            // isStalled() has already cleared the queue and pushed the release report.
             return;
         }
         if (!connectionManager.awaitHidKeyDrain(cancel)) {
@@ -83,6 +87,9 @@ public final class HidKeySink implements KeySink {
         }
         if (isCancelled()) {
             releaseNowOnce();
+            return;
+        }
+        if (isStalled()) {
             return;
         }
         connectionManager.sendKeyRelease();
@@ -110,7 +117,19 @@ public final class HidKeySink implements KeySink {
     }
 
     @Override
+    public int linkRttMs() {
+        return connectionManager.hidKeyWriteRttMs();
+    }
+
+    @Override
     public boolean isStalled() {
+        if (!stalled && connectionManager.hidKeyDroppedTotal() > dropBaseline) {
+            // The bounded queue dropped a report while we were sending (link slower than the
+            // sender or another input source filled the queue). Continuing would garble the
+            // text, and the dropped report may have been a release, so stop and clear the queue.
+            stalled = true;
+            connectionManager.releaseHidKeysNow();
+        }
         return stalled;
     }
 }
