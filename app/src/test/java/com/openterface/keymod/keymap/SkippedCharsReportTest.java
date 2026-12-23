@@ -91,18 +91,18 @@ public class SkippedCharsReportTest {
     }
 
     @Test
-    public void unicodeHostEntryOnWindowsStillSkipsAboveAltCodeRange() {
+    public void unicodeHostEntryOnWindowsSkipsCharactersOutsideLatin1AndCp1252() {
         KeyPlan plan =
                 TextSender.plan(
-                        "œ—", LayoutTableRegistry.table(LayoutId.DE), TargetOs.WINDOWS,
+                        "λ中", LayoutTableRegistry.table(LayoutId.DE), TargetOs.WINDOWS,
                         UnicodePolicy.ON);
 
         List<KeyPlan.Skipped> skipped = plan.skipped();
         assertEquals(2, skipped.size());
         assertEquals(KeyPlan.SkipReason.UNSUPPORTED_OS_SEQUENCE, skipped.get(0).reason);
         assertEquals(KeyPlan.SkipReason.UNSUPPORTED_OS_SEQUENCE, skipped.get(1).reason);
-        assertEquals("œ", skipped.get(0).label);
-        assertEquals("—", skipped.get(1).label);
+        assertEquals("λ", skipped.get(0).label);
+        assertEquals("中", skipped.get(1).label);
     }
 
     @Test
