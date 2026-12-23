@@ -309,6 +309,7 @@ TechxArtisan により</string>
     <string name="compose_skipped_more">…ほか %1$d 件</string>
     <string name="compose_skipped_hint">これらの文字はスキップされる場合があり、残りのテキストはそのまま送信されます。レイアウトを変更するか、文字を削除するか、対応していれば Unicode ホスト入力を有効にしてください。</string>
     <string name="compose_check_all_typeable">現在のレイアウトとターゲット OS で、入力できない可能性のある文字は見つかりませんでした。</string>
+    <string name="compose_check_with_host_unicode">ホストのUnicode入力を使用した場合：</string>
     <string name="top_mode_slot_picker_title">このショートカットのモードを選択してください</string>
     <string name="top_profile_slot_picker_title">このスロットのショートカット ハブ プロファイルを選択してください</string>
     <string name="top_strip_favorite_picker_title">このスロットのショートカットを選択してください</string>

@@ -1369,7 +1369,8 @@ public class BasicComposeFragment extends Fragment implements ImeSavedTextFragme
             return;
         }
         LayoutSettings.Resolved resolved = LayoutSettings.resolve(requireContext());
-        // "Send anyway" sends with Unicode host entry off, so the check must use the same policy.
+        // "Send anyway" sends with Unicode host entry off, so the primary list uses the same
+        // policy; the second list shows what remains skipped on the host Unicode path.
         KeyPlan plan =
                 com.openterface.keymod.keymap.sender.TextSender.plan(
                         text, resolved.table, resolved.targetOs, UnicodePolicy.OFF);
@@ -1382,7 +1383,11 @@ public class BasicComposeFragment extends Fragment implements ImeSavedTextFragme
                             Toast.LENGTH_SHORT)
                     .show();
         } else {
-            ComposeSkippedCharsDialog.show(requireContext(), plan.skipped());
+            KeyPlan unicodePlan =
+                    com.openterface.keymod.keymap.sender.TextSender.plan(
+                            text, resolved.table, resolved.targetOs, UnicodePolicy.ON);
+            ComposeSkippedCharsDialog.showCheck(
+                    requireContext(), plan.skipped(), unicodePlan.skipped());
         }
     }
 

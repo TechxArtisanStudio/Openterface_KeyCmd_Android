@@ -526,6 +526,7 @@
     <string name="compose_skipped_more">…и ещё %1$d</string>
     <string name="compose_skipped_hint">Эти символы могут быть пропущены, чтобы остальной текст пришёл без изменений. Смените раскладку, удалите их или включите Unicode-ввод на хосте, если он доступен.</string>
     <string name="compose_check_all_typeable">С текущей раскладкой и целевой ОС не найдено символов, которые могли бы не ввестись.</string>
+    <string name="compose_check_with_host_unicode">С вводом Unicode на целевом устройстве:</string>
     <string name="compose_send_warning_title">Просмотр рисков отправки</string>
     <string name="compose_send_warning_count_label">Общая длина</string>
     <string name="compose_send_warning_issues_header">Потенциальные проблемы</string>

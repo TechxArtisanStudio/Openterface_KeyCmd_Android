@@ -526,6 +526,7 @@ by TechxArtisan</string>
     <string name="compose_skipped_more">…외 %1$d개</string>
     <string name="compose_skipped_hint">이 문자들은 건너뛸 수 있으며 나머지 텍스트는 그대로 전송됩니다. 레이아웃을 바꾸거나 문자를 삭제하거나, 지원되는 경우 Unicode 호스트 입력을 사용하세요.</string>
     <string name="compose_check_all_typeable">현재 레이아웃과 대상 OS에서 입력하지 못할 수 있는 문자를 찾지 못했습니다.</string>
+    <string name="compose_check_with_host_unicode">호스트 Unicode 입력 사용 시:</string>
     <string name="compose_send_warning_title">전송 위험 검토</string>
     <string name="compose_send_warning_count_label">총 길이</string>
     <string name="compose_send_warning_issues_header">잠재적 문제</string>

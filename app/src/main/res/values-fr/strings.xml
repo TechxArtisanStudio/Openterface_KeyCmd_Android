@@ -310,6 +310,7 @@ par TechxArtisan</string>
     <string name="compose_skipped_more">… et %1$d autres</string>
     <string name="compose_skipped_hint">Ces caractères pourraient être ignorés pour que le reste du texte soit envoyé sans modification. Changez de disposition, supprimez-les ou utilisez la saisie Unicode de l’hôte si disponible.</string>
     <string name="compose_check_all_typeable">Tous les caractères semblent pouvoir être saisis avec la disposition et le système cible actuels.</string>
+    <string name="compose_check_with_host_unicode">Avec la saisie Unicode de l’hôte :</string>
     <string name="top_mode_slot_picker_title">Choisir le mode pour ce raccourci</string>
     <string name="top_profile_slot_picker_title">Choisissez le profil Shortcut Hub pour cet emplacement</string>
     <string name="top_strip_favorite_picker_title">Choisissez un raccourci pour cet emplacement</string>

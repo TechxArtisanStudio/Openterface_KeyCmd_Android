@@ -311,6 +311,7 @@ por TechxArtisan</string>
     <string name="compose_skipped_more">… y %1$d más</string>
     <string name="compose_skipped_hint">Estos caracteres podrían omitirse para que el resto del texto llegue sin cambios. Cambia de distribución, elimínalos o usa la entrada Unicode del host cuando esté disponible.</string>
     <string name="compose_check_all_typeable">Todos los caracteres parecen poder escribirse con la distribución y el sistema de destino actuales.</string>
+    <string name="compose_check_with_host_unicode">Con la entrada Unicode del host:</string>
     <string name="top_mode_slot_picker_title">Elija el modo para este acceso directo</string>
     <string name="top_profile_slot_picker_title">Elija el perfil de Shortcut Hub para esta ranura</string>
     <string name="top_strip_favorite_picker_title">Elija el acceso directo para esta ranura</string>
