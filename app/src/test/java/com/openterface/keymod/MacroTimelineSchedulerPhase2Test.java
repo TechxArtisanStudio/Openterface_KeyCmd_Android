@@ -271,6 +271,62 @@ public class MacroTimelineSchedulerPhase2Test {
         assertEquals(81, timeline.get(0).keyCode);
     }
 
+    // --- Key rolling: <a><s></a></s> pattern ---
+
+    /**
+     * Regression test for key rolling pattern <a><s></a></s>.
+     *
+     * This pattern means: press A, press S (while A held), release A, release S.
+     * All events have timestamp=0 since user controls timing via explicit down/up.
+     *
+     * Expected timeline order (stable sort preserves insertion order for same timestamp):
+     * 1. a-down@0  → HID report: [A]
+     * 2. s-down@0  → HID report: [A, S]
+     * 3. a-up@0    → HID report: [S]
+     * 4. s-up@0    → HID report: []
+     *
+     * Bug: enforceMinGap was adjusting s-down from 0ms to 100ms, breaking the order
+     * after sorting: a-down@0, a-up@0, s-up@0, s-down@100ms (WRONG!)
+     */
+    @Test
+    public void expandMacroToTimeline_keyRolling_preservesOrder() {
+        MacrosManager.Macro macro = new MacrosManager.Macro();
+        macro.id = System.currentTimeMillis();
+        macro.name = "Key Rolling Test";
+        macro.keyEvents = new ArrayList<>();
+        macro.overlapFrames = 0; // No overlap enabled
+
+        // Simulate <a><s></a></s> parsing result:
+        // a=4 (HID code for 'a'), s=22 (HID code for 's')
+        macro.keyEvents.add(new MacrosManager.KeyEvent(4, 0, 0, "down"));   // <a> down
+        macro.keyEvents.add(new MacrosManager.KeyEvent(22, 0, 0, "down"));  // <s> down
+        macro.keyEvents.add(new MacrosManager.KeyEvent(4, 0, 0, "up"));     // </a> up
+        macro.keyEvents.add(new MacrosManager.KeyEvent(22, 0, 0, "up"));    // </s> up
+
+        List<MacroTimelineScheduler.ScheduledEvent> timeline =
+                MacroTimelineScheduler.expandMacroToTimeline(macro, 80);
+
+        // Should have 4 events (explicit down/up pass through directly)
+        assertEquals("Should have 4 events for key rolling pattern", 4, timeline.size());
+
+        // Verify order is preserved (stable sort keeps insertion order for same timestamp)
+        assertEquals("First event should be a-down", "down", timeline.get(0).action);
+        assertEquals(4, timeline.get(0).keyCode);
+        assertEquals(0, timeline.get(0).atMs);
+
+        assertEquals("Second event should be s-down", "down", timeline.get(1).action);
+        assertEquals(22, timeline.get(1).keyCode);
+        assertEquals(0, timeline.get(1).atMs);
+
+        assertEquals("Third event should be a-up", "up", timeline.get(2).action);
+        assertEquals(4, timeline.get(2).keyCode);
+        assertEquals(0, timeline.get(2).atMs);
+
+        assertEquals("Fourth event should be s-up", "up", timeline.get(3).action);
+        assertEquals(22, timeline.get(3).keyCode);
+        assertEquals(0, timeline.get(3).atMs);
+    }
+
     // --- expandWithOverlap: empty macro ---
 
     @Test
