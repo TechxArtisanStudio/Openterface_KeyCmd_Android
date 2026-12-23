@@ -952,6 +952,30 @@ public class ConnectionManager {
     }
 
     /**
+     * Number of key reports the BLE queue has dropped over the service lifetime. USB reports are
+     * synchronous and never dropped, so this is 0 there.
+     */
+    public long hidKeyDroppedTotal() {
+        if (currentConnectionType != ConnectionType.BLUETOOTH) {
+            return 0L;
+        }
+        BluetoothService service = bluetoothService;
+        return service != null ? service.hidKeyDroppedTotal() : 0L;
+    }
+
+    /**
+     * Smoothed duration of one acknowledged BLE key-report write in ms, or 0 when unknown
+     * (USB is synchronous, or no key report has been written on this link yet).
+     */
+    public int hidKeyWriteRttMs() {
+        if (currentConnectionType != ConnectionType.BLUETOOTH) {
+            return 0;
+        }
+        BluetoothService service = bluetoothService;
+        return service != null ? service.hidKeyWriteRttMs() : 0;
+    }
+
+    /**
      * Cancel/abort path: discards queued key reports and puts the all-keys-released report at
      * the head of the BLE queue, so a stopped send never leaves a key held or keeps typing
      * through the backlog. USB releases synchronously through the normal path.

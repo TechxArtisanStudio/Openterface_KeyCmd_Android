@@ -165,6 +165,15 @@ public class BluetoothService extends Service {
     private final java.util.ArrayDeque<byte[]> hidKeyQueue = new java.util.ArrayDeque<>();
     private static final int HID_KEY_QUEUE_MAX = 24;
     /**
+     * Motion frames written in a row while keyboard reports are waiting. A moving pointer keeps
+     * refilling the merged motion slot, so without a cap it would starve queued key reports
+     * (text injection stalls until the pointer stops). After this many motion writes the writer
+     * serves one key report, then motion resumes; coalescing keeps pointer travel intact.
+     */
+    private static final int HID_MOTION_MAX_BURST = 4;
+    /** Consecutive motion writes since the last key report. Guarded by {@link #hidWriteLock}. */
+    private int hidMotionBurst;
+    /**
      * Keyboard report currently being written (0 or 1). Guarded by {@link #hidWriteLock}.
      * Queue depth alone under-counted the in-flight report, so the sender could still keep
      * one extra press/release pair in the pipe while the link was busy; counting it makes the
@@ -202,6 +211,14 @@ public class BluetoothService extends Service {
     @Nullable private Thread hidWriteThread;
     private long hidMotionCoalesced;
     private long hidKeyDropped;
+    /** Monotonic drop counter (not reset by the 2 s stats window); lets callers detect loss. */
+    private long hidKeyDroppedTotal;
+    /**
+     * Smoothed duration of a successful acknowledged key-report write, in milliseconds;
+     * 0 until the first key write completes on the current connection. Written only by the
+     * HID writer thread, read by the sender to pace itself to the link.
+     */
+    private volatile long hidKeyWriteRttMs;
 
     /**
      * Single-owner arbitration for the shared FFF2 characteristic's write type.
@@ -1412,11 +1429,40 @@ public class BluetoothService extends Service {
         }
     }
 
+    /**
+     * Total key reports dropped because the queue was full, over the whole service lifetime.
+     * Callers that inject text compare against a baseline so an overflow is reported instead of
+     * silently arriving as missing characters.
+     */
+    public long hidKeyDroppedTotal() {
+        synchronized (hidWriteLock) {
+            return hidKeyDroppedTotal;
+        }
+    }
+
+    /** Smoothed key-report write duration in ms, or 0 before the first write on this link. */
+    public int hidKeyWriteRttMs() {
+        long rtt = hidKeyWriteRttMs;
+        return rtt > Integer.MAX_VALUE ? Integer.MAX_VALUE : (int) rtt;
+    }
+
+    /** EWMA (3/4 old, 1/4 new) over successful key-report writes; 1 ms floor. */
+    private void recordHidKeyWriteRtt(long elapsedMs) {
+        if (elapsedMs < 0 || elapsedMs > 2000L) {
+            return;
+        }
+        long sample = Math.max(1L, elapsedMs);
+        long previous = hidKeyWriteRttMs;
+        hidKeyWriteRttMs = previous == 0L ? sample : (previous * 3L + sample + 2L) / 4L;
+    }
+
     /** FIFO with bounded depth: on overflow the oldest report goes, so input stays current. */
     private void enqueueKeyLocked(byte[] packet) {
         if (hidKeyQueue.size() >= HID_KEY_QUEUE_MAX) {
             byte[] dropped = hidKeyQueue.poll();
-            if (hidKeyDropped++ % 50 == 0) {
+            hidKeyDropped++;
+            hidKeyDroppedTotal++;
+            if (hidKeyDropped % 50 == 0) {
                 Log.w(TAG, LOG_PREFIX + "HID queue full, dropped oldest=" + bytesToHex(dropped)
                         + " total=" + hidKeyDropped);
             }
@@ -1430,6 +1476,7 @@ public class BluetoothService extends Service {
             hidWriteThread = null;
             hidPendingMotion = null;
             hidKeyQueue.clear();
+            hidKeyWriteRttMs = 0L;
             hidWriteLock.notifyAll();
             if (hidMotionFff2Token != null) {
                 hidMotionFff2Token = null;
@@ -1462,18 +1509,24 @@ public class BluetoothService extends Service {
                 while (true) {
                     boolean gateOpen = motionGateOpen();
                     if (gateOpen) {
-                        if (hidPendingMotion != null) {
+                        boolean keyWaiting = !hidKeyQueue.isEmpty();
+                        boolean keyTurn = keyWaiting
+                                && (hidPendingMotion == null
+                                        || hidMotionBurst >= HID_MOTION_MAX_BURST);
+                        if (hidPendingMotion != null && !keyTurn) {
                             packet = hidPendingMotion;
                             hidPendingMotion = null;
+                            hidMotionBurst++;
                             motion = true;
                             break;
                         }
-                        if (!hidKeyQueue.isEmpty()) {
+                        if (keyWaiting) {
                             // Key writes go through writeBleEthChunk(), which takes FFF2 ownership
                             // itself, so handing them to the BLE stack here is safe as soon as no
                             // motion write is in flight.
                             packet = hidKeyQueue.poll();
                             hidKeyInFlight++;
+                            hidMotionBurst = 0;
                             hidWriteLock.notifyAll();
                             motion = false;
                             break;
@@ -1501,9 +1554,14 @@ public class BluetoothService extends Service {
                 // No sleep needed: the in-flight gate and FFF2 arbiter pace motion to the radio.
                 writeHidReportFast(packet);
             } else {
+                boolean written = false;
+                long startedAt = SystemClock.uptimeMillis();
                 try {
-                    writeHidReport(packet);
+                    written = writeHidReport(packet);
                 } finally {
+                    if (written) {
+                        recordHidKeyWriteRtt(SystemClock.uptimeMillis() - startedAt);
+                    }
                     finishHidKeyInFlight();
                 }
             }
@@ -1534,20 +1592,22 @@ public class BluetoothService extends Service {
     }
 
     /** Blocking single-report write; runs on the HID writer thread. */
-    private void writeHidReport(byte[] packet) {
+    private boolean writeHidReport(byte[] packet) {
         RxBleConnection connection = activeConnection;
         if (connection == null) {
             Log.w(TAG, LOG_PREFIX + "Skipping HID write after disconnect");
-            return;
+            return false;
         }
         BluetoothGattCharacteristic characteristic = getBleEthWriteCharacteristic(connection);
         if (characteristic == null) {
             Log.e(TAG, LOG_PREFIX + "HID write characteristic unavailable");
-            return;
+            return false;
         }
         if (!writeBleEthChunk(connection, characteristic, packet, true)) {
             Log.e(TAG, LOG_PREFIX + "BLE HID write failed packet=" + bytesToHex(packet));
+            return false;
         }
+        return true;
     }
 
     /**

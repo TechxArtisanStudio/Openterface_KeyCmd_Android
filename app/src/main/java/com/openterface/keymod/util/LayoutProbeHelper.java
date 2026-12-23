@@ -137,7 +137,9 @@ public final class LayoutProbeHelper {
         executor.execute(() -> {
             try {
                 for (int keyCode : PROBE_KEY_CODES) {
-                    sendHidKeyCode(connectionManager, keyCode);
+                    if (!sendHidKeyCode(connectionManager, keyCode)) {
+                        return;
+                    }
                     Thread.sleep(KEY_GAP_DELAY_MS);
                 }
                 showToast(context, R.string.layout_probe_sent);
@@ -213,7 +215,9 @@ public final class LayoutProbeHelper {
         executor.execute(() -> {
             try {
                 for (int i = 0; i < count; i++) {
-                    sendHidKeyCode(connectionManager, BACKSPACE_KEY_CODE);
+                    if (!sendHidKeyCode(connectionManager, BACKSPACE_KEY_CODE)) {
+                        return;
+                    }
                     Thread.sleep(KEY_GAP_DELAY_MS);
                 }
                 showToast(context, R.string.layout_probe_backspaces_sent);
@@ -278,7 +282,9 @@ public final class LayoutProbeHelper {
         executor.execute(() -> {
             try {
                 for (int keyCode : PROBE_KEY_CODES_GROUP6) {
-                    sendHidKeyCodeWithShift(connectionManager, keyCode);
+                    if (!sendHidKeyCodeWithShift(connectionManager, keyCode)) {
+                        return;
+                    }
                     Thread.sleep(KEY_GAP_DELAY_MS);
                 }
                 showToast(context, R.string.layout_probe_sent);
@@ -320,7 +326,9 @@ public final class LayoutProbeHelper {
         executor.execute(() -> {
             try {
                 for (int keyCode : keyCodes) {
-                    sendHidKeyCode(connectionManager, keyCode);
+                    if (!sendHidKeyCode(connectionManager, keyCode)) {
+                        return;
+                    }
                     Thread.sleep(KEY_GAP_DELAY_MS);
                 }
                 showToast(context, R.string.layout_probe_sent);
@@ -333,25 +341,48 @@ public final class LayoutProbeHelper {
     /**
      * Send a single HID key code (press + hold + release).
      * Must be called from background thread.
+     *
+     * <p>Uses the same back-pressure as text injection so a probe burst cannot overrun the BLE
+     * key queue, and aborts the probe instead of queueing more reports when the link stalls.
+     *
+     * @return false when the probe should stop (disconnected, stalled or interrupted)
      */
-    private static void sendHidKeyCode(ConnectionManager cm, int keyCode) throws InterruptedException {
+    private static boolean sendHidKeyCode(ConnectionManager cm, int keyCode) throws InterruptedException {
+        if (!cm.isConnected() || !cm.awaitHidKeyDrain()) {
+            return false;
+        }
         cm.sendKeyEvent(0, keyCode);
         Thread.sleep(KEY_HOLD_DELAY_MS);
+        if (!cm.awaitHidKeyDrain()) {
+            // Link stalled or disconnected mid-hold: clear the queue and release the key.
+            cm.releaseHidKeysNow();
+            return false;
+        }
         cm.sendKeyRelease();
         Thread.sleep(KEY_GAP_DELAY_MS);
+        return true;
     }
 
     /**
      * Send a single HID key code with Shift modifier (press + hold + release).
-     * Must be called from background thread.
+     * Must be called from background thread; paced/aborted like {@link #sendHidKeyCode}.
      */
-    private static void sendHidKeyCodeWithShift(ConnectionManager cm, int keyCode) throws InterruptedException {
+    private static boolean sendHidKeyCodeWithShift(ConnectionManager cm, int keyCode)
+            throws InterruptedException {
+        if (!cm.isConnected() || !cm.awaitHidKeyDrain()) {
+            return false;
+        }
         // Press Shift + key
         cm.sendKeyEvent(SHIFT_KEY_CODE, keyCode);
         Thread.sleep(KEY_HOLD_DELAY_MS);
+        if (!cm.awaitHidKeyDrain()) {
+            cm.releaseHidKeysNow();
+            return false;
+        }
         // Release all
         cm.sendKeyRelease();
         Thread.sleep(KEY_GAP_DELAY_MS);
+        return true;
     }
 
     private static void showToast(Context context, int messageResId) {
