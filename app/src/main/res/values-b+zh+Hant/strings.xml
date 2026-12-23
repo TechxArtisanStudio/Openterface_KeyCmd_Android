@@ -463,6 +463,7 @@
     <string name="compose_skipped_more">…以及另外 %1$d 個</string>
     <string name="compose_skipped_hint">這些字元可能被略過，其餘文字正常傳送。可切換鍵盤配置、刪除這些字元，或在支援時啟用 Unicode 主機輸入。</string>
     <string name="compose_check_all_typeable">依目前鍵盤配置與目標系統檢查，未發現可能無法輸入的字元。</string>
+    <string name="compose_check_with_host_unicode">使用主機 Unicode 輸入時：</string>
     <string name="top_mode_slot_picker_title">為此快捷方式選擇模式</string>
     <string name="top_profile_slot_picker_title">為此槽位選擇快捷方式中心的設定檔</string>
     <string name="top_strip_favorite_picker_title">為此槽位選擇快捷方式</string>

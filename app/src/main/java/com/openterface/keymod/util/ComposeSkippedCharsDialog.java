@@ -37,6 +37,58 @@ public final class ComposeSkippedCharsDialog {
                         context.getString(
                                 R.string.compose_skipped_intro,
                                 SkippedCharsReport.totalCount(skipped)));
+        appendSections(body, context, sections);
+        body.append("\n\n").append(context.getString(R.string.compose_skipped_hint));
+
+        showBody(context, body);
+    }
+
+    /**
+     * Compose Check view: lists what a plain ("send anyway") send skips, then what would still
+     * be skipped when the host Unicode entry path is used. Without the second half the check
+     * would claim characters are untypeable when "Send using host Unicode entry" can type them.
+     */
+    public static void showCheck(
+            @NonNull Context context,
+            @NonNull List<KeyPlan.Skipped> directSkipped,
+            @NonNull List<KeyPlan.Skipped> unicodeSkipped) {
+        List<SkippedCharsReport.Section> directSections =
+                SkippedCharsReport.sections(directSkipped);
+        if (directSections.isEmpty()) {
+            return;
+        }
+        StringBuilder body =
+                new StringBuilder(
+                        context.getString(
+                                R.string.compose_skipped_intro,
+                                SkippedCharsReport.totalCount(directSkipped)));
+        appendSections(body, context, directSections);
+        body.append("\n\n").append(context.getString(R.string.compose_skipped_hint));
+
+        body.append("\n\n").append(context.getString(R.string.compose_check_with_host_unicode));
+        List<SkippedCharsReport.Section> unicodeSections =
+                SkippedCharsReport.sections(unicodeSkipped);
+        if (unicodeSections.isEmpty()) {
+            body.append("\n").append(context.getString(R.string.compose_check_all_typeable));
+        } else {
+            appendSections(body, context, unicodeSections);
+        }
+
+        showBody(context, body);
+    }
+
+    private static void showBody(@NonNull Context context, @NonNull CharSequence body) {
+        new MaterialAlertDialogBuilder(context)
+                .setTitle(R.string.compose_skipped_title)
+                .setMessage(body)
+                .setPositiveButton(android.R.string.ok, null)
+                .show();
+    }
+
+    private static void appendSections(
+            @NonNull StringBuilder body,
+            @NonNull Context context,
+            @NonNull List<SkippedCharsReport.Section> sections) {
         for (SkippedCharsReport.Section section : sections) {
             body.append("\n\n")
                     .append(context.getString(reasonLabelRes(section.reason)))
@@ -57,13 +109,6 @@ public final class ComposeSkippedCharsDialog {
                 shown++;
             }
         }
-        body.append("\n\n").append(context.getString(R.string.compose_skipped_hint));
-
-        new MaterialAlertDialogBuilder(context)
-                .setTitle(R.string.compose_skipped_title)
-                .setMessage(body)
-                .setPositiveButton(android.R.string.ok, null)
-                .show();
     }
 
     private static int reasonLabelRes(@NonNull KeyPlan.SkipReason reason) {

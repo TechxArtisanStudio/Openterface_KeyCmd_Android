@@ -681,6 +681,7 @@ by TechxArtisan</string>
     <string name="compose_skipped_more">…and %1$d more</string>
     <string name="compose_skipped_hint">These characters may be skipped so the rest of the text can be sent unchanged. Switch layouts, remove them, or use Unicode host entry when available.</string>
     <string name="compose_check_all_typeable">All characters appear typeable with the current layout and target OS.</string>
+    <string name="compose_check_with_host_unicode">With host Unicode entry:</string>
     <string name="compose_send_warning_title">Review send risks</string>
     <string name="compose_send_warning_count_label">Total length</string>
     <string name="compose_send_warning_issues_header">Potential issues</string>

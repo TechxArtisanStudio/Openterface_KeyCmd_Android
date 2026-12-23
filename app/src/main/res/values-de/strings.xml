@@ -310,6 +310,7 @@ von TechxArtisan</string>
     <string name="compose_skipped_more">… und %1$d weitere</string>
     <string name="compose_skipped_hint">Diese Zeichen werden möglicherweise übersprungen, damit der übrige Text unverändert ankommt. Layout wechseln, Zeichen entfernen oder, falls verfügbar, die Unicode-Hosteingabe verwenden.</string>
     <string name="compose_check_all_typeable">Alle Zeichen scheinen mit dem aktuellen Layout und Zielsystem eingebbar zu sein.</string>
+    <string name="compose_check_with_host_unicode">Mit Unicode-Eingabe über den Host:</string>
     <string name="top_mode_slot_picker_title">Wählen Sie den Modus für diese Verknüpfung</string>
     <string name="top_profile_slot_picker_title">Wählen Sie das Shortcut Hub-Profil für diesen Slot</string>
     <string name="top_strip_favorite_picker_title">Wählen Sie eine Verknüpfung für diesen Slot</string>

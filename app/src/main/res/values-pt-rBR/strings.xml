@@ -526,6 +526,7 @@ por TechxArtisan</string>
     <string name="compose_skipped_more">… e mais %1$d</string>
     <string name="compose_skipped_hint">Esses caracteres podem ser ignorados para que o restante do texto seja enviado sem alterações. Troque de layout, remova-os ou use a entrada Unicode do host quando disponível.</string>
     <string name="compose_check_all_typeable">Todos os caracteres parecem poder ser digitados com o layout e o sistema de destino atuais.</string>
+    <string name="compose_check_with_host_unicode">Com a entrada Unicode do host:</string>
     <string name="compose_send_warning_title">Revisar riscos de envio</string>
     <string name="compose_send_warning_count_label">Comprimento total</string>
     <string name="compose_send_warning_issues_header">Possíveis problemas</string>

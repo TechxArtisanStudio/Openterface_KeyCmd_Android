@@ -508,6 +508,7 @@
     <string name="compose_skipped_more">…以及另外 %1$d 个</string>
     <string name="compose_skipped_hint">这些字符可能被跳过，其余文本正常发送。可切换布局、删除这些字符，或在支持时启用 Unicode 宿主输入。</string>
     <string name="compose_check_all_typeable">按当前布局和目标系统检查，未发现可能无法输入的字符。</string>
+    <string name="compose_check_with_host_unicode">使用宿主 Unicode 输入时：</string>
     <string name="top_mode_slot_picker_title">为此快捷方式选择模式</string>
     <string name="top_profile_slot_picker_title">为此槽位选择快捷方式中心的配置文件</string>
     <string name="top_strip_favorite_picker_title">为此槽位选择快捷方式</string>
