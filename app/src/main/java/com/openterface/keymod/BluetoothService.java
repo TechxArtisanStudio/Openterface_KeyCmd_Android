@@ -13,6 +13,7 @@ import android.util.Log;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
+import com.openterface.keymod.input.InputInjectionGate;
 import com.openterface.keymod.hid.Ch9329InboundParser;
 
 import com.openterface.keymod.PairingCodeManager;
@@ -1271,6 +1272,10 @@ public class BluetoothService extends Service {
         if (keyBoardData == null || keyBoardData.length == 0) {
             return;
         }
+        if (InputInjectionGate.blocksManualInput() && isKeyboardLikeReport(keyBoardData)) {
+            Log.v(TAG, LOG_PREFIX + "Manual keyboard report ignored during text injection");
+            return;
+        }
         if (activeConnection == null) {
             Log.w(TAG, LOG_PREFIX + "Cannot send data: No active connection, packet=" + bytesToHex(keyBoardData));
             if (connectedDevice != null) {
@@ -1304,6 +1309,22 @@ public class BluetoothService extends Service {
             hidWriteLock.notifyAll();
         }
         maybeLogHidStats();
+    }
+
+    /**
+     * CH9329 keyboard (0x02) or consumer-control (0x03) report. Mouse reports are excluded:
+     * pointer movement is safe to interleave with text injection and must not be swallowed by
+     * the manual-input gate.
+     */
+    private static boolean isKeyboardLikeReport(@Nullable byte[] data) {
+        if (data == null || data.length <= 3) {
+            return false;
+        }
+        if ((data[0] & 0xFF) != 0x57 || (data[1] & 0xFF) != 0xAB || (data[2] & 0xFF) != 0x00) {
+            return false;
+        }
+        int cmd = data[3] & 0xFF;
+        return cmd == 0x02 || cmd == 0x03;
     }
 
     /**

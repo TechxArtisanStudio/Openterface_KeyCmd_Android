@@ -18,6 +18,7 @@ import com.hoho.android.usbserial.driver.UsbSerialDriver;
 import com.hoho.android.usbserial.driver.UsbSerialPort;
 import com.hoho.android.usbserial.driver.UsbSerialProber;
 import com.openterface.keymod.hid.Ch9329InboundParser;
+import com.openterface.keymod.input.InputInjectionGate;
 import com.polidea.rxandroidble2.RxBleClient;
 import com.polidea.rxandroidble2.RxBleDevice;
 
@@ -835,6 +836,10 @@ public class ConnectionManager {
      * @param keyCode HID key code
      */
     public void sendKeyEvent(int modifiers, int keyCode) {
+        if (InputInjectionGate.blocksManualInput()) {
+            Log.v(TAG, "Manual key event ignored during text injection");
+            return;
+        }
         BluetoothService service = bluetoothService;
 
         Log.i(TAG, "KEY_ATTEMPT keyCode=" + keyCode
@@ -876,6 +881,15 @@ public class ConnectionManager {
      * Send HID key release
      */
     public void sendKeyRelease() {
+        if (InputInjectionGate.blocksManualInput()) {
+            Log.v(TAG, "Manual key release ignored during text injection");
+            return;
+        }
+        sendKeyReleaseInternal();
+    }
+
+    /** Ungated release used by forced release paths such as cancel/stall recovery. */
+    private void sendKeyReleaseInternal() {
         BluetoothService service = bluetoothService;
         
         Log.i(TAG, "KEY_RELEASE_ATTEMPT connected=" + isConnected()
@@ -907,6 +921,10 @@ public class ConnectionManager {
      * @param keyCodes Key codes to include (up to 6; empty = release all)
      */
     public void sendKeyboardReport(int modifiers, int[] keyCodes) {
+        if (InputInjectionGate.blocksManualInput()) {
+            Log.v(TAG, "Manual keyboard report ignored during text injection");
+            return;
+        }
         if (!isConnected()) {
             Log.w(TAG, "Cannot send keyboard report: not connected");
             return;
@@ -997,7 +1015,7 @@ public class ConnectionManager {
                 return;
             }
         }
-        sendKeyRelease();
+        sendKeyReleaseInternal();
     }
 
     /**
@@ -1006,6 +1024,10 @@ public class ConnectionManager {
      * press/release packets needed for macOS Unicode hex input (Option + hex digits).
      */
     public void sendRawHIDReport(int modifier, int keyCode) {
+        if (InputInjectionGate.blocksManualInput()) {
+            Log.v(TAG, "Manual raw HID report ignored during text injection");
+            return;
+        }
         if (!isConnected()) return;
         BluetoothService service = bluetoothService;
         if (currentConnectionType == ConnectionType.BLUETOOTH && service == null) {
@@ -1034,6 +1056,10 @@ public class ConnectionManager {
      *                     Use 0 to release
      */
     public void sendConsumerControl(int consumerCode) {
+        if (InputInjectionGate.blocksManualInput()) {
+            Log.v(TAG, "Manual consumer control ignored during text injection");
+            return;
+        }
         if (!isConnected()) return;
         BluetoothService service = bluetoothService;
         if (currentConnectionType == ConnectionType.BLUETOOTH && service == null) {

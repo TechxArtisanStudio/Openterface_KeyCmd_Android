@@ -7,6 +7,7 @@ import com.openterface.keymod.keymap.KeyPlan;
 import com.openterface.keymod.keymap.KeyReportTranslator;
 import com.openterface.keymod.keymap.LayoutTable;
 import com.openterface.keymod.keymap.TargetOs;
+import com.openterface.keymod.input.InputInjectionGate;
 import com.openterface.keymod.keymap.UnicodePolicy;
 
 import java.util.List;
@@ -100,15 +101,18 @@ public final class TextSender {
         if (plan.actions().isEmpty()) {
             return new Result(Outcome.COMPLETED, plan);
         }
-        ReportPlayer.Outcome played = new ReportPlayer(sink).play(plan, cancel, progress);
-        Outcome outcome;
-        if (played == ReportPlayer.Outcome.CANCELLED) {
-            outcome = Outcome.CANCELLED;
-        } else if (played == ReportPlayer.Outcome.STALLED) {
-            outcome = Outcome.LINK_STALLED;
-        } else {
-            outcome = Outcome.COMPLETED;
+        // Keep manual keys from interleaving with the ordered press/release stream.
+        try (InputInjectionGate.Session ignored = InputInjectionGate.begin()) {
+            ReportPlayer.Outcome played = new ReportPlayer(sink).play(plan, cancel, progress);
+            Outcome outcome;
+            if (played == ReportPlayer.Outcome.CANCELLED) {
+                outcome = Outcome.CANCELLED;
+            } else if (played == ReportPlayer.Outcome.STALLED) {
+                outcome = Outcome.LINK_STALLED;
+            } else {
+                outcome = Outcome.COMPLETED;
+            }
+            return new Result(outcome, plan);
         }
-        return new Result(outcome, plan);
     }
 }

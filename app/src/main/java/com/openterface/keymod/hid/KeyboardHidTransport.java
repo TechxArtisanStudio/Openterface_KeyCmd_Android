@@ -4,6 +4,7 @@ import android.os.SystemClock;
 import android.util.Log;
 
 import com.openterface.keymod.BluetoothService;
+import com.openterface.keymod.input.InputInjectionGate;
 
 import com.hoho.android.usbserial.driver.UsbSerialPort;
 
@@ -25,6 +26,10 @@ public final class KeyboardHidTransport {
             boolean bluetoothServiceBound,
             int modifiers,
             int keyCode) {
+        if (InputInjectionGate.blocksManualInput()) {
+            Log.v(TAG, "Manual key report ignored during text injection");
+            return;
+        }
         String sendKbData = String.format("57AB000208%02X00%02X0000000000", modifiers & 0xFF, keyCode & 0xFF);
         sendKbData += Ch9329PacketUtil.makeChecksum(sendKbData);
         byte[] bytes = Ch9329PacketUtil.hexStringToByteArray(sendKbData);
@@ -71,6 +76,10 @@ public final class KeyboardHidTransport {
             UsbSerialPort port,
             BluetoothService bluetoothService,
             boolean bluetoothServiceBound) {
+        if (InputInjectionGate.blocksManualInput()) {
+            Log.v(TAG, "Manual key release ignored during text injection");
+            return;
+        }
         final String releasePacket = "57AB00020800000000000000000C";
         byte[] bytes = Ch9329PacketUtil.hexStringToByteArray(releasePacket);
         if (port != null) {
