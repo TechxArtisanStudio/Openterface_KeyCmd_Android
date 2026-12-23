@@ -5,6 +5,7 @@ import android.util.Log;
 import androidx.annotation.Nullable;
 
 import com.openterface.keymod.ConnectionManager;
+import com.openterface.keymod.input.InputInjectionGate;
 import com.openterface.keymod.keyboard.Modifier;
 
 import java.util.ArrayList;
@@ -137,6 +138,19 @@ public final class HidTextKeystrokeSender {
      * after each send unit (see {@link #countSendUnits}). Callbacks run on the caller thread.
      */
     public static Result send(
+            String text,
+            ConnectionManager connectionManager,
+            String targetOs,
+            boolean allowUnicode,
+            @Nullable AtomicBoolean cancel,
+            @Nullable SendProgressListener progress
+    ) throws InterruptedException {
+        try (InputInjectionGate.Session ignored = InputInjectionGate.begin()) {
+            return sendLocked(text, connectionManager, targetOs, allowUnicode, cancel, progress);
+        }
+    }
+
+    private static Result sendLocked(
             String text,
             ConnectionManager connectionManager,
             String targetOs,
