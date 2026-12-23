@@ -22,9 +22,10 @@ import java.util.Locale;
  * <ul>
  *   <li><b>macOS</b> - hold Option while typing four hex digits (Unicode Hex Input);</li>
  *   <li><b>Linux</b> - Ctrl+Shift+U, the hex digits, then Enter;</li>
- *   <li><b>Windows</b> - Alt plus the decimal code on the numeric keypad. This only works up
- *       to {@code 0xFF}; anything above that is reported as unsupported rather than typed
- *       as the wrong character.</li>
+ *   <li><b>Windows</b> - Alt plus the decimal code on the numeric keypad. The leading zero
+ *       selects code page 1252, so Latin-1 ({@code 0xA0..0xFF}) and the CP1252 punctuation and
+ *       ligature slots ({@code 0x80..0x9F}, e.g. {@code œ} = Alt+0156) are reachable; anything
+ *       else is reported as unsupported rather than typed as the wrong character.</li>
  * </ul>
  *
  * <p>Every sequence is expressed as plain {@link KeyStroke}s, so the player stays generic and
@@ -32,8 +33,20 @@ import java.util.Locale;
  */
 public final class UnicodeEntry {
 
-    /** Highest code point Windows Alt codes can express. */
+    /** Highest Latin-1 code point Windows Alt codes can express directly. */
     public static final int WINDOWS_ALT_CODE_MAX = 0xFF;
+
+    /**
+     * Unicode code points CP1252 places in bytes {@code 0x80..0x9F}; zero marks an undefined
+     * slot. Alt+0&lt;byte&gt; types the character Windows maps to that code-page byte, not the
+     * control code with the same numeric value.
+     */
+    private static final int[] CP1252_HIGH = {
+            0x20AC, 0,      0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021,
+            0x02C6, 0x2030, 0x0160, 0x2039, 0x0152, 0,      0x017D, 0,
+            0,      0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2013, 0x2014,
+            0x02DC, 0x2122, 0x0161, 0x203A, 0x0153, 0,      0x017E, 0x0178
+    };
 
     /** Hex entry is four digits by definition, so the BMP is the hard ceiling there. */
     private static final int HEX_ENTRY_MAX = 0xFFFF;
@@ -149,13 +162,15 @@ public final class UnicodeEntry {
     }
 
     private static Sequence windows(int codePoint) {
-        if (codePoint > WINDOWS_ALT_CODE_MAX) {
+        int altCode = windowsAltCode(codePoint);
+        if (altCode < 0) {
             return null;
         }
         // Alt+0ddd: the leading zero selects the code page 1252 interpretation, which is
-        // where the accented Latin characters live. The first report already contains the
-        // first digit, so Windows never sees a bare Alt press (that would open the menu bar).
-        String decimal = String.format(Locale.ROOT, "%04d", codePoint);
+        // where the accented Latin characters and CP1252 punctuation live. The first report
+        // already contains the first digit, so Windows never sees a bare Alt press (that
+        // would open the menu bar).
+        String decimal = String.format(Locale.ROOT, "%04d", altCode);
         List<KeyStroke> strokes = new ArrayList<>();
         for (char digit : decimal.toCharArray()) {
             int hid = numpadKeyCode(digit);
@@ -165,6 +180,23 @@ public final class UnicodeEntry {
             strokes.add(new KeyStroke(Modifier.LEFT_ALT, hid));
         }
         return new Sequence(strokes, true, true, 120);
+    }
+
+    /**
+     * Numeric keypad code Windows expects after Alt. Returns the Latin-1 code point itself for
+     * printable Latin-1, or the CP1252 byte ({@code 0x80..0x9F}) for the special characters
+     * Windows places in that range; {@code -1} when Windows cannot type the code point.
+     */
+    static int windowsAltCode(int codePoint) {
+        if (codePoint >= 0xA0 && codePoint <= WINDOWS_ALT_CODE_MAX) {
+            return codePoint;
+        }
+        for (int i = 0; i < CP1252_HIGH.length; i++) {
+            if (CP1252_HIGH[i] != 0 && CP1252_HIGH[i] == codePoint) {
+                return 0x80 + i;
+            }
+        }
+        return -1;
     }
 
     @NonNull

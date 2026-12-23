@@ -161,8 +161,29 @@ public class KeyReportTranslatorTest {
     }
 
     @Test
-    public void windowsReportsUnsupportedAboveTheAltCodeLimit() {
-        KeyPlan plan = KeyReportTranslator.translate("€", us, TargetOs.WINDOWS, true);
+    public void windowsUsesCp1252ByteForCharactersOutsideLatin1() {
+        // CP1252 places these glyphs in 0x80..0x9F, so Alt+0156 types œ, not Alt+0339.
+        KeyPlan plan = KeyReportTranslator.translate("œ", us, TargetOs.WINDOWS, true);
+        assertEquals(1, plan.units());
+        List<KeyStroke> strokes = strokesOf(plan);
+        assertEquals(4, strokes.size());
+        assertEquals(new KeyStroke(Modifier.LEFT_ALT.mask, 0x62), strokes.get(0)); // '0'
+        assertEquals(new KeyStroke(Modifier.LEFT_ALT.mask, 0x59), strokes.get(1)); // '1'
+        assertEquals(new KeyStroke(Modifier.LEFT_ALT.mask, 0x5D), strokes.get(2)); // '5'
+        assertEquals(new KeyStroke(Modifier.LEFT_ALT.mask, 0x5E), strokes.get(3)); // '6'
+
+        KeyPlan euro = KeyReportTranslator.translate("€", us, TargetOs.WINDOWS, true);
+        List<KeyStroke> euroStrokes = strokesOf(euro);
+        // Alt+0128
+        assertEquals(new KeyStroke(Modifier.LEFT_ALT.mask, 0x62), euroStrokes.get(0));
+        assertEquals(new KeyStroke(Modifier.LEFT_ALT.mask, 0x59), euroStrokes.get(1));
+        assertEquals(new KeyStroke(Modifier.LEFT_ALT.mask, 0x5A), euroStrokes.get(2));
+        assertEquals(new KeyStroke(Modifier.LEFT_ALT.mask, 0x60), euroStrokes.get(3));
+    }
+
+    @Test
+    public void windowsReportsUnsupportedOutsideLatin1AndCp1252() {
+        KeyPlan plan = KeyReportTranslator.translate("λ", us, TargetOs.WINDOWS, true);
         assertEquals(0, plan.units());
         assertEquals(1, plan.skipped().size());
         assertEquals(KeyPlan.SkipReason.UNSUPPORTED_OS_SEQUENCE, plan.skipped().get(0).reason);
