@@ -37,6 +37,14 @@ public class MacroTimelineScheduler {
     /** Delay threshold (ms) that breaks an overlap chain. 200ms ≈ 12 frames. */
     private static final long DELAY_BREAK_THRESHOLD_MS = 200;
 
+    /**
+     * BLE queue back-pressure threshold.
+     * BLE write queue max is 24 (HID_KEY_QUEUE_MAX in BluetoothService).
+     * To prevent queue overflow and report drops, we ensure down events are
+     * spaced at least this far apart. Matches MIN_SAFE_INTERVAL_MS in MacrosManager.
+     */
+    private static final int MIN_DOWN_EVENT_GAP_MS = 150;
+
     // --- Instance state ---
 
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -70,6 +78,9 @@ public class MacroTimelineScheduler {
     private volatile boolean completed = false;
     private MacroSchedulerListener listener;
     private ConnectionManager connectionManager;
+
+    /** Timestamp of the last down event (for back-pressure). */
+    private long lastDownEventTimeMs = -MIN_DOWN_EVENT_GAP_MS;
 
     // --- Listener interface ---
 
@@ -353,6 +364,7 @@ public class MacroTimelineScheduler {
         this.heldModifiers = 0;
         this.modifierRefCounts.clear();
         this.keyModifierReqs.clear();
+        this.lastDownEventTimeMs = -MIN_DOWN_EVENT_GAP_MS;
 
         long startTime = android.os.SystemClock.elapsedRealtime();
         Log.v(TAG, "Starting timeline execution with " + timeline.size() + " events");
@@ -380,6 +392,18 @@ public class MacroTimelineScheduler {
         long elapsed = android.os.SystemClock.elapsedRealtime() - startTime;
         long delay = Math.max(0, event.atMs - elapsed);
 
+        // Back-pressure: ensure down events are spaced at least MIN_DOWN_EVENT_GAP_MS apart
+        // to prevent BLE queue overflow and report drops
+        if ("down".equals(event.action)) {
+            long timeSinceLastDown = elapsed - lastDownEventTimeMs;
+            if (timeSinceLastDown < MIN_DOWN_EVENT_GAP_MS) {
+                long extraDelay = MIN_DOWN_EVENT_GAP_MS - timeSinceLastDown;
+                delay = Math.max(delay, extraDelay);
+                Log.v(TAG, "Back-pressure: delaying down event by " + extraDelay + "ms"
+                        + " (keyCode=" + event.keyCode + ")");
+            }
+        }
+
         handler.postDelayed(() -> {
             if (cancelled) {
                 forceReleaseAll();
@@ -394,6 +418,11 @@ public class MacroTimelineScheduler {
             }
 
             applyEvent(event);
+
+            // Track last down event time for back-pressure
+            if ("down".equals(event.action)) {
+                lastDownEventTimeMs = android.os.SystemClock.elapsedRealtime() - startTime;
+            }
 
             if (listener != null) {
                 listener.onEventExecuted(event, index, timeline.size());
