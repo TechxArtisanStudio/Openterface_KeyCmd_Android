@@ -68,29 +68,123 @@ public class MacrosManager {
         prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
         gson = new Gson();
         macros = loadMacros();
+        // Recover from crash: reset stale recording/playing flags from previous session
+        recoverFromCrash();
+    }
+
+    /**
+     * Recover from a previous crashed session.
+     * If the app was killed while recording or playing, the flags in SharedPreferences
+     * will be stale. Reset them to prevent inconsistent state.
+     */
+    private void recoverFromCrash() {
+        boolean wasRecording = prefs.getBoolean(KEY_RECORDING, false);
+        boolean wasPlaying = prefs.getBoolean(KEY_PLAYING, false);
+
+        if (wasRecording) {
+            Log.w(TAG, "Recovering from crash: was recording, resetting state");
+            prefs.edit().putBoolean(KEY_RECORDING, false).apply();
+        }
+
+        if (wasPlaying) {
+            Log.w(TAG, "Recovering from crash: was playing, resetting state");
+            prefs.edit().putBoolean(KEY_PLAYING, false).apply();
+        }
+
         isRecording = false;
         isPlaying = false;
     }
 
     /**
-     * Load macros from SharedPreferences
+     * Load macros from SharedPreferences with error handling.
+     * If deserialization fails (corrupted JSON, schema mismatch), returns empty list
+     * and logs the error instead of crashing.
+     * Also migrates old macros to the current schema version.
      */
     private List<Macro> loadMacros() {
         String json = prefs.getString(KEY_MACROS_LIST, null);
         if (json == null) {
             return new ArrayList<>();
         }
-        Type type = new TypeToken<List<Macro>>(){}.getType();
-        return gson.fromJson(json, type);
+        try {
+            Type type = new TypeToken<List<Macro>>(){}.getType();
+            List<Macro> result = gson.fromJson(json, type);
+            if (result == null) {
+                Log.w(TAG, "loadMacros: Gson returned null, returning empty list");
+                return new ArrayList<>();
+            }
+            // Validate and migrate each macro
+            List<Macro> validMacros = new ArrayList<>();
+            boolean needsSave = false;
+            for (int i = 0; i < result.size(); i++) {
+                Macro m = result.get(i);
+                if (m != null && m.keyEvents != null) {
+                    // Migrate old macros (schemaVersion 0 or 1 → current version 2)
+                    if (m.schemaVersion < 2) {
+                        migrateMacro(m);
+                        needsSave = true;
+                    }
+                    validMacros.add(m);
+                } else {
+                    Log.w(TAG, "loadMacros: skipping invalid macro at index " + i);
+                }
+            }
+            // Save migrated macros back to preferences
+            if (needsSave) {
+                Log.v(TAG, "loadMacros: migrated " + validMacros.size() + " macros to schema version 2");
+                macros = validMacros;
+                saveMacros();
+            }
+            return validMacros;
+        } catch (Exception e) {
+            Log.e(TAG, "loadMacros: failed to deserialize macros, returning empty list", e);
+            // Optionally: backup corrupted JSON for debugging
+            // prefs.edit().putString("macros_list_corrupted_backup", json).apply();
+            return new ArrayList<>();
+        }
     }
 
     /**
-     * Save macros to SharedPreferences
+     * Migrate a macro from an older schema version to the current version.
+     * Currently migrates from version 1 (no schemaVersion field) to version 2.
+     */
+    private void migrateMacro(Macro m) {
+        // Version 1 → 2: Ensure overlap fields have valid defaults
+        // Gson will have set missing int fields to 0, which is correct for our defaults
+        // But we explicitly set schemaVersion to mark it as migrated
+        if (m.schemaVersion < 1) {
+            // Version 0 (implicit): Old macro without schemaVersion field
+            // Ensure keyEvents is initialized (should already be checked by caller)
+            if (m.keyEvents == null) {
+                m.keyEvents = new ArrayList<>();
+            }
+            // Ensure all KeyEvent actions are set (old macros might have null action)
+            for (KeyEvent ke : m.keyEvents) {
+                if (ke.action == null) {
+                    ke.action = "tap";
+                }
+            }
+            m.schemaVersion = 1;
+        }
+        if (m.schemaVersion < 2) {
+            // Version 1 → 2: Phase 2 overlap fields already default to 0 via class definition
+            // Just mark as version 2
+            m.schemaVersion = 2;
+        }
+    }
+
+    /**
+     * Save macros to SharedPreferences with error handling.
      */
     private void saveMacros() {
-        String json = gson.toJson(macros);
-        prefs.edit().putString(KEY_MACROS_LIST, json).apply();
-        Log.v(TAG, "Saved " + macros.size() + " macros");
+        try {
+            String json = gson.toJson(macros);
+            prefs.edit().putString(KEY_MACROS_LIST, json).apply();
+            Log.v(TAG, "Saved " + macros.size() + " macros");
+        } catch (Exception e) {
+            Log.e(TAG, "saveMacros: failed to serialize macros", e);
+            // Don't crash - just log the error
+        }
     }
 
     /**
@@ -197,11 +291,6 @@ public class MacrosManager {
             return;
         }
 
-        if (macro == null || macro.keyEvents == null || macro.keyEvents.isEmpty()) {
-            Log.w(TAG, "Cannot play empty macro");
-            return;
-        }
-
         isPlaying = true;
         prefs.edit().putBoolean(KEY_PLAYING, true).apply();
         Log.v(TAG, "Playing macro: " + macro.name + " with " + macro.keyEvents.size() + " events");
@@ -217,71 +306,83 @@ public class MacrosManager {
 
         // Wait for connection to be ready before starting
         waitForConnectionReady(connectionManager, () -> {
-            // Expand macro to timeline (down/up events)
-            List<MacroTimelineScheduler.ScheduledEvent> timeline;
+            try {
+                // Expand macro to timeline (down/up events)
+                List<MacroTimelineScheduler.ScheduledEvent> timeline;
 
-            if (macro.hasOverlap()) {
-                // Phase 2: Use overlap-aware expansion
-                timeline = MacroTimelineScheduler.expandWithOverlap(macro, KEY_HOLD_TIME_MS);
-                Log.v(TAG, "Expanded timeline with overlap: " + timeline.size() + " events, overlap="
-                        + macro.overlapFrames + "F, holdAfter=" + macro.holdAfterNextDownFrames + "F");
-                // Skip enforceMinGap for overlap events — overlap intentionally places down events
-                // closer than MIN_SAFE_INTERVAL_MS (e.g., 2 frames = 33ms < 100ms)
-            } else {
-                // Phase 1: Sequential expansion with min gap enforcement
-                timeline = MacroTimelineScheduler.expandMacroToTimeline(macro, KEY_HOLD_TIME_MS);
-                // Skip enforceMinGap when macro contains explicit down/up events —
-                // user is controlling timing manually (e.g., <a><s></a></s> for key rolling)
-                if (hasExplicitDownUpEvents(macro)) {
-                    Log.v(TAG, "Expanded timeline with explicit down/up events: " + timeline.size()
-                            + " events, skipping enforceMinGap");
+                if (macro.hasOverlap()) {
+                    // Phase 2: Use overlap-aware expansion
+                    timeline = MacroTimelineScheduler.expandWithOverlap(macro, KEY_HOLD_TIME_MS);
+                    Log.v(TAG, "Expanded timeline with overlap: " + timeline.size() + " events, overlap="
+                            + macro.overlapFrames + "F, holdAfter=" + macro.holdAfterNextDownFrames + "F");
+                    // Skip enforceMinGap for overlap events — overlap intentionally places down events
+                    // closer than MIN_SAFE_INTERVAL_MS (e.g., 2 frames = 33ms < 100ms)
                 } else {
-                    int safeInterval = getSafeIntervalMs(macro.intervalMs);
-                    timeline = MacroTimelineScheduler.enforceMinGap(timeline, safeInterval);
-                    Log.v(TAG, "Expanded timeline: " + timeline.size() + " events, safe interval: " + safeInterval + "ms");
+                    // Phase 1: Sequential expansion with min gap enforcement
+                    timeline = MacroTimelineScheduler.expandMacroToTimeline(macro, KEY_HOLD_TIME_MS);
+                    // Skip enforceMinGap when macro contains explicit down/up events —
+                    // user is controlling timing manually (e.g., <a><s></a></s> for key rolling)
+                    if (hasExplicitDownUpEvents(macro)) {
+                        Log.v(TAG, "Expanded timeline with explicit down/up events: " + timeline.size()
+                                + " events, skipping enforceMinGap");
+                    } else {
+                        int safeInterval = getSafeIntervalMs(macro.intervalMs);
+                        timeline = MacroTimelineScheduler.enforceMinGap(timeline, safeInterval);
+                        Log.v(TAG, "Expanded timeline: " + timeline.size() + " events, safe interval: " + safeInterval + "ms");
+                    }
+                }
+
+                // Create and execute scheduler
+                currentScheduler = new MacroTimelineScheduler();
+                currentScheduler.setListener(new MacroTimelineScheduler.MacroSchedulerListener() {
+                    @Override
+                    public void onEventExecuted(MacroTimelineScheduler.ScheduledEvent event, int index, int total) {
+                        Log.v(TAG, "Macro event " + (index + 1) + "/" + total + ": " + event);
+                    }
+
+                    @Override
+                    public void onComplete() {
+                        Log.v(TAG, "Macro playback complete: " + macro.name);
+                        isPlaying = false;
+                        currentScheduler = null;
+                        prefs.edit().putBoolean(KEY_PLAYING, false).apply();
+
+                        // Clear injection flag
+                        if (connectionManager != null) {
+                            connectionManager.setInjectingMacro(false);
+                        }
+
+                        if (listener != null) {
+                            listener.onPlaybackComplete(macro);
+                        }
+                    }
+
+                    @Override
+                    public void onError(String error) {
+                        Log.w(TAG, "Macro playback error: " + error);
+                        isPlaying = false;
+                        currentScheduler = null;
+                        prefs.edit().putBoolean(KEY_PLAYING, false).apply();
+
+                        // Clear injection flag
+                        if (connectionManager != null) {
+                            connectionManager.setInjectingMacro(false);
+                        }
+                    }
+                });
+
+                currentScheduler.execute(timeline, connectionManager);
+            } catch (Exception e) {
+                Log.e(TAG, "playMacro: failed to start playback", e);
+                isPlaying = false;
+                prefs.edit().putBoolean(KEY_PLAYING, false).apply();
+                if (connectionManager != null) {
+                    connectionManager.setInjectingMacro(false);
+                }
+                if (listener != null) {
+                    listener.onPlaybackStopped();
                 }
             }
-
-            // Create and execute scheduler
-            currentScheduler = new MacroTimelineScheduler();
-            currentScheduler.setListener(new MacroTimelineScheduler.MacroSchedulerListener() {
-                @Override
-                public void onEventExecuted(MacroTimelineScheduler.ScheduledEvent event, int index, int total) {
-                    Log.v(TAG, "Macro event " + (index + 1) + "/" + total + ": " + event);
-                }
-
-                @Override
-                public void onComplete() {
-                    Log.v(TAG, "Macro playback complete: " + macro.name);
-                    isPlaying = false;
-                    currentScheduler = null;
-                    prefs.edit().putBoolean(KEY_PLAYING, false).apply();
-
-                    // Clear injection flag
-                    if (connectionManager != null) {
-                        connectionManager.setInjectingMacro(false);
-                    }
-
-                    if (listener != null) {
-                        listener.onPlaybackComplete(macro);
-                    }
-                }
-
-                @Override
-                public void onError(String error) {
-                    Log.w(TAG, "Macro playback error: " + error);
-                    isPlaying = false;
-                    currentScheduler = null;
-                    prefs.edit().putBoolean(KEY_PLAYING, false).apply();
-
-                    // Clear injection flag
-                    if (connectionManager != null) {
-                        connectionManager.setInjectingMacro(false);
-                    }
-                }
-            });
-
-            currentScheduler.execute(timeline, connectionManager);
         }, 300);  // Wait up to 300ms for connection
     }
 
@@ -691,20 +792,34 @@ public class MacrosManager {
     }
 
     /**
-     * Import macros from JSON string
+     * Import macros from JSON string with error handling.
      */
     public void importMacros(String json) {
-        Type type = new TypeToken<List<Macro>>(){}.getType();
-        List<Macro> importedMacros = gson.fromJson(json, type);
-        
-        if (importedMacros != null) {
-            macros.addAll(importedMacros);
-            saveMacros();
-            Log.v(TAG, "Imported " + importedMacros.size() + " macros");
-            
-            if (listener != null) {
-                listener.onMacrosImported(importedMacros);
+        try {
+            Type type = new TypeToken<List<Macro>>(){}.getType();
+            List<Macro> importedMacros = gson.fromJson(json, type);
+
+            if (importedMacros != null) {
+                // Validate each macro before adding
+                List<Macro> validMacros = new ArrayList<>();
+                for (Macro m : importedMacros) {
+                    if (m != null && m.keyEvents != null) {
+                        validMacros.add(m);
+                    } else {
+                        Log.w(TAG, "importMacros: skipping invalid macro");
+                    }
+                }
+                macros.addAll(validMacros);
+                saveMacros();
+                Log.v(TAG, "Imported " + validMacros.size() + " macros");
+
+                if (listener != null) {
+                    listener.onMacrosImported(validMacros);
+                }
             }
+        } catch (Exception e) {
+            Log.e(TAG, "importMacros: failed to parse JSON", e);
+            // Don't crash - just log the error
         }
     }
 
@@ -736,6 +851,14 @@ public class MacrosManager {
 
     // Data classes
     public static class Macro {
+        /**
+         * Schema version for migration support.
+         * Version 1: Initial version (no explicit version field)
+         * Version 2: Added overlapFrames, holdAfterNextDownFrames, gapFrames (Phase 2)
+         * Macros without schemaVersion are treated as version 1.
+         */
+        public int schemaVersion = 2;
+
         public long id;
         public String name;
         public String data;
