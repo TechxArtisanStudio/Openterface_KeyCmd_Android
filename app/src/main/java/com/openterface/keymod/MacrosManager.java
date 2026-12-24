@@ -29,7 +29,7 @@ public class MacrosManager {
     private static final String KEY_MACROS_LIST = "macros_list";
     private static final String KEY_RECORDING = "is_recording";
     private static final String KEY_PLAYING = "is_playing";
-    private static final int MIN_SAFE_INTERVAL_MS = 100;  // BLE 链路最低安全间隔
+    private static final int MIN_SAFE_INTERVAL_MS = 150;  // BLE 链路最低安全间隔（从 100ms 提高到 150ms 防止漏打）
     private static final int KEY_HOLD_TIME_MS = 80;       // 按键按住时间
     private static volatile MacrosManager instance;
 
