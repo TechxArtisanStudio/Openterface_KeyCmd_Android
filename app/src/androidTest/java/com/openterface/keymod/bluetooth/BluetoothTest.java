@@ -138,8 +138,8 @@ public class BluetoothTest {
     public void testPrimaryServiceUuid() {
         assertNotNull("主服务 UUID 不应为空",
             OpenterfaceBleDeviceNames.primaryServiceUuid());
-        assertEquals("主服务 UUID 应该是 0xFFF0",
-            "0000fff0-0000-1000-8000-00805f9b34fb",
+        assertEquals("主服务 UUID 应该是共享 UUID",
+            "00000001-e3ec-4c1b-96b1-29195b8d5096",
             OpenterfaceBleDeviceNames.primaryServiceUuid().toString());
     }
 
