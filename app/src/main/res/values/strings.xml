@@ -83,6 +83,10 @@
     <string name="settings_general_section_display">Display</string>
     <string name="settings_keep_screen_on">Keep screen on</string>
     <string name="settings_lock_orientation_landscape">Lock orientation (landscape)</string>
+    <string name="settings_floating_overlay">Floating control dot</string>
+    <string name="settings_floating_overlay_description">Show a small dot on screen for quick control when app is in background</string>
+    <string name="settings_overlay_permission_title">Overlay Permission Required</string>
+    <string name="settings_overlay_permission_message">KeyCmd needs permission to draw over other apps to show the floating control dot. Please enable this in system settings.</string>
     <string name="settings_touchpad_scroll_sensitivity">Touchpad scroll sensitivity</string>
     <string name="settings_speed_slow">Slow</string>
     <string name="settings_speed_fast">Fast</string>

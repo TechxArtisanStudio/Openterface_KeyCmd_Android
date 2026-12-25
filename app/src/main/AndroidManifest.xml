@@ -14,6 +14,13 @@
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+
+    <!-- Floating overlay permissions -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+    <!-- Android 13+ notification permission -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     
     <!-- Storage permissions for profile import/export -->
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" 
@@ -102,6 +109,13 @@
             android:name="com.openterface.keymod.BluetoothService"
             android:enabled="true"
             android:exported="false" />
+
+        <!-- Floating overlay service for background control -->
+        <service
+            android:name="com.openterface.keymod.overlay.FloatingOverlayService"
+            android:enabled="true"
+            android:exported="false"
+            android:foregroundServiceType="connectedDevice" />
 
         <provider
             android:name="androidx.core.content.FileProvider"

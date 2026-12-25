@@ -1,5 +1,6 @@
 package com.openterface.keymod.fragments;
 
+import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
@@ -34,6 +35,7 @@ import com.openterface.keymod.R;
 import com.openterface.keymod.ThemeManager;
 import com.openterface.keymod.UsbModeManager;
 import com.openterface.keymod.hid.Ch9329InboundParser;
+import com.openterface.keymod.overlay.FloatingOverlayService;
 
 /**
  * General Settings Fragment
@@ -73,6 +75,7 @@ public class GeneralSettingsFragment extends Fragment {
     private CheckBox keepScreenOnCheckBox;
     private CheckBox hapticFeedbackCheckBox;
     private CheckBox orientationLockCheckBox;
+    private CheckBox floatingOverlayCheckBox;
     private Spinner languageSpinner;
     private LinearLayout themeFamilySwatches;
     private CheckBox themeFollowSystemCheckBox;
@@ -221,6 +224,7 @@ public class GeneralSettingsFragment extends Fragment {
         keepScreenOnCheckBox = null;
         hapticFeedbackCheckBox = null;
         orientationLockCheckBox = null;
+        floatingOverlayCheckBox = null;
         languageSpinner = null;
         themeFamilySwatches = null;
         themeFollowSystemCheckBox = null;
@@ -301,6 +305,7 @@ public class GeneralSettingsFragment extends Fragment {
         keepScreenOnCheckBox = view.findViewById(R.id.keep_screen_on_checkbox);
         hapticFeedbackCheckBox = view.findViewById(R.id.haptic_feedback_checkbox);
         orientationLockCheckBox = view.findViewById(R.id.orientation_lock_checkbox);
+        floatingOverlayCheckBox = view.findViewById(R.id.floating_overlay_checkbox);
         languageSpinner = view.findViewById(R.id.language_spinner);
         themeFamilySwatches = view.findViewById(R.id.theme_family_swatches);
         themeFollowSystemCheckBox = view.findViewById(R.id.theme_follow_system_checkbox);
@@ -368,6 +373,7 @@ public class GeneralSettingsFragment extends Fragment {
         keepScreenOnCheckBox.setChecked(prefs.getBoolean(PREF_KEEP_SCREEN_ON, true));
         hapticFeedbackCheckBox.setChecked(prefs.getBoolean(PREF_HAPTIC_FEEDBACK, true));
         orientationLockCheckBox.setChecked(prefs.getBoolean(PREF_ORIENTATION_LOCK, false));
+        floatingOverlayCheckBox.setChecked(FloatingOverlayService.isEnabled(requireContext()));
 
         int localeIndex = indexForLocaleTag(AppLocaleManager.getPersistedLocaleTag(requireContext()));
         languageSpinner.setSelection(localeIndex);
@@ -450,6 +456,36 @@ public class GeneralSettingsFragment extends Fragment {
 
         orientationLockCheckBox.setOnCheckedChangeListener((buttonView, isChecked) -> {
             prefs.edit().putBoolean(PREF_ORIENTATION_LOCK, isChecked).apply();
+        });
+
+        floatingOverlayCheckBox.setOnCheckedChangeListener((buttonView, isChecked) -> {
+            FloatingOverlayService.setEnabled(requireContext(), isChecked);
+            if (isChecked) {
+                // Check overlay permission before starting
+                if (!android.provider.Settings.canDrawOverlays(requireContext())) {
+                    // Show permission request dialog
+                    new MaterialAlertDialogBuilder(requireContext())
+                            .setTitle(R.string.settings_overlay_permission_title)
+                            .setMessage(R.string.settings_overlay_permission_message)
+                            .setPositiveButton(android.R.string.ok, (dialog, which) -> {
+                                // Open system settings for overlay permission
+                                Intent intent = new Intent(
+                                        android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                        android.net.Uri.parse("package:" + requireContext().getPackageName())
+                                );
+                                startActivity(intent);
+                            })
+                            .setNegativeButton(android.R.string.cancel, (dialog, which) -> {
+                                // User declined, uncheck the box
+                                floatingOverlayCheckBox.setChecked(false);
+                            })
+                            .show();
+                } else {
+                    FloatingOverlayService.start(requireContext());
+                }
+            } else {
+                FloatingOverlayService.stop(requireContext());
+            }
         });
 
         languageSpinner.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
