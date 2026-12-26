@@ -49,6 +49,7 @@ import com.openterface.keymod.ThemeManager;
 import com.openterface.keymod.agent.settings.AIConfigProvider;
 import com.openterface.keymod.keymap.UnicodePolicy;
 import com.openterface.keymod.util.KmProTextSender;
+import com.openterface.keymod.voice.LocalActionExecutor;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -131,6 +132,9 @@ public class VoiceInputFragment extends Fragment implements TextToSpeech.OnInitL
     // TTS (for reading back text)
     private TextToSpeech tts;
 
+    // Local action executor (for LOCAL tokens — phone-side actions)
+    private LocalActionExecutor localActionExecutor;
+
     // Thread pool for async operations
     private ExecutorService executor = Executors.newSingleThreadExecutor();
     private Handler mainHandler = new Handler(Looper.getMainLooper());
@@ -163,6 +167,7 @@ public class VoiceInputFragment extends Fragment implements TextToSpeech.OnInitL
         loadSettings();
         setupListeners();
         initializeTTS();
+        localActionExecutor = new LocalActionExecutor(requireContext());
         updateSendButtonState();
         refreshStatusLineForSettings();
 
@@ -355,16 +360,6 @@ public class VoiceInputFragment extends Fragment implements TextToSpeech.OnInitL
     }
 
     private void sendTranscribedText(boolean fromAutoSend) {
-        if (!isBluetoothConnected()) {
-            pasteButton.setEnabled(false);
-            pasteButton.setAlpha(0.45f);
-            if (!fromAutoSend) {
-                Toast.makeText(getContext(), R.string.voice_toast_bt_not_connected, Toast.LENGTH_SHORT).show();
-            }
-            statusText.setText(R.string.voice_status_bt_not_connected);
-            return;
-        }
-
         String text = transcribedText.getText().toString().trim();
         if (text.isEmpty()) {
             if (!fromAutoSend) {
@@ -373,14 +368,42 @@ public class VoiceInputFragment extends Fragment implements TextToSpeech.OnInitL
             return;
         }
 
-        String payload = autoLineReturn ? text + "\n" : text;
-        sendTextAsKeystrokes(payload);
-        addToHistory(text);
-
-        if (fromAutoSend) {
-            statusText.setText(R.string.voice_status_transcribed_sent);
+        // Check for LOCAL tokens — execute them on the phone, strip from payload
+        String hidPayload = text;
+        boolean hasLocalActions = false;
+        if (localActionExecutor != null && LocalActionExecutor.containsLocalToken(text)) {
+            hasLocalActions = true;
+            hidPayload = localActionExecutor.executeLocalActions(text);
+            Log.v(TAG, "LOCAL actions executed, remaining HID payload: \"" + hidPayload + "\"");
         }
-        Toast.makeText(getContext(), getString(R.string.voice_toast_sent_chars, text.length()), Toast.LENGTH_SHORT).show();
+
+        // If there are HID tokens remaining and we're connected, send them to the target
+        if (!hidPayload.isEmpty() && isBluetoothConnected()) {
+            String payload = autoLineReturn ? hidPayload + "\n" : hidPayload;
+            sendTextAsKeystrokes(payload);
+            addToHistory(text);
+
+            if (fromAutoSend) {
+                statusText.setText(hasLocalActions
+                        ? R.string.voice_status_local_and_sent
+                        : R.string.voice_status_transcribed_sent);
+            }
+            Toast.makeText(getContext(), getString(R.string.voice_toast_sent_chars, text.length()), Toast.LENGTH_SHORT).show();
+        } else if (hasLocalActions) {
+            // Only LOCAL actions, no HID payload — still record in history
+            addToHistory(text);
+            if (fromAutoSend) {
+                statusText.setText(R.string.voice_status_local_executed);
+            }
+            Toast.makeText(getContext(), R.string.voice_toast_local_executed, Toast.LENGTH_SHORT).show();
+        } else if (!isBluetoothConnected()) {
+            pasteButton.setEnabled(false);
+            pasteButton.setAlpha(0.45f);
+            if (!fromAutoSend) {
+                Toast.makeText(getContext(), R.string.voice_toast_bt_not_connected, Toast.LENGTH_SHORT).show();
+            }
+            statusText.setText(R.string.voice_status_bt_not_connected);
+        }
     }
 
     private boolean isBluetoothConnected() {
@@ -1236,6 +1259,37 @@ public class VoiceInputFragment extends Fragment implements TextToSpeech.OnInitL
                 "| `MOUSE:move_down`    | Move down    |\n" +
                 "| `MOUSE:left`         | Move left    |\n" +
                 "| `MOUSE:right`        | Move right   |\n\n" +
+                "## LOCAL actions (execute on the PHONE itself)\n" +
+                "Use LOCAL tokens to control the Android phone running KeyCmd, instead of the target computer.\n" +
+                "These are executed immediately on the phone and are NOT sent as keystrokes.\n\n" +
+                "| Token                        | Action                          |\n" +
+                "|------------------------------|----------------------------------|\n" +
+                "| `<LOCAL:volume_up>`          | Increase media volume            |\n" +
+                "| `<LOCAL:volume_down>`        | Decrease media volume            |\n" +
+                "| `<LOCAL:brightness_up>`      | Increase screen brightness       |\n" +
+                "| `<LOCAL:brightness_down>`    | Decrease screen brightness       |\n" +
+                "| `<LOCAL:open_app:<name>>`    | Open an app (camera, settings,   |\n" +
+                "|                              |   chrome, maps, gmail, etc.)     |\n" +
+                "| `<LOCAL:flashlight>`         | Toggle flashlight on/off         |\n" +
+                "| `<LOCAL:settings>`           | Open system Settings             |\n" +
+                "| `<LOCAL:wifi_settings>`      | Open WiFi settings panel         |\n" +
+                "| `<LOCAL:bluetooth_settings>` | Open Bluetooth settings panel    |\n" +
+                "| `<LOCAL:display_settings>`   | Open Display settings panel      |\n\n" +
+                "### When to use LOCAL vs HID tokens\n" +
+                "- Use **LOCAL tokens** when the command is about the PHONE itself (volume, brightness, open app).\n" +
+                "- Use **HID tokens** (`<CTRL>`, `<CMD>`, etc.) when the command is for the TARGET computer.\n" +
+                "- You can mix both in one response. LOCAL actions execute first, then HID keystrokes are sent.\n\n" +
+                "### Examples\n" +
+                "```\n" +
+                "User: \"turn up the volume\"\n" +
+                "Output: <LOCAL:volume_up>\n\n" +
+                "User: \"open the camera and take a screenshot\"\n" +
+                "Output: <LOCAL:open_app:camera><CMD><SHIFT>3</SHIFT></CMD>\n\n" +
+                "User: \"turn on the flashlight\"\n" +
+                "Output: <LOCAL:flashlight>\n\n" +
+                "User: \"save the file\"\n" +
+                "Output: <CMD>s</CMD>\n" +
+                "```\n\n" +
                 "## User-defined macros (reusable skills)\n" +
                 "The user may define named macros. Each macro is a reusable sequence of commands identified by its label.\n" +
                 "To invoke a macro, use its label wrapped in angle brackets: `<Macro>`.\n\n" +

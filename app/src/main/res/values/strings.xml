@@ -1406,6 +1406,9 @@ by TechxArtisan</string>
     <string name="voice_toast_audio_init_failed">Could not initialize audio recorder</string>
     <string name="voice_toast_failed_start">Could not start: %1$s</string>
     <string name="voice_toast_ai_no_key">No API key for %1$s. Open AI Settings and add your key.</string>
+    <string name="voice_toast_local_executed">Local action executed</string>
+    <string name="voice_status_local_executed">Local action executed</string>
+    <string name="voice_status_local_and_sent">Local action executed + sent to target</string>
     <string name="voice_cd_copy">Copy transcript</string>
     <string name="voice_cd_clear_field">Clear transcript</string>
     <string name="voice_cd_target_macos">Target macOS</string>
