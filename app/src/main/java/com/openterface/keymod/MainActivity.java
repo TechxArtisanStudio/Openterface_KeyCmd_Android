@@ -676,6 +676,9 @@ public class MainActivity extends AppCompatActivity
         }
 
         applyAppChromeForHostFragment();
+
+        // Hide floating dot while app is in foreground
+        hideFloatingDot();
     }
     
     @Override
@@ -804,6 +807,9 @@ public class MainActivity extends AppCompatActivity
             externalMouseManager.releaseAllButtons();
         }
         unregisterUsbReceiversIfNeeded();
+
+        // Show floating dot when app goes to background
+        showFloatingDot();
     }
 
     private void registerUsbReceiversIfNeeded() {
@@ -3372,6 +3378,28 @@ private void startHostLockPolling() {
             if (android.provider.Settings.canDrawOverlays(this)) {
                 FloatingOverlayService.start(this);
             }
+        }
+    }
+
+    /**
+     * Hide the floating dot (app is in foreground).
+     */
+    private void hideFloatingDot() {
+        if (FloatingOverlayService.isEnabled(this)) {
+            Intent intent = new Intent(this, FloatingOverlayService.class);
+            intent.setAction("HIDE_DOT");
+            startService(intent);
+        }
+    }
+
+    /**
+     * Show the floating dot (app is going to background).
+     */
+    private void showFloatingDot() {
+        if (FloatingOverlayService.isEnabled(this)) {
+            Intent intent = new Intent(this, FloatingOverlayService.class);
+            intent.setAction("SHOW_DOT");
+            startService(intent);
         }
     }
 }

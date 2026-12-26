@@ -1,12 +1,19 @@
 package com.openterface.keymod.overlay;
 
+import android.app.ActivityManager;
+import android.app.ActivityManager;
+import android.app.ActivityManager;
+import android.app.ActivityManager;
+import android.app.ActivityManager;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
+import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.graphics.PixelFormat;
 import android.os.Build;
@@ -20,10 +27,13 @@ import android.view.WindowManager;
 import androidx.annotation.Nullable;
 import androidx.core.app.NotificationCompat;
 
+import com.openterface.keymod.BuildConfig;
 import com.openterface.keymod.ConnectionManager;
 import com.openterface.keymod.KeyCmdApplication;
 import com.openterface.keymod.MainActivity;
 import com.openterface.keymod.R;
+
+import java.util.List;
 
 /**
  * Foreground service that keeps a small floating dot visible on screen.
@@ -55,6 +65,8 @@ public class FloatingOverlayService extends Service {
     private QuickActionPopup quickActionPopup;
     private SharedPreferences prefs;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private BroadcastReceiver debugStateReceiver;
+    private boolean dotAddedToWindow = false;
 
     /**
      * Start the overlay service.
@@ -105,6 +117,47 @@ public class FloatingOverlayService extends Service {
         startForeground(NOTIFICATION_ID, buildNotification());
 
         createDotView();
+        if (BuildConfig.DEBUG) {
+            registerDebugReceiver();
+        }
+    }
+
+    /**
+     * Debug-only broadcast receiver for forcing dot states via ADB.
+     * Only registered in debug builds (guarded by BuildConfig.DEBUG).
+     * Usage: adb shell am broadcast -a com.openterface.keymod.DEBUG_DOT_STATE --es state CONNECTING
+     */
+    private void registerDebugReceiver() {
+        debugStateReceiver = new BroadcastReceiver() {
+            @Override
+            public void onReceive(Context context, Intent intent) {
+                String state = intent.getStringExtra("state");
+                if (state == null) return;
+                Log.i(TAG, "Debug state broadcast: " + state);
+                ConnectionManager.ConnectionState connState;
+                switch (state.toUpperCase()) {
+                    case "CONNECTED":
+                        connState = ConnectionManager.ConnectionState.CONNECTED;
+                        break;
+                    case "CONNECTING":
+                        connState = ConnectionManager.ConnectionState.CONNECTING;
+                        break;
+                    case "ERROR":
+                        connState = ConnectionManager.ConnectionState.ERROR;
+                        break;
+                    default:
+                        connState = ConnectionManager.ConnectionState.DISCONNECTED;
+                        break;
+                }
+                updateConnectionState(connState);
+            }
+        };
+        IntentFilter filter = new IntentFilter("com.openterface.keymod.DEBUG_DOT_STATE");
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(debugStateReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
+        } else {
+            registerReceiver(debugStateReceiver, filter);
+        }
     }
 
     private void createNotificationChannel() {
@@ -155,28 +208,17 @@ public class FloatingOverlayService extends Service {
         // Layout params for overlay
         WindowManager.LayoutParams params = createOverlayLayoutParams();
 
-        // Add to window
-        try {
-            windowManager.addView(dotView, params);
-        } catch (Exception e) {
-            Log.e(TAG, "Failed to add dot view", e);
-            stopSelf();
-            return;
-        }
-
-        // Position after layout
+        // Position after layout (before adding to window)
         dotView.post(() -> {
             if (savedX >= 0 && savedY >= 0) {
                 params.x = savedX;
                 params.y = savedY;
-                windowManager.updateViewLayout(dotView, params);
             } else {
                 // Default position: right edge, vertical center
                 int screenWidth = getResources().getDisplayMetrics().widthPixels;
                 int screenHeight = getResources().getDisplayMetrics().heightPixels;
                 params.x = screenWidth - dotView.getWidth() - 20;
                 params.y = screenHeight / 2;
-                windowManager.updateViewLayout(dotView, params);
             }
         });
 
@@ -198,7 +240,9 @@ public class FloatingOverlayService extends Service {
             }
         });
 
-        Log.i(TAG, "Service created, dot view added");
+        // Don't add to window yet — app is in foreground.
+        // Dot will be shown when app goes to background (onPause).
+        Log.i(TAG, "Service created, dot view prepared (hidden while app is foreground)");
     }
 
     private WindowManager.LayoutParams createOverlayLayoutParams() {
@@ -295,9 +339,96 @@ public class FloatingOverlayService extends Service {
         });
     }
 
+    /**
+     * Check if our app is currently in the foreground.
+     */
+    private boolean isAppInForeground() {
+        ActivityManager activityManager = (ActivityManager) getSystemService(Context.ACTIVITY_SERVICE);
+        if (activityManager == null) return false;
+
+        List<ActivityManager.RunningAppProcessInfo> processes = activityManager.getRunningAppProcesses();
+        if (processes == null) return false;
+
+        String packageName = getPackageName();
+        for (ActivityManager.RunningAppProcessInfo process : processes) {
+            if (process.importance == ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
+                    && process.pkgList != null) {
+                for (String pkg : process.pkgList) {
+                    if (packageName.equals(pkg)) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Show the floating dot on screen.
+     * Called when the app goes to the background.
+     * Checks if app is in foreground to handle race conditions during app startup.
+     */
+    public void showDot() {
+        mainHandler.post(() -> {
+            if (dotView == null || dotAddedToWindow) {
+                return;
+            }
+            // Don't show dot if app is in foreground (handles race condition
+            // where service starts after onResume has already fired)
+            if (isAppInForeground()) {
+                Log.i(TAG, "App is in foreground, skipping dot display");
+                return;
+            }
+            try {
+                WindowManager.LayoutParams params = createOverlayLayoutParams();
+                // Restore saved position
+                int savedX = prefs.getInt(KEY_DOT_X, -1);
+                int savedY = prefs.getInt(KEY_DOT_Y, -1);
+                if (savedX >= 0 && savedY >= 0) {
+                    params.x = savedX;
+                    params.y = savedY;
+                }
+                windowManager.addView(dotView, params);
+                dotAddedToWindow = true;
+                Log.i(TAG, "Dot shown on screen");
+            } catch (Exception e) {
+                Log.e(TAG, "Failed to show dot", e);
+            }
+        });
+    }
+
+    /**
+     * Hide the floating dot from screen.
+     * Called when the app comes to the foreground.
+     */
+    public void hideDot() {
+        mainHandler.post(() -> {
+            if (dotView == null || !dotAddedToWindow) {
+                return;
+            }
+            try {
+                windowManager.removeView(dotView);
+                dotAddedToWindow = false;
+                Log.i(TAG, "Dot hidden from screen");
+            } catch (Exception e) {
+                Log.e(TAG, "Failed to hide dot", e);
+            }
+        });
+    }
+
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         Log.i(TAG, "Service started");
+        if (intent != null && intent.getAction() != null) {
+            switch (intent.getAction()) {
+                case "SHOW_DOT":
+                    showDot();
+                    break;
+                case "HIDE_DOT":
+                    hideDot();
+                    break;
+            }
+        }
         return START_STICKY;
     }
 
@@ -312,11 +443,15 @@ public class FloatingOverlayService extends Service {
         super.onDestroy();
         Log.i(TAG, "Service destroying");
 
+        if (BuildConfig.DEBUG && debugStateReceiver != null) {
+            unregisterReceiver(debugStateReceiver);
+        }
+
         if (quickActionPopup != null && quickActionPopup.isShowing()) {
             quickActionPopup.dismiss();
         }
 
-        if (dotView != null) {
+        if (dotView != null && dotAddedToWindow) {
             try {
                 windowManager.removeView(dotView);
             } catch (Exception e) {
