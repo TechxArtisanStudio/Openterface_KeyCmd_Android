@@ -80,11 +80,19 @@
         <!-- Main Activity -->
         <activity
             android:name="com.openterface.keymod.MainActivity"
-            android:exported="false"
+            android:exported="true"
             android:screenOrientation="fullSensor"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize"
             android:theme="@style/Theme.KeyCmd"
-            android:windowSoftInputMode="adjustResize" />
+            android:windowSoftInputMode="adjustResize">
+
+            <!-- Handle shared text from other apps -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/*" />
+            </intent-filter>
+        </activity>
         
         <!-- Settings Activity -->
         <activity

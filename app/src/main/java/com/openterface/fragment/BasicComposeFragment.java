@@ -1982,6 +1982,14 @@ public class BasicComposeFragment extends Fragment implements ImeSavedTextFragme
         refreshToolbarState();
     }
 
+    /**
+     * Load text into the editor from external sources (e.g., shared text from other apps).
+     * This is a public wrapper for onLoadIntoEditor.
+     */
+    public void loadTextIntoEditor(@NonNull String content) {
+        onLoadIntoEditor(content);
+    }
+
     @Override
     public void onSendSavedText(@NonNull String content) {
         MainActivity ma = mainActivity();

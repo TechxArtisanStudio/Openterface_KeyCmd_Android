@@ -62,6 +62,7 @@ import androidx.fragment.app.Fragment;
 import androidx.fragment.app.FragmentManager;
 import androidx.fragment.app.FragmentTransaction;
 
+import com.openterface.fragment.BasicComposeFragment;
 import com.openterface.fragment.CompositeFragment;
 import com.openterface.fragment.GamepadFragment;
 import com.openterface.fragment.ImeSavedTextFragment;
@@ -206,6 +207,8 @@ public class MainActivity extends AppCompatActivity
     private boolean pendingAgentAutoApprove;
     private boolean pendingAgentSkipGate;
     private String pendingAgentPauseAt;
+    @Nullable
+    private String pendingSharedText;
     private View drawerImeRestoreTarget;
     private boolean restoreImeAfterDrawerClose;
     private DrawerCloseReason drawerCloseReason = DrawerCloseReason.NONE;
@@ -606,6 +609,13 @@ public class MainActivity extends AppCompatActivity
         pendingAgentSkipGate = launchIntent.getBooleanExtra(EXTRA_AGENT_DEMO_SKIP_GATE, false);
         pendingAgentPauseAt = launchIntent.getStringExtra(EXTRA_AGENT_DEMO_PAUSE_AT);
 
+        // Handle shared text from other apps (ACTION_SEND). Only read the launch intent on
+        // first creation so an activity recreation does not load the same text twice on top
+        // of whatever the user has edited since.
+        if (savedInstanceState == null) {
+            handleSharedIntent(launchIntent);
+        }
+
         // Restore fragmentPool from FragmentManager after configuration change
         if (savedInstanceState != null) {
             restoreFragmentPool();
@@ -618,7 +628,10 @@ public class MainActivity extends AppCompatActivity
             currentNavMode = LaunchPanelActivity.MODE_KEYBOARD_MOUSE;
             showKeyboardMouseFragment(consumePendingKbMouseSubmode());
         }
-        
+
+        // Consume any pending shared text from ACTION_SEND intent
+        consumePendingSharedText();
+
         // Note: Bluetooth auto-connect will be initialized after service is bound
         // USB auto-connect is still handled by ConnectionManager
         new Handler().postDelayed(() -> {
@@ -2703,6 +2716,76 @@ modeGuideHandler.removeCallbacksAndMessages(null);
                 showKeyboardMouseFragment(KmBasicSubmodePrefs.getSubmode(this));
                 break;
         }
+    }
+
+    /**
+     * Handle shared text from other apps via ACTION_SEND intent.
+     * Extracts the shared text and stores it for loading into the compose editor.
+     */
+    private void handleSharedIntent(@Nullable Intent intent) {
+        if (intent == null) {
+            return;
+        }
+        String action = intent.getAction();
+        if (!Intent.ACTION_SEND.equals(action)) {
+            return;
+        }
+        String type = intent.getType();
+        if (type == null || !type.startsWith("text/")) {
+            return;
+        }
+        CharSequence shared = intent.getCharSequenceExtra(Intent.EXTRA_TEXT);
+        String sharedText = shared != null ? shared.toString() : null;
+        if (sharedText != null && !sharedText.isEmpty()) {
+            pendingSharedText = sharedText;
+            Log.i(TAG, "Received shared text: " + sharedText.length() + " chars");
+        }
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleSharedIntent(intent);
+        // If we have pending shared text, try to load it into the compose editor
+        if (pendingSharedText != null) {
+            consumePendingSharedText();
+        }
+    }
+
+    /**
+     * Consume pending shared text and load it into the compose editor.
+     * Returns true if text was consumed, false otherwise.
+     */
+    private boolean consumePendingSharedText() {
+        if (pendingSharedText == null) {
+            return false;
+        }
+        String text = pendingSharedText;
+        pendingSharedText = null;
+
+        // Try to load into the current fragment if it supports text composition
+        Fragment currentFragment = getSupportFragmentManager().findFragmentById(R.id.fragment_container);
+        if (currentFragment instanceof BasicComposeFragment) {
+            ((BasicComposeFragment) currentFragment).loadTextIntoEditor(text);
+            return true;
+        } else if (currentFragment instanceof CompositeFragment) {
+            ((CompositeFragment) currentFragment).loadTextIntoEditor(text);
+            return true;
+        }
+        // KM Basic no longer has a compose page, so open Keyboard & Mouse Pro and let
+        // CompositeFragment hold the text until its compose editor is ready.
+        currentNavMode = LaunchPanelActivity.MODE_KEYBOARD_MOUSE_PRO;
+        updateNavSelection();
+        showCompositeFragment();
+        Fragment f = getSupportFragmentManager().findFragmentById(R.id.fragment_container);
+        if (f instanceof CompositeFragment) {
+            ((CompositeFragment) f).loadTextIntoEditor(text);
+            return true;
+        }
+        // Fragment transaction did not complete yet; keep the text for the next consume attempt
+        pendingSharedText = text;
+        return false;
     }
 
     private void updateFragmentsWithPort(UsbSerialPort newPort) {
