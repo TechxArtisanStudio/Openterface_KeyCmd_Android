@@ -943,6 +943,11 @@ public class BluetoothService extends Service {
             return;
         }
 
+        if (device == null) {
+            Log.w(TAG, LOG_PREFIX + "Cannot connect to null device");
+            return;
+        }
+
         String deviceAddress = device.getMacAddress();
 
         // Check if already connected to this device
