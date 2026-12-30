@@ -4,11 +4,13 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.res.ColorStateList;
 import android.content.res.Configuration;
+import android.graphics.Color;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.SystemClock;
 import android.text.Editable;
 import android.text.TextWatcher;
+import android.util.Log;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -56,6 +58,8 @@ import com.openterface.keymod.util.LayoutProbeHelper;
 import com.openterface.keymod.util.MacUnicodeHexAuditFlow;
 import com.openterface.keymod.util.ImeComposeSendGate;
 import com.openterface.keymod.util.NonAsciiTextHighlighter;
+import com.openterface.keymod.widget.ComposeEditText;
+import com.openterface.keymod.widget.MaskTransformationMethod;
 import com.openterface.keymod.keymap.KeyPlan;
 import com.openterface.keymod.keymap.LayoutId;
 import com.openterface.keymod.keymap.SkippedCharsReport;
@@ -100,10 +104,11 @@ public class BasicComposeFragment extends Fragment implements ImeSavedTextFragme
 
     public UsbSerialPort port;
 
-    private EditText editor;
+    private ComposeEditText editor;
     @Nullable private MaterialButton savedTextsBtn;
     private MaterialButton saveLibraryBtn;
     private MaterialButton clearBtn;
+    private MaterialButton maskBtn;
     private MaterialButton sendBtn;
     @Nullable private View actionsRow;
     @Nullable private View sendProgressWrap;
@@ -120,6 +125,14 @@ public class BasicComposeFragment extends Fragment implements ImeSavedTextFragme
      * user edit then clears the snapshot so the action returns to Clear-only.
      */
     private boolean undoClearEligible;
+    /** Mask state of the buffer held in {@link #undoSnapshot}, restored by undo-clear. */
+    private boolean undoMaskedSnapshot;
+    /**
+     * True while the editor displays masking dots instead of the real buffer. Only the display is
+     * masked: the underlying Editable, and therefore what Send types, stays plain text. Clipboard
+     * pastes turn it on by default.
+     */
+    private boolean textMasked;
     /** Skips user-edit handling in the editor {@link TextWatcher} for programmatic {@link EditText#setText}. */
     private boolean programmaticEditorChange;
     private final AtomicBoolean cancelSend = new AtomicBoolean(false);
@@ -867,7 +880,8 @@ public class BasicComposeFragment extends Fragment implements ImeSavedTextFragme
             return;
         }
         String text = editor.getText() != null ? editor.getText().toString() : "";
-        KmProEmbeddedComposeDraftHolder.saveFromEmbeddedEditor(text, undoSnapshot, highlightNonAsciiChars);
+        KmProEmbeddedComposeDraftHolder.saveFromEmbeddedEditor(
+                text, undoSnapshot, highlightNonAsciiChars, textMasked, undoMaskedSnapshot);
     }
 
     private void restoreKmProEmbeddedDraftIfNeeded() {
@@ -886,9 +900,13 @@ public class BasicComposeFragment extends Fragment implements ImeSavedTextFragme
         if (et.isEmpty()) {
             undoSnapshot = d.undoSnapshot;
             undoClearEligible = undoSnapshot != null && !undoSnapshot.isEmpty();
+            undoMaskedSnapshot = d.undoSnapshotMasked;
+            setTextMasked(false);
         } else {
             undoSnapshot = null;
             undoClearEligible = false;
+            undoMaskedSnapshot = false;
+            setTextMasked(d.masked);
         }
         highlightNonAsciiChars = d.highlightNonAscii;
         refreshToolbarState();
@@ -911,9 +929,11 @@ public class BasicComposeFragment extends Fragment implements ImeSavedTextFragme
 
         editor = view.findViewById(R.id.basic_compose_editor);
         editor.setImeOptions(editor.getImeOptions() | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
+        editor.setOnClipboardPasteListener(this::onEditorClipboardPaste);
         savedTextsBtn = view.findViewById(R.id.basic_compose_saved_texts);
         saveLibraryBtn = view.findViewById(R.id.basic_compose_save_library);
         clearBtn = view.findViewById(R.id.basic_compose_clear);
+        maskBtn = view.findViewById(R.id.basic_compose_mask);
         sendBtn = view.findViewById(R.id.basic_compose_send);
         actionsRow = view.findViewById(R.id.basic_compose_actions);
         sendProgressWrap = view.findViewById(R.id.basic_compose_send_progress_wrap);
@@ -935,6 +955,7 @@ public class BasicComposeFragment extends Fragment implements ImeSavedTextFragme
         }
 
         clearBtn.setOnClickListener(v -> onClearOrUndoClearClicked());
+        maskBtn.setOnClickListener(v -> onMaskClicked());
         sendBtn.setOnClickListener(v -> onSendClicked());
         if (savedTextsBtn != null) {
             savedTextsBtn.setOnClickListener(v -> onSavedTextsClicked());
@@ -967,6 +988,7 @@ public class BasicComposeFragment extends Fragment implements ImeSavedTextFragme
                         refreshToolbarState();
                         refreshComposeBrandLogoVisibility();
                         refreshEditorNonAsciiHighlights(false);
+                        resetMaskWhenBufferEmpty();
                     }
                 });
         refreshToolbarState();
@@ -990,6 +1012,9 @@ public class BasicComposeFragment extends Fragment implements ImeSavedTextFragme
         sendProgressWrap = null;
         sendProgressBar = null;
         sendProgressLabel = null;
+        maskBtn = null;
+        textMasked = false;
+        undoMaskedSnapshot = false;
         super.onDestroyView();
     }
 
@@ -1187,8 +1212,10 @@ public class BasicComposeFragment extends Fragment implements ImeSavedTextFragme
             return;
         }
         undoSnapshot = cur.toString();
+        undoMaskedSnapshot = textMasked;
         undoClearEligible = true;
         runWithProgrammaticEditorChange(() -> editor.setText(""));
+        setTextMasked(false);
         refreshToolbarState();
     }
 
@@ -1197,15 +1224,144 @@ public class BasicComposeFragment extends Fragment implements ImeSavedTextFragme
             return;
         }
         final String snap = undoSnapshot;
+        final boolean snapMasked = undoMaskedSnapshot;
         runWithProgrammaticEditorChange(
                 () -> {
                     editor.setText(snap);
                     int len = editor.getText() != null ? editor.getText().length() : 0;
                     editor.setSelection(len);
                 });
+        setTextMasked(snapMasked);
         undoSnapshot = null;
         undoClearEligible = false;
+        undoMaskedSnapshot = false;
         refreshToolbarState();
+    }
+
+    /** Mask button: toggles masking dots for the current buffer. */
+    private void onMaskClicked() {
+        if (sending || editor == null) {
+            return;
+        }
+        Editable cur = editor.getText();
+        if (cur == null || cur.length() == 0) {
+            return;
+        }
+        setTextMasked(!textMasked);
+    }
+
+    /**
+     * Called after clipboard text has been inserted (context-menu Paste or an IME clipboard chip).
+     * Anything that arrives from the clipboard is masked by default.
+     */
+    private void onEditorClipboardPaste() {
+        if (sending || editor == null) {
+            return;
+        }
+        Editable cur = editor.getText();
+        if (cur == null || cur.length() == 0 || textMasked) {
+            return;
+        }
+        Log.i(TAG_KM_PRO_HOST, "Clipboard paste detected (" + cur.length() + " chars); masking buffer");
+        setTextMasked(true);
+        if (isAdded()) {
+            Toast.makeText(requireContext(), R.string.compose_mask_auto_on, Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    /**
+     * Applies or clears the masking dots on the editor. The buffer itself is untouched, so Send
+     * still types the real characters and the Clear/undo snapshot keeps the plain text.
+     */
+    private void setTextMasked(boolean masked) {
+        textMasked = masked;
+        if (editor == null) {
+            return;
+        }
+        int selStart = editor.getSelectionStart();
+        int selEnd = editor.getSelectionEnd();
+        editor.setTransformationMethod(masked ? MaskTransformationMethod.getInstance() : null);
+        Editable text = editor.getText();
+        int len = text != null ? text.length() : 0;
+        if (selStart >= 0 && selEnd >= 0) {
+            int lo = Math.min(Math.min(selStart, selEnd), len);
+            int hi = Math.min(Math.max(selStart, selEnd), len);
+            if (editor.getSelectionStart() != lo || editor.getSelectionEnd() != hi) {
+                editor.setSelection(lo, hi);
+            }
+        }
+        refreshMaskButtonState();
+    }
+
+    /** Clears masking once the buffer is emptied by editing (Clear handles its own reset). */
+    private void resetMaskWhenBufferEmpty() {
+        if (!textMasked || editor == null) {
+            return;
+        }
+        Editable cur = editor.getText();
+        if (cur != null && cur.length() > 0) {
+            return;
+        }
+        editor.post(
+                () -> {
+                    if (editor == null || sending || !textMasked || !isAdded() || getView() == null) {
+                        return;
+                    }
+                    Editable posted = editor.getText();
+                    if (posted == null || posted.length() == 0) {
+                        setTextMasked(false);
+                    }
+                });
+    }
+
+    private void refreshMaskButtonState() {
+        if (maskBtn == null || editor == null) {
+            return;
+        }
+        Editable t = editor.getText();
+        boolean hasText = t != null && t.length() > 0;
+        boolean enabled = hasText && !sending;
+        maskBtn.setEnabled(enabled);
+        maskBtn.setAlpha(enabled ? 1f : 0.45f);
+        maskBtn.setIconResource(
+                textMasked ? R.drawable.ic_visibility_24 : R.drawable.ic_visibility_off_24);
+        maskBtn.setContentDescription(
+                getString(textMasked ? R.string.compose_mask_show : R.string.compose_mask_hide));
+        Context ctx = maskBtn.getContext();
+        int primary =
+                MaterialColors.getColor(
+                        maskBtn,
+                        com.google.android.material.R.attr.colorPrimary,
+                        ThemeManager.getColorPrimary(ctx));
+        int primaryContainer =
+                MaterialColors.getColor(
+                        maskBtn,
+                        com.google.android.material.R.attr.colorPrimaryContainer,
+                        ThemeManager.getColorPrimaryContainer(ctx));
+        int onPrimaryContainer =
+                MaterialColors.getColor(
+                        maskBtn,
+                        com.google.android.material.R.attr.colorOnPrimaryContainer,
+                        primaryContainer);
+        int outline =
+                MaterialColors.getColor(
+                        maskBtn,
+                        com.google.android.material.R.attr.colorOutline,
+                        ContextCompat.getColor(ctx, R.color.divider));
+        int onSurface =
+                MaterialColors.getColor(
+                        maskBtn,
+                        com.google.android.material.R.attr.colorOnSurface,
+                        ContextCompat.getColor(ctx, R.color.text_primary));
+        if (textMasked) {
+            maskBtn.setBackgroundTintList(ColorStateList.valueOf(primaryContainer));
+            maskBtn.setStrokeColor(ColorStateList.valueOf(primary));
+            maskBtn.setIconTint(ColorStateList.valueOf(onPrimaryContainer));
+        } else {
+            maskBtn.setBackgroundTintList(ColorStateList.valueOf(Color.TRANSPARENT));
+            maskBtn.setStrokeColor(ColorStateList.valueOf(outline));
+            maskBtn.setIconTint(ColorStateList.valueOf(onSurface));
+        }
     }
 
     private void onSendClicked() {
@@ -1585,7 +1741,9 @@ public class BasicComposeFragment extends Fragment implements ImeSavedTextFragme
                                             if (clearEditorAfterSuccess
                                                     && editor != null
                                                     && !isEmbeddedInKmPro()) {
-                                                editor.setText("");
+                                                runWithProgrammaticEditorChange(
+                                                        () -> editor.setText(""));
+                                                setTextMasked(false);
                                             }
                                             refreshToolbarState();
                                         }
@@ -1876,6 +2034,7 @@ public class BasicComposeFragment extends Fragment implements ImeSavedTextFragme
                 sendBtn.setIconTint(primaryIcon);
             }
         }
+        refreshMaskButtonState();
         refreshComposeBrandLogoVisibility();
     }
 
@@ -1974,11 +2133,14 @@ public class BasicComposeFragment extends Fragment implements ImeSavedTextFragme
         }
         undoSnapshot = null;
         undoClearEligible = false;
+        undoMaskedSnapshot = false;
         runWithProgrammaticEditorChange(
                 () -> {
                     editor.setText(content);
                     editor.setSelection(content.length());
                 });
+        // Saved texts and shared (ACTION_SEND) text are not clipboard pastes: show them as-is.
+        setTextMasked(false);
         refreshToolbarState();
     }
 

@@ -667,6 +667,10 @@ by TechxArtisan</string>
     <string name="compose_clear">Clear</string>
     <string name="compose_undo">Undo</string>
     <string name="compose_redo_clear">Redo clear</string>
+    <string name="compose_mask">Mask</string>
+    <string name="compose_mask_hide">Mask text</string>
+    <string name="compose_mask_show">Show text</string>
+    <string name="compose_mask_auto_on">Mask on — hidden on screen; Send still types the real text.</string>
     <string name="compose_touchpad">Touchpad</string>
     <string name="compose_send">Send</string>
     <string name="compose_stop">Stop</string>
