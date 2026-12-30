@@ -1839,6 +1839,46 @@ public class CompositeFragment extends Fragment {
         applyKmProSubmodeRequestedOrientation();
     }
 
+    /** Text waiting for the KM Pro compose child fragment to be created. */
+    @Nullable
+    private String pendingComposeText;
+
+    /**
+     * Load text into the compose editor from external sources (e.g., shared text from other apps).
+     * Switches to compose submode if needed and loads the text.
+     */
+    public void loadTextIntoEditor(@NonNull String content) {
+        if (!isAdded()) {
+            return;
+        }
+        pendingComposeText = content;
+        // Switch to compose submode if not already there
+        if (currentSubmode != ProSubmode.COMPOSE) {
+            currentSubmode = ProSubmode.COMPOSE;
+            KmProSubmodePrefs.setSubmode(requireContext(), prefKeyFromProSubmode(currentSubmode));
+            applyDisplayMode();
+            syncMainActivityKmProTabs();
+            applyKmProSubmodeRequestedOrientation();
+        }
+        // The compose child may still be committing asynchronously; deliverPendingComposeText()
+        // is called again from showKmProComposeSubUi() once the child is attached.
+        deliverPendingComposeText();
+    }
+
+    /** Loads pendingComposeText once the embedded compose fragment is attached. */
+    private void deliverPendingComposeText() {
+        if (pendingComposeText == null) {
+            return;
+        }
+        Fragment compose = getChildFragmentManager().findFragmentByTag(TAG_KM_PRO_COMPOSE);
+        if (!(compose instanceof BasicComposeFragment)) {
+            return;
+        }
+        String text = pendingComposeText;
+        pendingComposeText = null;
+        ((BasicComposeFragment) compose).loadTextIntoEditor(text);
+    }
+
     private void syncMainActivityKmProTabs() {
         Activity a = getActivity();
         if (a instanceof MainActivity) {
@@ -2011,12 +2051,14 @@ public class CompositeFragment extends Fragment {
                                     ((BasicComposeFragment) f).requestEditorImeForKmProEmbedded();
                                 }
                                 syncKmProComposeShortcutStripFromKeyboardHost();
+                                deliverPendingComposeText();
                             })
                     .commitAllowingStateLoss();
         } else {
             ((BasicComposeFragment) current).onHostPortChanged(port);
             ((BasicComposeFragment) current).requestEditorImeForKmProEmbedded();
             syncKmProComposeShortcutStripFromKeyboardHost();
+            deliverPendingComposeText();
         }
     }
 

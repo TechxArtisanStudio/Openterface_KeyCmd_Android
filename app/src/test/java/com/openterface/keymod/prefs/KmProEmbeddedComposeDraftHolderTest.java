@@ -130,4 +130,43 @@ public class KmProEmbeddedComposeDraftHolderTest {
         assertNotNull("Empty string still counts as a draft", snap);
         assertEquals("", snap.editorText);
     }
+
+    // ── Mask state ───────────────────────────────────────────────────────
+
+    @Test
+    public void saveThenConsume_preservesMaskState() {
+        KmProEmbeddedComposeDraftHolder.saveFromEmbeddedEditor("secret", "secret-undo", false, true, true);
+
+        KmProEmbeddedComposeDraftHolder.Snapshot snap = KmProEmbeddedComposeDraftHolder.consumeDraft();
+
+        assertNotNull(snap);
+        assertEquals("secret", snap.editorText);
+        assertEquals("secret-undo", snap.undoSnapshot);
+        assertTrue("masked flag should be preserved", snap.masked);
+        assertTrue("undo snapshot mask flag should be preserved", snap.undoSnapshotMasked);
+    }
+
+    @Test
+    public void legacySave_defaultsMaskFlagsToFalse() {
+        KmProEmbeddedComposeDraftHolder.saveFromEmbeddedEditor("plain", null, false);
+
+        KmProEmbeddedComposeDraftHolder.Snapshot snap = KmProEmbeddedComposeDraftHolder.consumeDraft();
+
+        assertNotNull(snap);
+        assertFalse(snap.masked);
+        assertFalse(snap.undoSnapshotMasked);
+    }
+
+    @Test
+    public void clear_resetsMaskState() {
+        KmProEmbeddedComposeDraftHolder.saveFromEmbeddedEditor("secret", "secret-undo", false, true, true);
+        KmProEmbeddedComposeDraftHolder.clear();
+        KmProEmbeddedComposeDraftHolder.saveFromEmbeddedEditor("plain", null, false);
+
+        KmProEmbeddedComposeDraftHolder.Snapshot snap = KmProEmbeddedComposeDraftHolder.consumeDraft();
+
+        assertNotNull(snap);
+        assertFalse(snap.masked);
+        assertFalse(snap.undoSnapshotMasked);
+    }
 }

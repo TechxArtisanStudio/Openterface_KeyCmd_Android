@@ -24,7 +24,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content">
 
-            <EditText
+            <com.openterface.keymod.widget.ComposeEditText
                 android:id="@+id/basic_compose_editor"
                 style="@style/Widget.KeyCmd.BasicComposeEditor"
                 android:layout_width="match_parent"
@@ -140,6 +140,22 @@
             android:contentDescription="@string/compose_clear"
             android:text=""
             app:icon="@drawable/ic_compose_clear_24"
+            app:iconGravity="textStart"
+            app:iconPadding="0dp"
+            app:iconSize="24dp"
+            app:iconTint="?attr/colorOnSurface" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/basic_compose_mask"
+            style="@style/Widget.KeyCmd.BasicComposeActionButton"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:layout_weight="1"
+            android:gravity="center"
+            android:contentDescription="@string/compose_mask_hide"
+            android:text=""
+            app:icon="@drawable/ic_visibility_off_24"
             app:iconGravity="textStart"
             app:iconPadding="0dp"
             app:iconSize="24dp"

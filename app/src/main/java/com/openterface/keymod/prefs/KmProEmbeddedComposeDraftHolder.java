@@ -14,6 +14,8 @@ public final class KmProEmbeddedComposeDraftHolder {
     private static String editorText = "";
     @Nullable private static String undoSnapshot;
     private static boolean highlightNonAscii;
+    private static boolean masked;
+    private static boolean undoSnapshotMasked;
 
     private KmProEmbeddedComposeDraftHolder() {}
 
@@ -24,6 +26,8 @@ public final class KmProEmbeddedComposeDraftHolder {
             editorText = "";
             undoSnapshot = null;
             highlightNonAscii = false;
+            masked = false;
+            undoSnapshotMasked = false;
         }
     }
 
@@ -33,11 +37,26 @@ public final class KmProEmbeddedComposeDraftHolder {
      */
     public static void saveFromEmbeddedEditor(
             @NonNull String text, @Nullable String undoSnapshotParam, boolean highlightNonAsciiParam) {
+        saveFromEmbeddedEditor(text, undoSnapshotParam, highlightNonAsciiParam, false, false);
+    }
+
+    /**
+     * Saves the current embedded compose buffer including its mask state, so a restored secret
+     * stays masked and an undo-clear restore cannot reveal it.
+     */
+    public static void saveFromEmbeddedEditor(
+            @NonNull String text,
+            @Nullable String undoSnapshotParam,
+            boolean highlightNonAsciiParam,
+            boolean maskedParam,
+            boolean undoSnapshotMaskedParam) {
         synchronized (LOCK) {
             hasDraft = true;
             editorText = text;
             undoSnapshot = undoSnapshotParam;
             highlightNonAscii = highlightNonAsciiParam;
+            masked = maskedParam;
+            undoSnapshotMasked = undoSnapshotMaskedParam;
         }
     }
 
@@ -51,7 +70,7 @@ public final class KmProEmbeddedComposeDraftHolder {
                 return null;
             }
             hasDraft = false;
-            return new Snapshot(editorText, undoSnapshot, highlightNonAscii);
+            return new Snapshot(editorText, undoSnapshot, highlightNonAscii, masked, undoSnapshotMasked);
         }
     }
 
@@ -59,11 +78,24 @@ public final class KmProEmbeddedComposeDraftHolder {
         @NonNull public final String editorText;
         @Nullable public final String undoSnapshot;
         public final boolean highlightNonAscii;
+        public final boolean masked;
+        public final boolean undoSnapshotMasked;
 
         Snapshot(@Nullable String editorText, @Nullable String undoSnapshot, boolean highlightNonAscii) {
+            this(editorText, undoSnapshot, highlightNonAscii, false, false);
+        }
+
+        Snapshot(
+                @Nullable String editorText,
+                @Nullable String undoSnapshot,
+                boolean highlightNonAscii,
+                boolean masked,
+                boolean undoSnapshotMasked) {
             this.editorText = editorText != null ? editorText : "";
             this.undoSnapshot = undoSnapshot;
             this.highlightNonAscii = highlightNonAscii;
+            this.masked = masked;
+            this.undoSnapshotMasked = undoSnapshotMasked;
         }
     }
 }
