@@ -9,6 +9,13 @@ import java.util.zip.CRC32;
  * the header for pre-flight checks and streams the package bytes untouched.
  */
 public final class OtaHeader {
+    /**
+     * Host-only pre-flight result: the package header's fw_version does not match the OTA
+     * version derived from the selected GitHub release tag. Never sent to or returned by
+     * the device (device status codes are 0x00..0xFF but this value is not in use by them).
+     */
+    public static final int CHECK_ERR_RELEASE_MISMATCH = 0x2D;
+
     public final long magic;
     public final int hdrVer;
     public final int hwId;
@@ -109,6 +116,16 @@ public final class OtaHeader {
      * Returns STATUS_OK or the first failing status code.
      */
     public int validateAgainst(OtaInfo info, long packageLength) {
+        return validateAgainst(info, packageLength, 0);
+    }
+
+    /**
+     * Same as {@link #validateAgainst(OtaInfo, long)} plus an optional release-tag check:
+     * when {@code expectedFwVersion > 0}, the package header's fw_version must equal the OTA
+     * version derived from the selected release tag, otherwise the asset does not belong to
+     * the tag and is rejected with {@link #CHECK_ERR_RELEASE_MISMATCH}.
+     */
+    public int validateAgainst(OtaInfo info, long packageLength, long expectedFwVersion) {
         int local = validateLocal();
         if (local != OtaProtocol.STATUS_OK) {
             return local;
@@ -132,6 +149,9 @@ public final class OtaHeader {
             if (fwVersion < info.rollbackFloor) {
                 return OtaProtocol.STATUS_ERR_ROLLBACK;
             }
+        }
+        if (expectedFwVersion > 0 && fwVersion != expectedFwVersion) {
+            return CHECK_ERR_RELEASE_MISMATCH;
         }
         return OtaProtocol.STATUS_OK;
     }
@@ -157,6 +177,9 @@ public final class OtaHeader {
             case OtaProtocol.STATUS_ERR_ROLLBACK:
                 return "Version too low: package fw_version=" + fwVersion
                         + " is below the device rollback floor";
+            case CHECK_ERR_RELEASE_MISMATCH:
+                return "Package fw_version=" + fwVersion
+                        + " does not match the selected release version";
             default:
                 return OtaProtocol.statusMessage(code);
         }
