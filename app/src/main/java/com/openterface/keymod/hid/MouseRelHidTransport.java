@@ -3,6 +3,7 @@ package com.openterface.keymod.hid;
 import android.util.Log;
 
 import com.openterface.keymod.BluetoothService;
+import com.openterface.keymod.ota.OtaBusy;
 import com.openterface.target.CH9329MSKBMap;
 import com.hoho.android.usbserial.driver.UsbSerialPort;
 
@@ -23,6 +24,9 @@ public final class MouseRelHidTransport {
             UsbSerialPort port,
             BluetoothService bluetoothService,
             boolean bluetoothServiceBound) {
+        if (OtaBusy.isActive()) {
+            return;
+        }
         String releaseSendMsData = "57AB00050501000000000D";
         if (port != null) {
             try {
@@ -52,8 +56,14 @@ public final class MouseRelHidTransport {
             BluetoothService bluetoothService,
             boolean bluetoothServiceBound,
             int buttonMask) {
+        if (OtaBusy.isActive()) {
+            return;
+        }
         new Thread(() -> {
             try {
+                if (OtaBusy.isActive()) {
+                    return;
+                }
                 String buttonByte = String.format("%02X", buttonMask & 0xFF);
                 String sendMsData =
                         CH9329MSKBMap.getKeyCodeMap().get("prefix1")
@@ -91,8 +101,14 @@ public final class MouseRelHidTransport {
             float startMoveMsY,
             float lastMoveMsX,
             float lastMoveMsY) {
+        if (OtaBusy.isActive()) {
+            return;
+        }
         new Thread(() -> {
             try {
+                if (OtaBusy.isActive()) {
+                    return;
+                }
                 int xMovement = (int) (startMoveMsX - lastMoveMsX);
                 int yMovement = (int) (startMoveMsY - lastMoveMsY);
                 if (Math.abs(xMovement) < 2 && Math.abs(yMovement) < 2) {
@@ -162,9 +178,12 @@ public final class MouseRelHidTransport {
             int deltaX,
             int deltaY,
             int heldButtonMask) {
+        if (OtaBusy.isActive()) {
+            return;
+        }
         new Thread(() -> {
             try {
-                if (deltaX == 0 && deltaY == 0) {
+                if (OtaBusy.isActive() || (deltaX == 0 && deltaY == 0)) {
                     return;
                 }
                 String buttonByte = String.format("%02X", heldButtonMask & 0xFF);
@@ -206,6 +225,9 @@ public final class MouseRelHidTransport {
             BluetoothService bluetoothService,
             boolean bluetoothServiceBound,
             byte[] bytes) throws IOException {
+        if (OtaBusy.isActive()) {
+            return;
+        }
         if (port != null) {
             port.write(bytes, 20);
         } else if (bluetoothServiceBound && bluetoothService != null && bluetoothService.isConnected()) {
@@ -218,8 +240,14 @@ public final class MouseRelHidTransport {
             BluetoothService bluetoothService,
             boolean bluetoothServiceBound,
             String packetBodyWithChecksum) {
+        if (OtaBusy.isActive()) {
+            return;
+        }
         new Thread(() -> {
             try {
+                if (OtaBusy.isActive()) {
+                    return;
+                }
                 byte[] bytes = Ch9329PacketUtil.hexStringToByteArray(packetBodyWithChecksum);
                 if (port != null) {
                     port.write(bytes, 20);
@@ -265,8 +293,14 @@ public final class MouseRelHidTransport {
             UsbSerialPort port,
             BluetoothService bluetoothService,
             boolean bluetoothServiceBound) {
+        if (OtaBusy.isActive()) {
+            return;
+        }
         new Thread(() -> {
             try {
+                if (OtaBusy.isActive()) {
+                    return;
+                }
                 String base = "57AB0005050101000000";
                 String clickData = base + Ch9329PacketUtil.makeChecksum(base);
                 byte[] bytes = Ch9329PacketUtil.hexStringToByteArray(clickData);

@@ -159,7 +159,9 @@ public class MainActivity extends AppCompatActivity
                         return;
                     }
                     try {
-                        if (port != null && isReading) {
+                        if (com.openterface.keymod.ota.OtaBusy.isActive()) {
+                            // Do not interleave host-lock polls with OTA frames on the same link.
+                        } else if (port != null && isReading) {
                             queueHostLockUsbWrite(port);
                         } else if (isServiceBound
                                 && bluetoothService != null
@@ -2171,6 +2173,17 @@ modeGuideHandler.removeCallbacksAndMessages(null);
             });
         }
 
+        View firmwareUpdateRow = findViewById(R.id.nav_firmware_update);
+        if (firmwareUpdateRow != null) {
+            firmwareUpdateRow.setOnClickListener(v -> {
+                markDrawerCloseAsNavigation();
+                if (drawerLayout != null) {
+                    drawerLayout.closeDrawer(GravityCompat.START);
+                }
+                startActivity(new Intent(MainActivity.this, FirmwareUpdateActivity.class));
+            });
+        }
+
         View reportBugRow = findViewById(R.id.nav_report_bug);
         if (reportBugRow != null) {
             reportBugRow.setOnClickListener(v -> {
@@ -2824,11 +2837,17 @@ modeGuideHandler.removeCallbacksAndMessages(null);
         // write() blocks for up to WRITE_WAIT_MILLIS_HOST_LOCK, so on the main looper a slow or
         // half-detached port would stall the UI once per poll interval. Dropping overlapping ticks
         // is harmless: the next one is 450 ms away and the query is idempotent.
+        if (com.openterface.keymod.ota.OtaBusy.isActive()) {
+            return;
+        }
         if (!hostLockUsbWriteInFlight.compareAndSet(false, true)) {
             return;
         }
         hostLockPollWriter.execute(() -> {
             try {
+                if (com.openterface.keymod.ota.OtaBusy.isActive()) {
+                    return;
+                }
                 synchronized (pollPort) {
                     pollPort.write(Ch9329HostLockQuery.GET_INFO_PACKET, WRITE_WAIT_MILLIS_HOST_LOCK);
                 }

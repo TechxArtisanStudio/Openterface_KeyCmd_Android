@@ -30,6 +30,7 @@ import com.openterface.keymod.AppLocaleManager;
 import com.openterface.keymod.BluetoothService;
 import com.openterface.keymod.ConnectionManager;
 import com.openterface.keymod.ExternalInputSettings;
+import com.openterface.keymod.FirmwareUpdateActivity;
 import com.openterface.keymod.MainActivity;
 import com.openterface.keymod.R;
 import com.openterface.keymod.ThemeManager;
@@ -659,6 +660,16 @@ public class GeneralSettingsFragment extends Fragment {
         deviceApplyButton.setOnClickListener(v -> showApplyRebootDialog());
 
         deviceClearButton.setOnClickListener(v -> showClearConfigDialog());
+
+        View firmwareUpdateButton = view.findViewById(R.id.firmware_update_button);
+        if (firmwareUpdateButton != null) {
+            firmwareUpdateButton.setOnClickListener(v -> {
+                if (!isAdded()) {
+                    return;
+                }
+                startActivity(new Intent(requireContext(), FirmwareUpdateActivity.class));
+            });
+        }
     }
 
     private void sendReadStatus() {
