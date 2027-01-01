@@ -2173,17 +2173,6 @@ modeGuideHandler.removeCallbacksAndMessages(null);
             });
         }
 
-        View firmwareUpdateRow = findViewById(R.id.nav_firmware_update);
-        if (firmwareUpdateRow != null) {
-            firmwareUpdateRow.setOnClickListener(v -> {
-                markDrawerCloseAsNavigation();
-                if (drawerLayout != null) {
-                    drawerLayout.closeDrawer(GravityCompat.START);
-                }
-                startActivity(new Intent(MainActivity.this, FirmwareUpdateActivity.class));
-            });
-        }
-
         View reportBugRow = findViewById(R.id.nav_report_bug);
         if (reportBugRow != null) {
             reportBugRow.setOnClickListener(v -> {
