@@ -4,6 +4,7 @@ import android.util.Log;
 
 import com.hoho.android.usbserial.driver.UsbSerialPort;
 import com.openterface.keymod.BluetoothService;
+import com.openterface.keymod.ota.OtaBusy;
 
 import java.io.IOException;
 
@@ -185,6 +186,10 @@ public final class ConsumerControlHidTransport {
             boolean bluetoothServiceBound,
             byte[] bytes,
             String action) {
+        if (OtaBusy.isActive()) {
+            Log.v(TAG, "Consumer Control " + action + " ignored during firmware update");
+            return;
+        }
         if (port != null) {
             try {
                 port.write(bytes, 100);

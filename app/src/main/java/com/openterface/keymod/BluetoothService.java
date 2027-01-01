@@ -15,6 +15,8 @@ import androidx.annotation.Nullable;
 
 import com.openterface.keymod.input.InputInjectionGate;
 import com.openterface.keymod.hid.Ch9329InboundParser;
+import com.openterface.keymod.ota.OtaBusy;
+import com.openterface.keymod.ota.OtaException;
 
 import com.openterface.keymod.PairingCodeManager;
 
@@ -25,6 +27,7 @@ import com.polidea.rxandroidble2.RxBleDeviceServices;
 import com.polidea.rxandroidble2.exceptions.BleAlreadyConnectedException;
 import com.polidea.rxandroidble2.exceptions.BleCharacteristicNotFoundException;
 import com.polidea.rxandroidble2.exceptions.BleDisconnectedException;
+import com.polidea.rxandroidble2.exceptions.BleGattException;
 import com.polidea.rxandroidble2.scan.ScanSettings;
 
 import java.util.Arrays;
@@ -36,6 +39,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.CopyOnWriteArraySet;
+import java.util.concurrent.Semaphore;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Matcher;
@@ -90,6 +94,23 @@ public class BluetoothService extends Service {
     private Ch9329InboundParser hostLockInboundParser;
     @Nullable
     private Disposable hostLockNotifyDisposable;
+
+    // ── Firmware OTA over CH9329 0x40..0x44 (shared FFF1/FFF2) ──────────
+    /** Receives raw FFF1 notification bytes (fed to the OTA CH9329 reply parser). */
+    public interface OtaNotificationListener {
+        void onOtaNotification(byte[] bytes);
+    }
+    private final Set<OtaNotificationListener> otaNotificationListeners = new CopyOnWriteArraySet<>();
+    /** True once the shared FFF1 notification subscription is active on the current link. */
+    private volatile boolean otaNotifySubscribed;
+    /** Number of DATA frames allowed in flight during a write-without-response OTA stream. */
+    private static final int OTA_STREAM_MAX_INFLIGHT = 2;
+    private final Object otaStreamLock = new Object();
+    @Nullable private Semaphore otaStreamPermits;
+    @Nullable private Object otaStreamToken;
+    @Nullable private BluetoothGattCharacteristic otaStreamCharacteristic;
+    @Nullable private volatile Throwable otaStreamError;
+    private int otaStreamInFlight;
 
     // ── BLE-Eth tunnel callbacks (shared characteristic FFF1) ─────────
     public interface BleEthDataCallback {
@@ -332,6 +353,10 @@ public class BluetoothService extends Service {
 
     /** Write raw data to the BLE characteristic. Control frames use acknowledged writes. */
     public void writeBleEthData(byte[] data) {
+        if (OtaBusy.isActive()) {
+            Log.v(TAG, LOG_PREFIX + "BLE-Eth write ignored during firmware update");
+            return;
+        }
         if (activeConnection == null) {
             Log.w(TAG, LOG_PREFIX + "Cannot write BLE-Eth data: no active connection");
             return;
@@ -818,11 +843,26 @@ public class BluetoothService extends Service {
         // Without this, BLE-Eth won't receive any responses from the firmware.
         hostLockNotifyDisposable =
                 setupNotificationWithFallback(connection)
-                        .flatMap(obs -> obs)
+                        .flatMap(obs -> {
+                            // Outer emission means the CCCD write finished and FFF1 notifications
+                            // are now enabled; only then is the link ready for OTA writes.
+                            otaNotifySubscribed = true;
+                            return obs;
+                        })
                         .subscribe(
                                 bytes -> {
                                     if (bytes == null || bytes.length == 0) return;
                                     Log.v(TAG, LOG_PREFIX + "BLE RX " + bytes.length + " bytes: " + bytesToHex(bytes));
+                                    // 0) Firmware-update reply parser (CH9329 0x40..0x44 replies)
+                                    if (!otaNotificationListeners.isEmpty()) {
+                                        for (OtaNotificationListener listener : otaNotificationListeners) {
+                                            try {
+                                                listener.onOtaNotification(bytes);
+                                            } catch (RuntimeException e) {
+                                                Log.w(TAG, LOG_PREFIX + "OTA notification listener failed: " + e);
+                                            }
+                                        }
+                                    }
                                     // 1) Dispatch to host lock inbound parser (existing use)
                                     if (hostLockInboundParser != null) {
                                         hostLockInboundParser.append(bytes, bytes.length);
@@ -840,18 +880,21 @@ public class BluetoothService extends Service {
                                         }
                                     }
                                 },
-                                throwable ->
-                                        Log.w(
-                                                TAG,
-                                                LOG_PREFIX
-                                                        + "Shared notify subscription error: "
-                                                        + throwable));
+                                throwable -> {
+                                    otaNotifySubscribed = false;
+                                    Log.w(
+                                            TAG,
+                                            LOG_PREFIX
+                                                    + "Shared notify subscription error: "
+                                                    + throwable);
+                                });
         if (hostLockNotifyDisposable != null) {
             connectionDisposables.add(hostLockNotifyDisposable);
         }
     }
 
     private void stopHostLockBleNotifications() {
+        otaNotifySubscribed = false;
         if (hostLockNotifyDisposable != null && !hostLockNotifyDisposable.isDisposed()) {
             hostLockNotifyDisposable.dispose();
             connectionDisposables.remove(hostLockNotifyDisposable);
@@ -1079,7 +1122,13 @@ public class BluetoothService extends Service {
                                 } else {
                                     errorMessage = throwable.toString();
                                 }
-                                notifyBluetoothError(device, errorMessage);
+                                if (OtaBusy.isActive() && !isRenameDisconnect) {
+                                    // Device reset after APPLY or link drop during an OTA: expected,
+                                    // do not raise a user-facing connection error toast.
+                                    Log.i(TAG, LOG_PREFIX + "Connection error during firmware update: " + errorMessage);
+                                } else {
+                                    notifyBluetoothError(device, errorMessage);
+                                }
                                 notifyBluetoothDisconnected(device);
                             } else {
                                 Log.i(TAG, LOG_PREFIX + "Rename disconnect detected, will fresh-scan for new name");
@@ -1275,6 +1324,10 @@ public class BluetoothService extends Service {
     @SuppressLint("CheckResult")
     public void sendData(byte[] keyBoardData) {
         if (keyBoardData == null || keyBoardData.length == 0) {
+            return;
+        }
+        if (OtaBusy.isActive()) {
+            Log.v(TAG, LOG_PREFIX + "HID report ignored during firmware update");
             return;
         }
         if (InputInjectionGate.blocksManualInput() && isKeyboardLikeReport(keyBoardData)) {
@@ -1576,6 +1629,13 @@ public class BluetoothService extends Service {
                 }
                 continue;
             }
+            if (OtaBusy.isActive()) {
+                // Firmware update owns the CH9329 link; drop stale reports queued before it began.
+                if (!motion) {
+                    finishHidKeyInFlight();
+                }
+                continue;
+            }
             if (motion) {
                 // No sleep needed: the in-flight gate and FFF2 arbiter pace motion to the radio.
                 writeHidReportFast(packet);
@@ -1827,6 +1887,9 @@ public class BluetoothService extends Service {
      */
     @SuppressLint("CheckResult")
     public void sendPollPacket(byte[] packet) {
+        if (OtaBusy.isActive()) {
+            return;
+        }
         RxBleConnection connection = activeConnection;
         if (connection == null || packet == null) {
             return;
@@ -1894,6 +1957,307 @@ public class BluetoothService extends Service {
         return sb.toString();
     }
 
+    // ───────────────────────── Firmware OTA (CH9329 0x40..0x44) ─────────────
+
+    /** Register a listener receiving raw FFF1 notification bytes for OTA reply parsing. */
+    public void addOtaNotificationListener(OtaNotificationListener listener) {
+        if (listener != null) {
+            otaNotificationListeners.add(listener);
+        }
+    }
+
+    public void removeOtaNotificationListener(OtaNotificationListener listener) {
+        if (listener != null) {
+            otaNotificationListeners.remove(listener);
+        }
+    }
+
+    /** True when a BLE connection is up and the shared FFF1 notification subscription is active. */
+    public boolean isOtaLinkReady() {
+        return activeConnection != null && otaNotifySubscribed;
+    }
+
+    /** Drop HID reports queued before an OTA session took over the link. */
+    public void clearPendingHidForOta() {
+        synchronized (hidWriteLock) {
+            hidPendingMotion = null;
+            hidKeyQueue.clear();
+            hidWriteLock.notifyAll();
+        }
+    }
+
+    private static OtaException mapBleWriteError(String what, Throwable t) {
+        if (t instanceof BleGattException) {
+            int status = ((BleGattException) t).getStatus();
+            if (status == 5 || status == 15) {
+                return new OtaException(OtaException.LOCAL_SECURITY,
+                        "Bluetooth link is not paired/encrypted; the device rejected the write"
+                                + " (GATT status " + status + "). Pair with PIN "
+                                + PairingCodeManager.DEFAULT_PIN + " first.", t);
+            }
+            return new OtaException(OtaException.LOCAL_TRANSPORT,
+                    what + " failed (GATT status " + status + ")", t);
+        }
+        if (t instanceof BleDisconnectedException || t instanceof BleAlreadyConnectedException) {
+            return new OtaException(OtaException.LOCAL_TRANSPORT, what + " failed: BLE disconnected", t);
+        }
+        return new OtaException(OtaException.LOCAL_TRANSPORT, what + " failed: " + t, t);
+    }
+
+    /**
+     * Send one whole CH9329 frame with an acknowledged write (WRITE_TYPE_DEFAULT) and wait for
+     * the write callback. Takes FFF2 ownership before changing the shared characteristic's write
+     * type and releases it once the write has settled.
+     */
+    public void otaWriteReliable(byte[] frame, int timeoutMs) throws OtaException {
+        RxBleConnection connection = activeConnection;
+        if (connection == null || !otaNotifySubscribed) {
+            throw new OtaException(OtaException.LOCAL_TRANSPORT, "BLE link is not ready");
+        }
+        BluetoothGattCharacteristic characteristic = getBleEthWriteCharacteristic(connection);
+        if (characteristic == null) {
+            throw new OtaException(OtaException.LOCAL_TRANSPORT, "BLE write characteristic unavailable");
+        }
+        long acquireTimeout = Math.max(500L, Math.min(timeoutMs, 3000L));
+        Object token = acquireFff2("ota", Math.max(FFF2_WRITE_ACK_EXPIRY_MS, acquireTimeout + 1500L),
+                acquireTimeout);
+        if (token == null) {
+            throw new OtaException(OtaException.LOCAL_TIMEOUT, "BLE write characteristic busy (OTA)");
+        }
+        CountDownLatch latch = new CountDownLatch(1);
+        final Throwable[] error = new Throwable[1];
+        try {
+            characteristic.setWriteType(BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT);
+            connection.writeCharacteristic(characteristic, frame)
+                    .subscribe(
+                            writtenBytes -> latch.countDown(),
+                            throwable -> {
+                                error[0] = throwable;
+                                latch.countDown();
+                            });
+        } catch (RuntimeException e) {
+            releaseFff2(token);
+            throw new OtaException(OtaException.LOCAL_TRANSPORT,
+                    "BLE write failed to start: " + e.getMessage(), e);
+        }
+        try {
+            if (!latch.await(Math.max(200L, Math.min(timeoutMs, 5000L)), TimeUnit.MILLISECONDS)) {
+                releaseFff2(token);
+                throw new OtaException(OtaException.LOCAL_TIMEOUT,
+                        "BLE write callback timed out after " + timeoutMs + " ms");
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            releaseFff2(token);
+            throw new OtaException(OtaException.LOCAL_CANCELLED, "BLE write interrupted", e);
+        }
+        releaseFff2(token);
+        if (error[0] != null) {
+            throw mapBleWriteError("OTA write", error[0]);
+        }
+    }
+
+    /**
+     * Begin an OTA DATA stream of write-without-response frames. Takes exclusive FFF2 ownership
+     * for the whole stream so the shared characteristic stays at WRITE_TYPE_NO_RESPONSE, and
+     * resets the in-flight frame window (flow control).
+     */
+    public void otaBeginStream(int timeoutMs) throws OtaException {
+        otaEndStream();
+        RxBleConnection connection = activeConnection;
+        if (connection == null || !otaNotifySubscribed) {
+            throw new OtaException(OtaException.LOCAL_TRANSPORT, "BLE link is not ready");
+        }
+        BluetoothGattCharacteristic characteristic = getBleEthWriteCharacteristic(connection);
+        if (characteristic == null) {
+            throw new OtaException(OtaException.LOCAL_TRANSPORT, "BLE write characteristic unavailable");
+        }
+        long acquireTimeout = Math.max(500L, Math.min(timeoutMs, 3000L));
+        Object token = acquireFff2("ota-stream", 600_000L, acquireTimeout);
+        if (token == null) {
+            throw new OtaException(OtaException.LOCAL_TIMEOUT, "BLE write characteristic busy (OTA)");
+        }
+        synchronized (otaStreamLock) {
+            otaStreamToken = token;
+            otaStreamCharacteristic = characteristic;
+            otaStreamPermits = new Semaphore(OTA_STREAM_MAX_INFLIGHT, true);
+            otaStreamError = null;
+            otaStreamInFlight = 0;
+        }
+        synchronized (hidWriteLock) {
+            hidPendingMotion = null;
+            hidKeyQueue.clear();
+            hidWriteLock.notifyAll();
+        }
+        characteristic.setWriteType(BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE);
+    }
+
+    /**
+     * Queue one DATA frame as WRITE_TYPE_NO_RESPONSE. Back-pressure: at most
+     * {@link #OTA_STREAM_MAX_INFLIGHT} frames are in flight; this method blocks until a permit
+     * is free, then returns without waiting for that frame's callback.
+     */
+    public void otaWriteStreamFrame(byte[] frame, int timeoutMs) throws OtaException {
+        Semaphore permits;
+        Object token;
+        BluetoothGattCharacteristic characteristic;
+        synchronized (otaStreamLock) {
+            token = otaStreamToken;
+            permits = otaStreamPermits;
+            characteristic = otaStreamCharacteristic;
+            if (token == null || permits == null || characteristic == null) {
+                throw new OtaException(OtaException.LOCAL_TRANSPORT, "OTA data stream is not active");
+            }
+            if (otaStreamError != null) {
+                throw new OtaException(OtaException.LOCAL_TRANSPORT,
+                        "BLE OTA data write failed: " + otaStreamError);
+            }
+        }
+        RxBleConnection connection = activeConnection;
+        if (connection == null) {
+            throw new OtaException(OtaException.LOCAL_TRANSPORT, "BLE disconnected");
+        }
+        boolean acquired;
+        try {
+            acquired = permits.tryAcquire(Math.max(50L, timeoutMs), TimeUnit.MILLISECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new OtaException(OtaException.LOCAL_CANCELLED, "OTA data write interrupted", e);
+        }
+        if (!acquired) {
+            throw new OtaException(OtaException.LOCAL_TIMEOUT,
+                    "BLE OTA data write back-pressure timed out");
+        }
+        synchronized (otaStreamLock) {
+            if (otaStreamError != null) {
+                permits.release();
+                throw new OtaException(OtaException.LOCAL_TRANSPORT,
+                        "BLE OTA data write failed: " + otaStreamError);
+            }
+            if (otaStreamToken != token) {
+                permits.release();
+                throw new OtaException(OtaException.LOCAL_TRANSPORT, "OTA data stream has ended");
+            }
+            otaStreamInFlight++;
+        }
+        try {
+            connection.writeCharacteristic(characteristic, frame)
+                    .subscribe(
+                            writtenBytes -> onOtaStreamWriteDone(permits, null),
+                            throwable -> onOtaStreamWriteDone(permits, throwable));
+        } catch (RuntimeException e) {
+            onOtaStreamWriteDone(permits, e);
+            throw new OtaException(OtaException.LOCAL_TRANSPORT,
+                    "BLE OTA data write failed to start: " + e.getMessage(), e);
+        }
+    }
+
+    private void onOtaStreamWriteDone(Semaphore permits, @Nullable Throwable error) {
+        synchronized (otaStreamLock) {
+            if (otaStreamInFlight > 0) {
+                otaStreamInFlight--;
+            }
+            if (error != null && otaStreamError == null) {
+                otaStreamError = error;
+                Log.e(TAG, LOG_PREFIX + "OTA data write error: " + error);
+            }
+            otaStreamLock.notifyAll();
+        }
+        permits.release();
+    }
+
+    /** Finish the OTA DATA stream: wait briefly for callbacks, then release FFF2 ownership. */
+    public void otaEndStream() {
+        Object token;
+        synchronized (otaStreamLock) {
+            token = otaStreamToken;
+            if (token == null) {
+                return;
+            }
+            long deadline = SystemClock.uptimeMillis() + 2000L;
+            while (otaStreamInFlight > 0) {
+                long remaining = deadline - SystemClock.uptimeMillis();
+                if (remaining <= 0) {
+                    break;
+                }
+                try {
+                    otaStreamLock.wait(remaining);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    break;
+                }
+            }
+            otaStreamToken = null;
+            otaStreamPermits = null;
+            otaStreamCharacteristic = null;
+            otaStreamInFlight = 0;
+        }
+        releaseFff2(token);
+    }
+
+    /**
+     * Reconnect to {@code device} for a firmware update: waits up to a short slice for the link
+     * and notification subscription to become ready, (re)starting a connection attempt when none
+     * is in progress. Returns false when the slice expires (the caller polls again).
+     */
+    public boolean otaReconnect(@NonNull RxBleDevice device, long timeoutMs) throws OtaException {
+        if (rxBleClient == null) {
+            throw new OtaException(OtaException.LOCAL_TRANSPORT, "RxBleClient is not initialized");
+        }
+        String mac = device.getMacAddress();
+        long startedAt = SystemClock.uptimeMillis();
+        long deadline = startedAt + Math.max(0L, Math.min(timeoutMs, 2000L));
+        boolean rebuilt = false;
+        while (true) {
+            if (isOtaLinkReady() && connectedDevice != null
+                    && mac.equalsIgnoreCase(connectedDevice.getMacAddress())) {
+                return true;
+            }
+            boolean connecting;
+            synchronized (connectingDevices) {
+                connecting = connectingDevices.contains(mac);
+            }
+            if (!connecting) {
+                boolean sameLinked = activeConnection != null && connectedDevice != null
+                        && mac.equalsIgnoreCase(connectedDevice.getMacAddress());
+                if (!sameLinked) {
+                    if (activeConnection != null || connectedDevice != null) {
+                        teardownCurrentConnection();
+                    }
+                    connectToDevice(device);
+                } else if (!isOtaLinkReady() && !rebuilt
+                        && SystemClock.uptimeMillis() - startedAt >= 400L) {
+                    // GATT still up but notifications never finished subscribing (e.g. stale
+                    // link after the device rebooted): rebuild once and keep waiting.
+                    rebuilt = true;
+                    teardownCurrentConnection();
+                    connectToDevice(device);
+                }
+            }
+            long remaining = deadline - SystemClock.uptimeMillis();
+            if (remaining <= 0) {
+                return false;
+            }
+            try {
+                Thread.sleep(Math.min(remaining, 150L));
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new OtaException(OtaException.LOCAL_CANCELLED, "Reconnect interrupted", e);
+            }
+        }
+    }
+
+    /** Tear down the current GATT link and immediately start reconnecting to the same device. */
+    public void otaRebuildLink(@Nullable RxBleDevice device) {
+        if (device == null) {
+            return;
+        }
+        Log.i(TAG, LOG_PREFIX + "OTA: rebuilding link to "
+                + sanitizeDeviceName(device.getName()) + " (" + device.getMacAddress() + ")");
+        teardownCurrentConnection();
+        connectToDevice(device);
+    }
+
     public RxBleDevice getConnectedDevice() {
         return connectedDevice;
     }
@@ -1910,6 +2274,8 @@ public class BluetoothService extends Service {
     @Override
     public void onDestroy() {
         super.onDestroy();
+        otaEndStream();
+        otaNotifySubscribed = false;
         connectionDisposables.dispose();
         bleEthWriteExecutor.shutdownNow();
         stopHidWriter();
@@ -1929,6 +2295,7 @@ public class BluetoothService extends Service {
     public void disconnect() {
         if (activeConnection != null) {
             RxBleDevice previousDevice = connectedDevice;
+            otaEndStream();
             stopHostLockBleNotifications();
             connectionDisposables.clear();
             stopRssiPolling();
@@ -1975,6 +2342,7 @@ public class BluetoothService extends Service {
      * onBluetoothConnecting for the new device.
      */
     private void teardownCurrentConnection() {
+        otaEndStream();
         stopHostLockBleNotifications();
         stopBleEthNotifications();
         stopRssiPolling();

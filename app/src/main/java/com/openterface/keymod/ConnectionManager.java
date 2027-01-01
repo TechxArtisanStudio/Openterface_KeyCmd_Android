@@ -106,6 +106,29 @@ public class ConnectionManager {
         default void onBluetoothRssiChanged(int rssi) {}
     }
 
+    /**
+     * Receives every chunk read from the USB serial port before/alongside the regular
+     * CH9329 inbound parser. Used by the firmware-update transport to match OTA replies
+     * without taking ownership of the reader thread.
+     */
+    public interface UsbInboundTap {
+        void onUsbInboundBytes(byte[] data, int length);
+    }
+
+    private final Set<UsbInboundTap> usbInboundTaps = new CopyOnWriteArraySet<>();
+
+    public void addUsbInboundTap(UsbInboundTap tap) {
+        if (tap != null) {
+            usbInboundTaps.add(tap);
+        }
+    }
+
+    public void removeUsbInboundTap(UsbInboundTap tap) {
+        if (tap != null) {
+            usbInboundTaps.remove(tap);
+        }
+    }
+
     public ConnectionManager(Context context) {
         this.context = context.getApplicationContext();
         this.prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
@@ -141,6 +164,13 @@ public class ConnectionManager {
 
     public UsbSerialPort getUsbPort() {
         return usbPort;
+    }
+
+    /** True when a USB serial port is currently open and the manager reports it connected. */
+    public boolean isUsbConnected() {
+        return currentConnectionType == ConnectionType.USB
+                && currentConnectionState == ConnectionState.CONNECTED
+                && usbPort != null;
     }
 
     public RxBleDevice getBleDevice() {
@@ -1192,7 +1222,18 @@ public class ConnectionManager {
                     readCount++;
                     if (numBytesRead > 0) {
                         Log.d(TAG, "USB read " + numBytesRead + " bytes (count=" + readCount + ")");
-                        usbInboundParser.append(buffer, numBytesRead);
+                        // Feed OTA taps first so a firmware-update exchange gets the raw bytes
+                        // without waiting for the generic parser.
+                        for (UsbInboundTap tap : usbInboundTaps) {
+                            try {
+                                tap.onUsbInboundBytes(buffer, numBytesRead);
+                            } catch (RuntimeException e) {
+                                Log.w(TAG, "USB inbound tap failed: " + e.getMessage());
+                            }
+                        }
+                        if (usbInboundParser != null) {
+                            usbInboundParser.append(buffer, numBytesRead);
+                        }
                     } else if (readCount <= 5 || readCount % 50 == 0) {
                         // Log first 5 and every 50th empty read to avoid spam
                         Log.d(TAG, "USB read returned " + numBytesRead + " (count=" + readCount + ")");

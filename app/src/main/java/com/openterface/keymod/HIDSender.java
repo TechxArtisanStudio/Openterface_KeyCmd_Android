@@ -4,6 +4,7 @@ import android.util.Log;
 
 import com.hoho.android.usbserial.driver.UsbSerialPort;
 import com.openterface.keymod.hid.ConsumerControlHidTransport;
+import com.openterface.keymod.ota.OtaBusy;
 
 import java.io.IOException;
 
@@ -90,6 +91,9 @@ public class HIDSender {
      */
     public static void sendMouseReport(UsbSerialPort usbPort, BluetoothService bluetoothService,
                                        int deltaX, int deltaY, int buttons, int wheel) {
+        if (OtaBusy.isActive()) {
+            return;
+        }
         byte[] data = buildMousePacketFull(deltaX, deltaY, buttons, wheel);
         if ((++mouseReportLogCount % 20) == 1) {
             Log.v(TAG, "MOUSE> dx=" + deltaX + " dy=" + deltaY
@@ -189,6 +193,10 @@ public class HIDSender {
      */
     public static void sendPacket(UsbSerialPort usbPort, BluetoothService bluetoothService,
                                   byte[] data, String type) {
+        if (OtaBusy.isActive()) {
+            Log.v(TAG, "HID " + type + " dropped during firmware update");
+            return;
+        }
         // USB path
         if (usbPort != null) {
             try {

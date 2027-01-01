@@ -43,6 +43,9 @@ public final class Ch9329InboundParser {
     private static final int CMD_ECM_GET_ERROR = 0xE7;        // 0x27 | 0xC0
     private static final int CMD_SECURITY_RESPONSE = 0xA2;    // 0x22 | 0x80
     private static final int CMD_SECURITY_ERROR = 0xE2;       // 0x22 | 0xC0
+    // OTA family responses (0x40..0x44 always answered with 0xC0..0xC4); consumed by OtaManager.
+    private static final int CMD_OTA_RESPONSE_FIRST = 0xC0;
+    private static final int CMD_OTA_RESPONSE_LAST = 0xC4;
 
     private final ArrayDeque<Byte> buf = new ArrayDeque<>();
 
@@ -196,7 +199,8 @@ public final class Ch9329InboundParser {
                     && cmd != CMD_ECM_SET_ERROR
                     && cmd != CMD_ECM_GET_ERROR
                     && cmd != CMD_SECURITY_RESPONSE
-                    && cmd != CMD_SECURITY_ERROR) {
+                    && cmd != CMD_SECURITY_ERROR
+                    && (cmd < CMD_OTA_RESPONSE_FIRST || cmd > CMD_OTA_RESPONSE_LAST)) {
                 Log.w(TAG, "Unhandled response CMD=0x" + String.format("%02X", cmd)
                         + " LEN=" + len + " frame=" + frameToHex(frame));
             }

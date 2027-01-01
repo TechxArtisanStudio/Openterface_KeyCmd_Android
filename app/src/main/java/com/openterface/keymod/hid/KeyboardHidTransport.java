@@ -5,6 +5,7 @@ import android.util.Log;
 
 import com.openterface.keymod.BluetoothService;
 import com.openterface.keymod.input.InputInjectionGate;
+import com.openterface.keymod.ota.OtaBusy;
 
 import com.hoho.android.usbserial.driver.UsbSerialPort;
 
@@ -26,6 +27,10 @@ public final class KeyboardHidTransport {
             boolean bluetoothServiceBound,
             int modifiers,
             int keyCode) {
+        if (OtaBusy.isActive()) {
+            Log.v(TAG, "Manual key report ignored during firmware update");
+            return;
+        }
         if (InputInjectionGate.blocksManualInput()) {
             Log.v(TAG, "Manual key report ignored during text injection");
             return;
@@ -76,6 +81,10 @@ public final class KeyboardHidTransport {
             UsbSerialPort port,
             BluetoothService bluetoothService,
             boolean bluetoothServiceBound) {
+        if (OtaBusy.isActive()) {
+            Log.v(TAG, "Manual key release ignored during firmware update");
+            return;
+        }
         if (InputInjectionGate.blocksManualInput()) {
             Log.v(TAG, "Manual key release ignored during text injection");
             return;

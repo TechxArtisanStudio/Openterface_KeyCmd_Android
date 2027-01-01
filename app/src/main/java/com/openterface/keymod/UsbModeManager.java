@@ -283,6 +283,10 @@ public class UsbModeManager {
      */
     public static boolean sendCommand(UsbSerialPort usbPort, BluetoothService bluetoothService,
                                       byte[] data, String description, boolean redactPayload) {
+        if (com.openterface.keymod.ota.OtaBusy.isActive()) {
+            Log.v(TAG, "USB mode command ignored during firmware update: " + description);
+            return false;
+        }
         if (usbPort != null) {
             try {
                 int offset = 0;
